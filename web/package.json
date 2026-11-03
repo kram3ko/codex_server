@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "test:auth": "node --experimental-transform-types --test scripts/auth.test.cjs",
     "gen": "buf generate ../protos --template buf.gen.yaml",
     "dev": "vite --host 0.0.0.0",
     "build": "npm run gen && vite build",

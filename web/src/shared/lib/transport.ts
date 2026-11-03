@@ -10,6 +10,8 @@
 import { Code, ConnectError, type Interceptor } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 
+import { AuthService } from "../../gen/codex/v1/auth_pb";
+
 type RefreshFn = () => Promise<boolean>;
 
 let refreshFn: RefreshFn | null = null;
@@ -19,6 +21,7 @@ export function registerRefresh(fn: RefreshFn): void {
 }
 
 const refreshRetryInterceptor: Interceptor = (next) => async (req) => {
+  if (req.service.typeName === AuthService.typeName) return next(req);
   try {
     return await next(req);
   } catch (err) {
