@@ -18,6 +18,7 @@ from app.services.codex.shared import (
     StaleTurnStreamError,
     ThreadChangeCallback,
 )
+from app.services.codex.snapshot import CodexTurnSnapshot
 from app.services.codex.thread import CodexThreadSession
 from app.services.codex.transport import AppServerClient
 from app.services.codex.turn import CodexTurnSession
@@ -131,6 +132,9 @@ class CodexClient:
 
     async def probe_turn_status(self, thread_id: str, codex_turn_id: str) -> str | None:
         return await self._turns.probe_turn_status(thread_id, codex_turn_id)
+
+    async def read_turn(self, thread_id: str, codex_turn_id: str) -> CodexTurnSnapshot | None:
+        return await self._turns.read_turn(thread_id, codex_turn_id)
 
     async def interrupt(self, *, thread_id: str, turn_id: str) -> bool:
         return await self._turns.interrupt(thread_id=thread_id, turn_id=turn_id)

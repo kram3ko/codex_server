@@ -19,6 +19,7 @@ from app.services.codex.shared import (
     is_thread_not_found,
     stale_sidecar_turn_error,
 )
+from app.services.codex.snapshot import CodexTurnSnapshot
 from app.services.codex.thread import CodexThreadSession
 from app.services.codex.transport import AppServerClient, AppServerError, Notification
 
@@ -120,12 +121,18 @@ class CodexTurnSession:
             self._last_idle_probe_at = None
 
     async def probe_turn_status(self, thread_id: str, codex_turn_id: str) -> str | None:
+        turn = await self.read_turn(thread_id, codex_turn_id, include_items=False)
+        return turn.status if turn is not None else None
+
+    async def read_turn(
+        self, thread_id: str, codex_turn_id: str, *, include_items: bool = True
+    ) -> CodexTurnSnapshot | None:
         cursor: str | None = None
         for _ in range(_TURN_PROBE_MAX_PAGES):
             params: dict[str, Any] = {
                 "threadId": thread_id,
                 "limit": _TURN_PROBE_PAGE_SIZE,
-                "itemsView": "notLoaded",
+                "itemsView": "full" if include_items else "notLoaded",
                 "sortDirection": "desc",
             }
             if cursor is not None:
@@ -133,15 +140,14 @@ class CodexTurnSession:
             page = await self._transport.request(Method.THREAD_TURNS_LIST, params)
             turns = page.get("data")
             if not isinstance(turns, list):
-                return None
+                raise AppServerError(-32603, "invalid thread/turns/list response")
             for turn in turns:
                 if isinstance(turn, dict) and turn.get("id") == codex_turn_id:
-                    status = turn.get("status")
-                    return status if isinstance(status, str) else None
+                    return CodexTurnSnapshot.model_validate(turn)
             cursor = page.get("nextCursor")
             if not isinstance(cursor, str):
                 return None
-        return None
+        raise AppServerError(-32603, "turn history lookup exceeded page limit")
 
     async def list_models(self) -> list[dict[str, Any]]:
         models: list[dict[str, Any]] = []

@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     CODEX_TURN_HARD_TIMEOUT_S: float = 600.0
     # Rate-limit forced L2 probe (`thread/read`) under active items.
     CODEX_IDLE_PROBE_INTERVAL_S: float = 30.0
+    TURN_RECOVERY_INTERVAL_S: float = 30.0
+    TURN_RECOVERY_PROBE_TIMEOUT_S: float = 15.0
+    # STARTING turn without a Codex id may still sit in the TaskIQ queue;
+    # only after this grace is it failed as orphan_before_start.
+    TURN_QUEUE_GRACE_S: float = 300.0
     # In-process cache of admin-managed limits (runtime_settings table).
     RUNTIME_SETTINGS_TTL_S: float = 10.0
 

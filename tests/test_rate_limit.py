@@ -97,6 +97,18 @@ async def test_release_zero_deletes_key(redis_cache: Redis) -> None:
     assert await redis_cache.exists(_active_key(user)) == 0
 
 
+async def test_bound_release_is_idempotent_and_keeps_other_turn(redis_cache: Redis) -> None:
+    user = _web_user()
+    for turn_id in (10, 11):
+        await rl.reserve_turn(user)
+        await rl.bind_turn(user, turn_id)
+    for _ in range(2):
+        await rl.release_bound_turn(10)
+    assert await redis_cache.get(_active_key(user)) == "1"
+    await rl.release_bound_turn(11)
+    assert not await redis_cache.exists(_active_key(user))
+
+
 async def test_tg_guest_hourly_off_by_default(redis_cache: Redis) -> None:
     user = _tg_guest()
     for _ in range(20):

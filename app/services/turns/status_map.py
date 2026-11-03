@@ -4,6 +4,7 @@
 from enum import StrEnum
 
 from app.models.enums import TurnStatus
+from app.services.codex.snapshot import CodexTurnStatus
 
 __all__ = [
     "CodexThreadStatus",
@@ -11,13 +12,6 @@ __all__ = [
     "map_codex_thread_status",
     "map_codex_turn_status",
 ]
-
-
-class CodexTurnStatus(StrEnum):
-    IN_PROGRESS = "inProgress"
-    COMPLETED = "completed"
-    INTERRUPTED = "interrupted"
-    FAILED = "failed"
 
 
 class CodexThreadStatus(StrEnum):

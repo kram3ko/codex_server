@@ -1,14 +1,11 @@
 """integrations — sealed secrets round-trip and unique name on a real Postgres."""
 
-from uuid import uuid4
-
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy import select
 
-from app.models import Integration, TelegramChat
+from app.models import Integration
 from app.services.integrations.crypto import SecretCipher
 from app.services.integrations.schemas import IntegrationInput, IntegrationKind
 from app.services.integrations.service import IntegrationService
@@ -17,19 +14,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-async def database(database_engine: AsyncEngine):
-    async with database_engine.connect() as connection:
-        transaction = await connection.begin()
-        try:
-            schema = "settings_test_" + uuid4().hex
-            await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-            await connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
-            for model in (Integration, TelegramChat):
-                await connection.run_sync(model.__table__.create)
-            async with AsyncSession(bind=connection, expire_on_commit=False) as db:
-                yield db
-        finally:
-            await transaction.rollback()
+async def database(database_sessions):
+    async with database_sessions() as db:
+        yield db
 
 
 async def test_settings_create_edit_and_duplicate(database, tmp_path):

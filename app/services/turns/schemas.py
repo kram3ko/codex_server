@@ -5,9 +5,23 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import TurnStatus
+from app.services.codex.events import Attachment, ToolCallRecord
 from app.services.codex.sidecar import SidecarName
 
-__all__ = ["TurnCreate", "TurnRow", "TurnStatus"]
+__all__ = ["TurnCreate", "TurnResult", "TurnRow", "TurnStatus"]
+
+
+class TurnResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    text: str = ""
+    tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    attachments: list[Attachment] = Field(default_factory=list)
+    status: TurnStatus = TurnStatus.COMPLETED
+    error_code: str | None = None
+    error_detail: str | None = None
+    client_id: str | None = None
+    recovered: bool = False
 
 
 class TurnCreate(BaseModel):

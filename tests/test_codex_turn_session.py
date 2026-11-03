@@ -3,9 +3,11 @@
 from collections.abc import Callable
 from typing import Any
 
+import pytest
+
 from app.services.codex.shared import Method
 from app.services.codex.thread import CodexThreadSession
-from app.services.codex.transport import AppServerClient
+from app.services.codex.transport import AppServerClient, AppServerError
 from app.services.codex.turn import CodexTurnSession
 
 
@@ -48,20 +50,38 @@ def test_turn_params_omit_unset_overrides() -> None:
     assert "effort" not in params
 
 
-async def test_probe_pages_through_turns_list() -> None:
+@pytest.mark.parametrize("include_items", [False, True])
+async def test_probe_pages_through_turns_list(include_items: bool) -> None:
     pages = {
         None: {"data": [{"id": "new", "status": "inProgress"}], "nextCursor": "c1"},
-        "c1": {"data": [{"id": "old", "status": "completed"}], "nextCursor": None},
+        "c1": {
+            "data": [
+                {
+                    "id": "old",
+                    "status": "completed",
+                    "items": [
+                        {"type": "agentMessage", "text": "saved answer"},
+                    ],
+                }
+            ],
+            "nextCursor": None,
+        },
     }
 
     def script(method: str, params: dict[str, Any]) -> Any:
         assert method == Method.THREAD_TURNS_LIST
-        assert params["itemsView"] == "notLoaded"
+        assert params["itemsView"] == ("full" if include_items else "notLoaded")
         return pages[params.get("cursor")]
 
     transport = _ScriptedTransport(script)
     session = _session(transport)
-    assert await session.probe_turn_status("t1", "old") == "completed"
+    if include_items:
+        snapshot = await session.read_turn("t1", "old")
+        assert snapshot is not None
+        assert snapshot.id == "old"
+        assert snapshot.items[0]["text"] == "saved answer"
+    else:
+        assert await session.probe_turn_status("t1", "old") == "completed"
     assert len(transport.calls) == 2
 
 
@@ -69,6 +89,13 @@ async def test_probe_returns_none_when_turn_missing() -> None:
     transport = _ScriptedTransport(lambda _m, _p: {"data": [], "nextCursor": None})
     session = _session(transport)
     assert await session.probe_turn_status("t1", "ghost") is None
+
+
+@pytest.mark.parametrize("page", [{"data": None}, {"data": [], "nextCursor": "more"}])
+async def test_incomplete_history_is_not_reported_as_missing(page) -> None:
+    session = _session(_ScriptedTransport(lambda _m, _p: page))
+    with pytest.raises(AppServerError):
+        await session.read_turn("t1", "target")
 
 
 async def test_list_models_follows_cursor() -> None:

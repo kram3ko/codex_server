@@ -10,14 +10,20 @@ Redis emit'ить keyspace `expired` event, listener finalize-ить turn у Б�
 може бути освіжене steer-логікою з боку, де реальний worker уже мертвий.
 """
 
+import asyncio
+import contextlib
 import os
 import socket
 import uuid
-from typing import Any, cast
+from collections.abc import AsyncIterator
 
+import structlog
 from redis.exceptions import RedisError
 
 from app.services.cache.default import cache
+from app.services.cache.lua import eval_script
+
+log = structlog.get_logger(__name__)
 
 LEASE_TTL_S = 30
 LEASE_KEY_PREFIX = "turn:lease:"
@@ -41,13 +47,6 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then
 end
 return 0
 """
-
-
-async def _eval(script: str, num_keys: int, *args: Any) -> Any:
-    """Async-typed EVAL wrapper. `redis.asyncio.Redis.eval` має ResponseT
-    union (`Awaitable[T] | T`) у stubs, через що pyright бачить sync-overload
-    і скаржиться `str not awaitable`. Тут точково кастуємо до `Awaitable`."""
-    return await cast("Any", cache.eval(script, num_keys, *args))
 
 
 # Per-process registry активних lease-ів. SIGTERM-handler у `app.worker` обходить
@@ -86,7 +85,7 @@ async def acquire(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
 
 async def refresh(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
     try:
-        result = await _eval(_REFRESH_LUA, 1, lease_key(turn_id), holder, ttl)
+        result = await eval_script(cache, _REFRESH_LUA, 1, lease_key(turn_id), holder, ttl)
     except RedisError:
         return False
     return bool(result)
@@ -95,10 +94,37 @@ async def refresh(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
 async def release(turn_id: int, holder: str) -> bool:
     _ACTIVE_LEASES.discard((turn_id, holder))
     try:
-        result = await _eval(_RELEASE_LUA, 1, lease_key(turn_id), holder)
+        result = await eval_script(cache, _RELEASE_LUA, 1, lease_key(turn_id), holder)
     except RedisError:
         return False
     return bool(result)
+
+
+@contextlib.asynccontextmanager
+async def hold(turn_id: int) -> AsyncIterator[bool]:
+    """The lease only dedupes recovery work; every write behind it is CAS-guarded,
+    so a lost lease is logged, never used to cancel the holder at an arbitrary
+    await (that could strand Redis resources after a committed finalize)."""
+    holder = f"{worker_id()}:{uuid.uuid4().hex}"
+    if not await acquire(turn_id, holder, ttl=LEASE_TTL_S):
+        yield False
+        return
+    renewal = asyncio.create_task(_renew(turn_id, holder), name=f"turn-lease-renew:{turn_id}")
+    try:
+        yield True
+    finally:
+        renewal.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await renewal
+        await release(turn_id, holder)
+
+
+async def _renew(turn_id: int, holder: str) -> None:
+    while True:
+        await asyncio.sleep(LEASE_TTL_S / 3)
+        if not await refresh(turn_id, holder, ttl=LEASE_TTL_S):
+            log.warning("turn_lease_renew_lost", turn_id=turn_id)
+            return
 
 
 async def release_all_local() -> int:
@@ -109,7 +135,7 @@ async def release_all_local() -> int:
     released = 0
     for turn_id, holder in snapshot:
         try:
-            result = await _eval(_RELEASE_LUA, 1, lease_key(turn_id), holder)
+            result = await eval_script(cache, _RELEASE_LUA, 1, lease_key(turn_id), holder)
         except RedisError:
             continue
         if result:
@@ -146,7 +172,7 @@ async def acquire_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> boo
 
 async def refresh_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> bool:
     try:
-        result = await _eval(_REFRESH_LUA, 1, leader_key(name), holder, ttl)
+        result = await eval_script(cache, _REFRESH_LUA, 1, leader_key(name), holder, ttl)
     except RedisError:
         return False
     return bool(result)
@@ -154,7 +180,7 @@ async def refresh_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> boo
 
 async def release_leader(name: str, holder: str) -> bool:
     try:
-        result = await _eval(_RELEASE_LUA, 1, leader_key(name), holder)
+        result = await eval_script(cache, _RELEASE_LUA, 1, leader_key(name), holder)
     except RedisError:
         return False
     return bool(result)

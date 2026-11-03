@@ -1,23 +1,28 @@
-"""Recovery — finalize orphan-turn-и. Event-driven:
-- runtime: Redis keyspace `expired` event на `turn:lease:{id}` ключ →
-  `lease_expired_listener` finalize-ить turn (нуль поллінгу);
-- startup: `reconcile_stale_turns` sweep на випадок крашу під час якого
-  lease expired без живого listener-а;
-- inline: `reconcile_if_stale` для caller, що тримає `TurnRow` (fast-path)."""
+"""Recover orphaned turns from Codex on lease expiry, startup and periodic sweeps."""
 
 import asyncio
 import contextlib
+import time
 from datetime import UTC, datetime, timedelta
 
 import structlog
+from pydantic import ValidationError
 from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.config import settings
 from app.db.base import SessionLocal
 from app.models import TurnStatus
+from app.services import rate_limit
 from app.services.cache.default import cache
+from app.services.codex.codex_remote import one_shot_client
+from app.services.codex.sidecar import SidecarName
+from app.services.codex.transport import AppServerError
 from app.services.turns import lease, locks
 from app.services.turns.default import turn_service
+from app.services.turns.result import persist_recovered_turn
 from app.services.turns.schemas import TurnRow
+from app.services.turns.status_map import CodexTurnStatus, map_codex_turn_status
 
 log = structlog.get_logger(__name__)
 
@@ -31,10 +36,10 @@ _LEADER_REFRESH_INTERVAL_S = 10.0
 async def reconcile_stale_turns() -> int:
     async with SessionLocal() as db:
         stale = await turn_service.find_stale_active(db, _STALE_THRESHOLD)
-        for turn in stale:
-            await _finalize_orphan(db, turn)
-        await db.commit()
-    return len(stale)
+    finalized = 0
+    for turn in stale:
+        finalized += await recover_turn(turn.id)
+    return finalized
 
 
 async def reconcile_if_stale(turn: TurnRow) -> bool:
@@ -42,41 +47,83 @@ async def reconcile_if_stale(turn: TurnRow) -> bool:
     age = datetime.now(UTC) - turn.heartbeat_at
     if age < _STALE_THRESHOLD:
         return False
+    return await recover_turn(turn.id)
+
+
+async def recover_turn(turn_id: int) -> bool:
+    try:
+        async with lease.hold(turn_id) as owned:
+            return await _recover_owned_turn(turn_id) if owned else False
+    except (
+        AppServerError,
+        OSError,
+        TimeoutError,
+        ValidationError,
+        RedisError,
+        SQLAlchemyError,
+    ) as exc:
+        log.warning("turn_recovery_deferred", turn_id=turn_id, error=str(exc))
+        return False
+
+
+async def _recover_owned_turn(turn_id: int) -> bool:
     async with SessionLocal() as db:
-        await _finalize_orphan(db, turn)
-        await db.commit()
-    return True
+        turn = await turn_service.get_by_id(db, turn_id)
+    if turn is None:
+        return True
+    if turn.status not in (TurnStatus.STARTING, TurnStatus.RUNNING):
+        await _release_resources(turn)
+        return True
+    if turn.codex_thread_id is None or turn.codex_turn_id is None:
+        queued_for = datetime.now(UTC) - turn.heartbeat_at
+        if queued_for < timedelta(seconds=settings.TURN_QUEUE_GRACE_S):
+            return False
+        return await _fail_orphan(
+            turn, "orphan_before_start", "worker stopped before Codex turn started"
+        )
+    async with asyncio.timeout(settings.TURN_RECOVERY_PROBE_TIMEOUT_S):
+        async with one_shot_client(turn.sidecar == SidecarName.ADMIN) as client:
+            status = await client.probe_turn_status(turn.codex_thread_id, turn.codex_turn_id)
+            if status == CodexTurnStatus.IN_PROGRESS:
+                log.info("turn_recovery_still_running", turn_id=turn.id)
+                return False
+            if status is not None and map_codex_turn_status(status) is None:
+                log.warning("turn_recovery_unknown_status", turn_id=turn.id, status=status)
+                return False
+            snapshot = (
+                None
+                if status is None
+                else await client.read_turn(turn.codex_thread_id, turn.codex_turn_id)
+            )
+    if snapshot is None:
+        return await _fail_orphan(
+            turn, "codex_turn_missing", "saved turn was not found in Codex history"
+        )
+    changed = await persist_recovered_turn(turn.id, snapshot)
+    if changed:
+        await _release_resources(turn)
+        log.info("turn_result_recovered", turn_id=turn.id, status=snapshot.status)
+    return changed
 
 
-async def _finalize_orphan(db, turn: TurnRow) -> None:
-    await turn_service.finalize_once(
-        db,
-        turn.id,
-        TurnStatus.FAILED,
-        error_code="orphan_heartbeat",
-        error_detail=f"no heartbeat for >{_STALE_THRESHOLD.total_seconds()}s",
-    )
-    log.warning("turn_reconcile_finalized", turn_id=turn.id)
+async def _release_resources(turn: TurnRow) -> None:
+    await rate_limit.release_bound_turn(turn.id)
     await locks.release_active(turn.chat_id, turn.id)
 
 
-async def _finalize_lease_expired(turn_id: int) -> None:
+async def _fail_orphan(turn: TurnRow, code: str, detail: str) -> bool:
     async with SessionLocal() as db:
-        turn = await turn_service.get_by_id(db, turn_id)
-        if turn is None:
-            return
-        if turn.status not in (TurnStatus.STARTING, TurnStatus.RUNNING):
-            return
-        await turn_service.finalize_once(
+        changed = await turn_service.finalize_once(
             db,
             turn.id,
             TurnStatus.FAILED,
-            error_code="lease_expired",
-            error_detail="worker lease expired without release",
+            error_code=code,
+            error_detail=detail,
         )
         await db.commit()
-        await locks.release_active(turn.chat_id, turn.id)
-    log.warning("turn_lease_expired_finalized", turn_id=turn_id)
+    if changed:
+        await _release_resources(turn)
+    return changed
 
 
 async def _consume_expired_events(stop: asyncio.Event, holder: str) -> None:
@@ -88,9 +135,22 @@ async def _consume_expired_events(stop: asyncio.Event, holder: str) -> None:
         name="lease-listener-leader-refresh",
     )
     try:
-        async for msg in pubsub.listen():
+        next_sweep = time.monotonic() + settings.TURN_RECOVERY_INTERVAL_S
+        while True:
             if stop.is_set() or refresh_task.done():
                 break
+            msg = await pubsub.get_message(
+                ignore_subscribe_messages=True,
+                timeout=min(settings.TURN_RECOVERY_INTERVAL_S, _LEADER_REFRESH_INTERVAL_S),
+            )
+            if time.monotonic() >= next_sweep:
+                try:
+                    await reconcile_stale_turns()
+                except RedisError, SQLAlchemyError:
+                    log.exception("turn_recovery_sweep_failed")
+                next_sweep = time.monotonic() + settings.TURN_RECOVERY_INTERVAL_S
+            if msg is None:
+                continue
             if msg.get("type") != "message":
                 continue
             key = msg.get("data")
@@ -101,10 +161,7 @@ async def _consume_expired_events(stop: asyncio.Event, holder: str) -> None:
             turn_id = lease.turn_id_from_key(key)
             if turn_id is None:
                 continue
-            try:
-                await _finalize_lease_expired(turn_id)
-            except Exception:
-                log.exception("lease_expired_finalize_failed", turn_id=turn_id)
+            await recover_turn(turn_id)
     finally:
         refresh_task.cancel()
         with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -137,7 +194,7 @@ async def _refresh_leadership(stop: asyncio.Event, holder: str) -> None:
 
 
 async def lease_expired_listener(stop: asyncio.Event) -> None:
-    """Subscribe Redis `expired` keyspace channel → finalize lease-expired turns.
+    """Recover expired leases and periodically recheck orphaned Codex turns.
 
     Singleton по cluster через Redis leader-lock — gunicorn workers ділять
     одну підписку, інакше N дублюючих finalize-attempt'ів. `notify-keyspace-events Ex`
@@ -152,7 +209,7 @@ async def lease_expired_listener(stop: asyncio.Event) -> None:
         try:
             await _consume_expired_events(stop, holder)
             backoff = 1.0
-        except (RedisError, OSError) as exc:
+        except (RedisError, OSError, SQLAlchemyError) as exc:
             if stop.is_set():
                 break
             log.warning("lease_expired_listener_reconnect", error=str(exc), backoff_s=backoff)
