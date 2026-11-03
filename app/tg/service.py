@@ -18,10 +18,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.db.base import SessionLocal
+from app.services.cache.default import cache
 from app.services.integrations.default import integration_service
 from app.services.integrations.runtime import materialize
 from app.services.integrations.schemas import IntegrationKind, TelegramOptions
 from app.services.stt.default import stt_service
+from app.tg.albums import AlbumCollector
+from app.tg.dedupe import UpdateDeduper
 from app.tg.handlers import TGHandlers
 from app.tg.polling import PollingMode
 from app.tg.registry import ChatRegistry, membership_changed
@@ -40,10 +43,14 @@ class TGBotService:
         self._sessions = ChatSessionStore()
         self._stt = stt_service
         self._runner = TurnRunner(self._sessions, self._stt)
-        self._handlers = TGHandlers(self._sessions, self._runner)
+        self._handlers = self._build_handlers()
         self._settings_task: asyncio.Task | None = None
         self._revision: str | None = None
         self._runtime_revision: str | None = None
+
+    def _build_handlers(self) -> TGHandlers:
+        albums = AlbumCollector(cache, delay_s=settings.TG_ALBUM_DELAY_SECONDS)
+        return TGHandlers(self._sessions, self._runner, albums)
 
     @property
     def bot(self) -> Bot | None:
@@ -94,7 +101,7 @@ class TGBotService:
         await self._stop_connection()
         self._sessions = ChatSessionStore()
         self._runner = TurnRunner(self._sessions, self._stt)
-        self._handlers = TGHandlers(self._sessions, self._runner)
+        self._handlers = self._build_handlers()
         settings.TG_BOT_TOKEN = ""
         settings.TG_WEBHOOK_SECRET = ""
         settings.TG_WEBHOOK_URL = ""
@@ -242,6 +249,9 @@ class TGBotService:
 
     def _build_dispatcher(self) -> Dispatcher:
         dispatcher = Dispatcher()
+        dispatcher.update.outer_middleware(
+            UpdateDeduper(cache, ttl_s=settings.TG_UPDATE_DEDUPE_TTL_S)
+        )
         dispatcher.message.outer_middleware(ChatRegistry())
         dispatcher.my_chat_member.outer_middleware(ChatRegistry())
         dispatcher.my_chat_member.register(membership_changed)

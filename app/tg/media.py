@@ -28,6 +28,8 @@ from app.services.uploads.default import upload_service, workspace_uploads
 
 log = structlog.get_logger(__name__)
 
+_DEFAULT_MEDIA_TEXT = "Open the attached files and answer based on them."
+
 
 class UploadTooLarge(Exception):
     def __init__(self, size: int, limit: int) -> None:
@@ -74,17 +76,34 @@ async def prepare_turn(
     db_user_id: int,
     db_chat_id: int,
     max_upload_bytes: int | None = None,
+    album_messages: tuple[Message, ...] = (),
 ) -> PreparedTurn:
-    reply = message.reply_to_message
-    _ensure_size(message, max_upload_bytes)
+    messages = album_messages or (message,)
+    reply = next((item.reply_to_message for item in messages if item.reply_to_message), None)
+    for item in messages:
+        _ensure_size(item, max_upload_bytes)
     if reply is not None:
         _ensure_size(reply, max_upload_bytes)
-    current = await _prepare_message(
-        message,
-        transcriber,
-        db_user_id=db_user_id,
-        db_chat_id=db_chat_id,
-        max_upload_bytes=max_upload_bytes,
+    parts = [
+        await _prepare_message(
+            item,
+            transcriber,
+            db_user_id=db_user_id,
+            db_chat_id=db_chat_id,
+            max_upload_bytes=max_upload_bytes,
+        )
+        for item in messages
+    ]
+    current = (
+        parts[0]
+        if len(parts) == 1
+        else PreparedTurn(
+            text="\n\n".join(part.text for part in parts if part.text != _DEFAULT_MEDIA_TEXT)
+            or _DEFAULT_MEDIA_TEXT,
+            attachments=tuple(attachment for part in parts for attachment in part.attachments),
+            upload_ids=tuple(upload_id for part in parts for upload_id in part.upload_ids),
+            had_voice_input=any(part.had_voice_input for part in parts),
+        )
     )
     if reply is None:
         return current
@@ -188,7 +207,7 @@ async def _prepare_message(
             upload_ids.append(upload_id)
 
     if (attachments or file_paths) and not text:
-        text = "Open the attached files and answer based on them."
+        text = _DEFAULT_MEDIA_TEXT
     mentions = workspace_uploads.format_mentions(file_paths)
     if mentions:
         text = f"{text}\n\n{mentions}" if text else mentions

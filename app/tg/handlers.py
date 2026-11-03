@@ -13,6 +13,7 @@ from app.services.codex.runner import open_codex_turn
 from app.services.codex_usage.default import codex_usage_service
 from app.services.codex_usage.service import CodexUsage, UsageWindow
 from app.services.events.default import event_service
+from app.tg.albums import AlbumCollector
 from app.tg.markdown import tg_markdown
 from app.tg.progress import CB_TURN_STOP
 from app.tg.sessions import ChatSessionStore, TGSessionKey
@@ -29,9 +30,12 @@ def _topic_key(message: Message) -> TGSessionKey:
 
 
 class TGHandlers:
-    def __init__(self, sessions: ChatSessionStore, runner: TurnRunner) -> None:
+    def __init__(
+        self, sessions: ChatSessionStore, runner: TurnRunner, albums: AlbumCollector
+    ) -> None:
         self._sessions = sessions
         self._runner = runner
+        self._albums = albums
 
     async def on_start(self, message: Message) -> None:
         await message.answer(
@@ -130,7 +134,9 @@ class TGHandlers:
     async def on_incoming(self, message: Message) -> None:
         if message.chat is None:
             return
-        await self._runner.handle(message)
+        album = await self._albums.collect(message)
+        if album is not None:
+            await self._runner.handle(album[0], album_messages=album)
 
 
 def _format_codex_usage(usage: CodexUsage) -> str:
