@@ -347,3 +347,6 @@ workspace/
 alembic.local.ini
 backup/
 backups/
+
+# Local compose overrides (personal mounts)
+docker/docker-compose.override.yml
