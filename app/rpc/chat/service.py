@@ -48,9 +48,8 @@ from app.services.codex_usage import poller as usage_poller
 from app.services.events.default import event_service
 from app.services.messages.default import message_service
 from app.services.turns import lease as turn_lease
-from app.services.turns import locks
 from app.services.turns.default import turn_service, turn_stream
-from app.services.turns.recovery import reconcile_if_stale
+from app.services.turns.recovery import reconcile_if_stale, recover_turn
 from app.services.turns.schemas import TurnCreate, TurnRow
 from app.services.turns.tasks import execute_turn
 from app.services.uploads.default import workspace_uploads
@@ -190,6 +189,7 @@ class ChatRPC(ChatProtocol):
             return
 
         worker_owns_rate_limit = False
+        bound_turn_id: int | None = None
         try:
             prepared = await _prepare_run_turn(request, text, user)
 
@@ -203,6 +203,9 @@ class ChatRPC(ChatProtocol):
                 yield create_error
                 return
             assert turn is not None  # narrowed by union discriminator вище
+
+            await rate_limit.bind_turn(user, turn.id)
+            bound_turn_id = turn.id
 
             enqueue_error = await _enqueue_turn(turn, prepared)
             if enqueue_error is not None:
@@ -220,7 +223,10 @@ class ChatRPC(ChatProtocol):
                 yield terminal
         finally:
             if not worker_owns_rate_limit:
-                await rate_limit.release_turn(user)
+                if bound_turn_id is None:
+                    await rate_limit.release_turn(user)
+                else:
+                    await rate_limit.release_bound_turn(bound_turn_id)
 
     @override
     async def tail_turn(
@@ -488,30 +494,15 @@ async def _handle_active_turn(prepared: _PreparedRunTurn) -> chat_pb2.ChatEvent 
         active = await turn_service.get_active_for_chat(db, prepared.chat_id)
     if active is not None and await reconcile_if_stale(active):
         active = None
-    # Lease missing → worker мертвий, але DB heartbeat міг бути освіжений
-    # минулим steer (zombie). Inline finalize, не чекати TTL expiry event —
-    # юзер одразу зможе створити новий turn без BUSY-loop.
-    # ВАЖЛИВО: тільки для turn'ів які ВЖЕ зробили codex-handshake. Для свіжо
-    # створеного STARTING (`codex_turn_id is None`) lease ще не acquire-нутий
-    # worker-ом — це нормальне race window, не zombie. Pending-конфлікт нижче
-    # обробляє цей випадок окремо.
+    # A missing worker lease does not mean Codex has stopped generating.
     if (
         active is not None
         and active.codex_turn_id is not None
         and not await turn_lease.exists(active.id)
     ):
         log.warning("turn_zombie_no_lease", chat_id=prepared.chat_id, turn_id=active.id)
-        async with SessionLocal() as db:
-            await turn_service.finalize_once(
-                db,
-                active.id,
-                TurnStatus.FAILED,
-                error_code="lease_expired",
-                error_detail="worker lease missing — runner dead",
-            )
-            await db.commit()
-        await locks.release_active(active.chat_id, active.id)
-        active = None
+        if await recover_turn(active.id):
+            active = None
     if active is None:
         return None
 

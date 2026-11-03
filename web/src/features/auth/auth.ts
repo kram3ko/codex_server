@@ -42,6 +42,7 @@ export const auth = {
   },
 
   async login(email: string, password: string): Promise<void> {
+    await refreshInFlight;
     const response = await client.login({ email, password });
     signedIn = true;
     scheduleRefresh(Number(response.expiresIn));
@@ -54,6 +55,7 @@ export const auth = {
     displayName: string,
     inviteToken: string,
   ): Promise<void> {
+    await refreshInFlight;
     const response = await client.register({
       email,
       password,
@@ -92,6 +94,7 @@ export const auth = {
   },
 
   async logout(): Promise<void> {
+    await refreshInFlight;
     const wasSignedIn = signedIn;
     signedIn = false;
     cancelTimer();

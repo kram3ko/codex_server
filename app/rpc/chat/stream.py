@@ -14,7 +14,7 @@ import structlog
 from app.config import settings
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2
-from app.models import EventKind, Message, MessageRole, TurnStatus
+from app.models import EventKind, Message, MessageRole, Turn, TurnStatus
 from app.rpc._mappers import message_to_pb
 from app.rpc.chat.mappers import (
     chat_event_to_pb,
@@ -45,6 +45,8 @@ from app.services.turns.probe import (
     interrupt_best_effort,
     probe_or_extend_idle,
 )
+from app.services.turns.result import persist_result
+from app.services.turns.schemas import TurnResult
 from app.services.uploads.default import upload_service
 
 log = structlog.get_logger(__name__)
@@ -64,6 +66,7 @@ class _StreamState:
     """
 
     collector: StreamCollector
+    turn_id: int | None = None
     events_count: int = 0
     last_event_type: str = "none"
     segment_buffer_offset: int = 0
@@ -88,7 +91,7 @@ async def stream_turn(
     turn_id: int | None = None,
     sidecar: SidecarName | None = None,
 ) -> AsyncIterator[chat_pb2.ChatEvent]:
-    state = _StreamState(collector=StreamCollector())
+    state = _StreamState(collector=StreamCollector(), turn_id=turn_id)
 
     async def _on_started(codex_turn_id: str, thread_id: str) -> None:
         await _mark_started(turn_id, thread_id, codex_turn_id)
@@ -277,6 +280,9 @@ async def stream_turn(
         partial_msg_ids=state.partial_msg_ids,
     )
     state.partial_msg_ids.clear()
+    if assistant_msg is None:
+        yield await _superseded_terminal_event(persisted_chat_id, turn_id)
+        return
 
     # TTS off the hot path — finalize turn for client first, attach audio коли
     # synth закінчиться. Тримаємо reference у module-level set щоб GC не вбив
@@ -385,6 +391,8 @@ async def _event_from_probe_terminal(
                 partial_msg_ids=state.partial_msg_ids,
             )
             state.partial_msg_ids.clear()
+            if message is None:
+                return await _superseded_terminal_event(persisted_chat_id, turn_id)
         done = chat_pb2.DoneEvent(
             chat_id=persisted_chat_id,
             final_text=final_text_for_done_frame(full_text, state.collector.buffer),
@@ -419,8 +427,10 @@ async def _persist_visible_partial(
         [],  # attachments persist-яться на final; abort → губимо їх (acceptable)
         partial=True,
         client_id=client_id,
+        turn_id=state.turn_id,
     )
-    state.partial_msg_ids.append(msg.id)
+    if msg is not None:
+        state.partial_msg_ids.append(msg.id)
     state.cut_segment()
 
 
@@ -446,8 +456,10 @@ async def _persist_segment(
         partial=True,
         client_id=None,
         emit_journal=False,
+        turn_id=state.turn_id,
     )
-    state.partial_msg_ids.append(msg.id)
+    if msg is not None:
+        state.partial_msg_ids.append(msg.id)
     state.cut_segment()
 
 
@@ -472,49 +484,48 @@ async def _finalize_turn_persist(
     client_id: str | None,
     turn_id: int | None,
     partial_msg_ids: list[int],
-) -> Message:
+) -> Message | None:
     """All-or-nothing final-of-turn persist: INSERT final assistant + attach
     до turn + DELETE transient partials + emit TURN_COMPLETED — все у одній
     транзакції. Якщо DELETE впаде, final/attach теж rollback (інакше БД
-    залишилася б з final+partial duplicates або orphan attach)."""
+    залишилася б з final+partial duplicates або orphan attach).
+    None — turn уже terminal без assistant row (recovery закрив його)."""
     async with SessionLocal() as db:
-        upload_ids = await upload_service.persist_attachments(
+        turn = await db.get(Turn, turn_id, with_for_update=True) if turn_id is not None else None
+        assistant_msg = await persist_result(
             db,
+            TurnResult(
+                text=text,
+                tool_calls=tool_calls,
+                attachments=tool_attachments,
+                client_id=client_id,
+            ),
             chat_id=persisted_chat_id,
             user_id=user_pk,
-            attachments=tool_attachments,
+            turn=turn,
+            partial_msg_ids=partial_msg_ids,
         )
-        meta: dict[str, Any] = {}
-        if tool_calls:
-            meta["calls"] = tool_calls
-        if upload_ids:
-            meta["upload_ids"] = upload_ids
-        if client_id:
-            meta["client_id"] = client_id
-        assistant_msg = await message_service.append(
-            db,
-            persisted_chat_id,
-            MessageRole.ASSISTANT,
-            text,
-            meta=meta or None,
-        )
-        if turn_id is not None:
-            await turn_service.attach_assistant_message(db, turn_id, assistant_msg.id)
-        await message_service.delete_many(db, partial_msg_ids)
-        await event_service.emit(
-            db,
-            EventKind.TURN_COMPLETED,
-            chat_id=persisted_chat_id,
-            user_id=user_pk,
-            payload={
-                "final_text_len": len(text),
-                "tool_calls": len(tool_calls),
-                "uploads": len(upload_ids),
-            },
-        )
+        if assistant_msg is None:
+            return None
         await db.commit()
         await db.refresh(assistant_msg)
         return assistant_msg
+
+
+async def _superseded_terminal_event(
+    persisted_chat_id: int,
+    turn_id: int | None,
+) -> chat_pb2.ChatEvent:
+    """Late worker reached its terminal step after recovery finalized the turn:
+    report the state the DB already holds instead of a crash."""
+    async with SessionLocal() as db:
+        turn = await db.get(Turn, turn_id) if turn_id is not None else None
+    if turn is None or turn.status == TurnStatus.COMPLETED:
+        return chat_pb2.ChatEvent(done=chat_pb2.DoneEvent(chat_id=persisted_chat_id, final_text=""))
+    return error_event(
+        turn.error_code or CodexErrorCode.CODEX_ERROR,
+        turn.error_detail or "turn finalized by recovery",
+    )
 
 
 async def _persist_assistant_turn(
@@ -527,8 +538,11 @@ async def _persist_assistant_turn(
     partial: bool = False,
     client_id: str | None = None,
     emit_journal: bool = True,
-) -> Message:
+    turn_id: int | None = None,
+) -> Message | None:
     """INSERT новий assistant row + (опційно) emit journal event.
+    None — turn уже terminal (recovery закрив його раніше за worker), partial
+    пропускається, інакше він лишився б поруч із консолідованою відповіддю.
 
     `partial=True` → `meta.partial=true` → UI рендерить badge
     "interrupted/streaming". На final partial-flag НЕ ставимо.
@@ -540,6 +554,11 @@ async def _persist_assistant_turn(
     журналі (для partial-сегментів — final сам емітить термінальну подію).
     """
     async with SessionLocal() as db:
+        if turn_id is not None:
+            turn = await db.get(Turn, turn_id, with_for_update=True)
+            if turn is not None and turn.status not in (TurnStatus.STARTING, TurnStatus.RUNNING):
+                log.info("partial_skipped_turn_terminal", turn_id=turn_id, status=turn.status)
+                return None
         upload_ids = await upload_service.persist_attachments(
             db,
             chat_id=persisted_chat_id,
@@ -549,6 +568,8 @@ async def _persist_assistant_turn(
         meta: dict[str, Any] = {}
         if partial:
             meta["partial"] = True
+        if turn_id is not None:
+            meta["turn_id"] = turn_id
         if tool_calls:
             meta["calls"] = tool_calls
         if upload_ids:

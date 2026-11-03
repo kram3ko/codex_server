@@ -5,7 +5,7 @@
 invariant, runtime contract).
 """
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _JWT_SECRET_MIN_LEN = 32  # HMAC-SHA256 block size, RFC 7518 §3.2
@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     CODEX_TURN_HARD_TIMEOUT_S: float = 600.0
     # Rate-limit forced L2 probe (`thread/read`) under active items.
     CODEX_IDLE_PROBE_INTERVAL_S: float = 30.0
+    TURN_RECOVERY_INTERVAL_S: float = 30.0
+    TURN_RECOVERY_PROBE_TIMEOUT_S: float = 15.0
+    # STARTING turn without a Codex id may still sit in the TaskIQ queue;
+    # only after this grace is it failed as orphan_before_start.
+    TURN_QUEUE_GRACE_S: float = 300.0
     # In-process cache of admin-managed limits (runtime_settings table).
     RUNTIME_SETTINGS_TTL_S: float = 10.0
 
@@ -91,6 +96,8 @@ class Settings(BaseSettings):
     TG_ADMIN_USER_IDS: set[int] = set()
     TG_PROGRESS_DELAY_SECONDS: float = 0.0
     TG_DRAFT_ENABLED: bool = False
+    TG_ALBUM_DELAY_SECONDS: float = Field(default=1.0, gt=0, le=10)
+    TG_UPDATE_DEDUPE_TTL_S: float = 86400.0
     TG_TURN_TIMEOUT_SECONDS: float = 300.0
     WEB_TURN_TIMEOUT_SECONDS: float = 300.0
     TURN_STREAM_MAX_EVENTS: int = 5000

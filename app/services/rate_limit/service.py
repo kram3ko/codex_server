@@ -14,16 +14,17 @@ Redis-падіння намірено НЕ глушимо: RedisError пройд
 поверне INTERNAL_ERROR і Bugsink побачить root cause.
 """
 
-import asyncio
 import time
 
 from app.models import User
 from app.services.cache.default import cache
+from app.services.cache.lua import eval_script
 from app.services.runtime_settings.default import runtime_settings_service
 from app.services.runtime_settings.schemas import UserKind, user_kind
 
 _ACTIVE_PREFIX = "ratelimit:active:"
 _HOURLY_PREFIX = "ratelimit:hourly:"
+_TURN_PREFIX = "ratelimit:turn:"
 _ACTIVE_TTL_S = 600
 _HOURLY_WINDOW_S = 3600
 
@@ -56,6 +57,26 @@ end
 return {'ok', 0}
 """
 
+_BIND_LUA = """
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl > 0 then
+  redis.call('SET', KEYS[2], KEYS[1], 'PX', ttl, 'NX')
+end
+"""
+
+_RELEASE_LUA = """
+local key = KEYS[1]
+if ARGV[1] == 'bound' then
+  key = redis.call('GET', KEYS[1])
+  if not key then return 0 end
+  redis.call('DEL', KEYS[1])
+end
+local count = tonumber(redis.call('GET', key) or '0')
+if count > 1 then return redis.call('DECR', key) end
+redis.call('DEL', key)
+return 0
+"""
+
 
 class RateLimited(Exception):
     """User перевищив дозволений ліміт."""
@@ -84,9 +105,8 @@ async def reserve_turn(user: User) -> None:
     hourly_key = _HOURLY_PREFIX + str(user.id)
     now = time.time()
 
-    # redis-py типізує `eval` як `str | Awaitable[str]` (sync/async overload);
-    # на async-client це завжди awaitable, але pyright не narrowить.
-    result = cache.eval(
+    result = await eval_script(
+        cache,
         _RESERVE_LUA,
         2,
         hourly_key,
@@ -98,8 +118,6 @@ async def reserve_turn(user: User) -> None:
         str(_ACTIVE_TTL_S),
         str(_HOURLY_WINDOW_S * 2),
     )
-    if asyncio.iscoroutine(result):
-        result = await result
     if not isinstance(result, list):
         raise RuntimeError(f"unexpected Lua return shape: {type(result).__name__}")
     status = _decode(result[0])
@@ -110,10 +128,19 @@ async def reserve_turn(user: User) -> None:
 
 
 async def release_turn(user: User) -> None:
-    """DECR active counter. Викликати у finally після RunTurn, навіть на error."""
+    """Release a request that has not been bound to a durable turn."""
     if user_kind(user) is UserKind.ADMIN:
         return
-    key = _ACTIVE_PREFIX + str(user.id)
-    remaining = await cache.decr(key)
-    if remaining <= 0:
-        await cache.delete(key)
+    await eval_script(cache, _RELEASE_LUA, 1, _ACTIVE_PREFIX + str(user.id), "unbound")
+
+
+async def bind_turn(user: User, turn_id: int) -> None:
+    if user_kind(user) is UserKind.ADMIN:
+        return
+    await eval_script(
+        cache, _BIND_LUA, 2, _ACTIVE_PREFIX + str(user.id), _TURN_PREFIX + str(turn_id)
+    )
+
+
+async def release_bound_turn(turn_id: int) -> None:
+    await eval_script(cache, _RELEASE_LUA, 1, _TURN_PREFIX + str(turn_id), "bound")

@@ -36,6 +36,15 @@ class MessageService:
             return
         await session.execute(delete(Message).where(Message.id.in_(message_ids)))
 
+    async def delete_turn_partials(self, session: AsyncSession, chat_id: int, turn_id: int) -> None:
+        await session.execute(
+            delete(Message).where(
+                Message.chat_id == chat_id,
+                Message.meta["turn_id"].as_integer() == turn_id,
+                Message.meta["partial"].as_boolean().is_(True),
+            )
+        )
+
     async def update_text(
         self,
         session: AsyncSession,

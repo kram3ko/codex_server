@@ -21,6 +21,7 @@ from app.services.codex.sidecar import SidecarName
 from app.services.turns import lease, locks
 from app.services.turns.default import turn_service, turn_stream
 from app.services.turns.locks import LockAcquireOutcome
+from app.services.turns.recovery import recover_turn
 from app.services.users.default import user_service
 
 # Lazy-importable: app.rpc.chat re-exports ChatRPC через __init__, котрий тягне
@@ -90,10 +91,15 @@ async def execute_turn_inner(
             TurnStatus.CANCELLED,
         ):
             # At-least-once redelivery hit на вже finalize-нутий turn.
+            await rate_limit.release_bound_turn(turn_id)
             return
         rl_user = await user_service.get(db, turn.user_id)
     if rl_user is None:
         log.error("turn_runner_user_missing", turn_id=turn_id, user_id=turn.user_id)
+        return
+
+    if turn.codex_turn_id is not None:
+        await recover_turn(turn.id)
         return
 
     chat_id = turn.chat_id
@@ -155,7 +161,8 @@ async def execute_turn_inner(
                     turn_id=turn_id,
                     sidecar=sidecar,
                 ):
-                    if ownership_lost.is_set():
+                    kind = event.WhichOneof("kind")
+                    if ownership_lost.is_set() and kind != "done":
                         # Heartbeat-loop потрапив на CAS-fail (DB/Redis lock/lease).
                         # Recovery або інший runner уже забрали turn — не пишемо
                         # подальші події, finalize як FAILED без race-write.
@@ -169,7 +176,6 @@ async def execute_turn_inner(
                     async with SessionLocal() as db:
                         await turn_service.update_last_event(db, turn_id, event.event_id)
                         await db.commit()
-                    kind = event.WhichOneof("kind")
                     if kind in ("done", "error"):
                         terminal_published = True
                         terminal_status = (
@@ -233,7 +239,7 @@ async def execute_turn_inner(
         # Redelivery не власник rate-limit / stream cleanup — пропускаємо.
         if not redelivery_skip:
             await turn_stream.cleanup(turn_id)
-            await rate_limit.release_turn(rl_user)
+            await rate_limit.release_bound_turn(turn_id)
 
 
 def _build_terminal_event(

@@ -55,7 +55,7 @@ class TurnRunner:
         self._sessions = sessions
         self._transcriber = transcriber
 
-    async def handle(self, message: Message) -> None:
+    async def handle(self, message: Message, *, album_messages: tuple[Message, ...] = ()) -> None:
         if message.chat is None or message.from_user is None:
             return
 
@@ -76,6 +76,7 @@ class TurnRunner:
                 db_user_id=db_user_id,
                 db_chat_id=db_chat_id,
                 max_upload_bytes=limits.max_upload_bytes(user_kind(user)),
+                album_messages=album_messages,
             )
         except UploadTooLarge as exc:
             await message.answer(f"📎 Файл завеликий: ліміт {exc.limit // MB} MB.")
@@ -106,6 +107,7 @@ class TurnRunner:
             )
             return
 
+        bound_turn_id: int | None = None
         try:
             if await _handle_active_tg_turn(session, prepared, message):
                 return
@@ -134,6 +136,8 @@ class TurnRunner:
                 )
                 return
 
+            await rate_limit.bind_turn(user, turn.id)
+            bound_turn_id = turn.id
             progress = TurnProgressReporter(message)
             await progress.start()
             try:
@@ -141,7 +145,10 @@ class TurnRunner:
             finally:
                 await progress.stop()
         finally:
-            await rate_limit.release_turn(user)
+            if bound_turn_id is None:
+                await rate_limit.release_turn(user)
+            else:
+                await rate_limit.release_bound_turn(bound_turn_id)
 
     async def _run_locked(
         self,
