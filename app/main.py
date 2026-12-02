@@ -183,7 +183,9 @@ connect_router = ConnectRouter(
         MessageServiceASGIApplication(MessageRPC()),
         EventServiceASGIApplication(EventRPC()),
         NotesServiceASGIApplication(NotesRPC()),
-        UploadsServiceASGIApplication(UploadsRPC()),
+        UploadsServiceASGIApplication(
+            UploadsRPC(), read_max_bytes=settings.UPLOAD_MESSAGE_MAX_BYTES
+        ),
     ]
 )
 app.include_router(settings_router)

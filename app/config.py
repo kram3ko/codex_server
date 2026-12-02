@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_PASSWORD: str = ""
 
+    # One UploadOnce message as it arrives: over JSON the file is base64, a
+    # third larger than the file itself.
+    UPLOAD_MESSAGE_MAX_BYTES: int = Field(default=100 * 1024 * 1024, gt=0)
+
     # --- Object storage (MinIO local / R2 prod) ---
     STORAGE_BACKEND: str = "s3"
     S3_PRESIGNED_DEFAULT_TTL_SECONDS: int = 3600
