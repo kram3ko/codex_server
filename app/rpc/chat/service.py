@@ -19,6 +19,7 @@ from taskiq.exceptions import TaskiqError
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2, common_pb2
 from app.grpc_generated.codex.v1.chat_connect import ChatService as ChatProtocol
+from app.http_runtime import draining
 from app.models import (
     TURN_TERMINAL_STATUSES,
     ChatSource,
@@ -53,8 +54,13 @@ from app.services.turns.recovery import reconcile_if_stale, recover_turn
 from app.services.turns.schemas import TurnCreate, TurnRow
 from app.services.turns.tasks import execute_turn
 from app.services.uploads.default import workspace_uploads
+from app.worker import enqueue_broker
 
 # OS / WS / JSON-RPC / connect-timeout — типовий network-помилковий пакет.
+# How often an idle stream looks at the drain flag, so a stop is not left
+# waiting for the next message.
+_DRAIN_POLL_SECONDS = 1
+
 _CONTROL_RPC_ERRORS = (
     AppServerError,
     websockets.WebSocketException,
@@ -357,11 +363,14 @@ class ChatRPC(ChatProtocol):
         del request
         user = await require_user(ctx)
         channel = chat_activity.channel_for_user(user.id)
-        pubsub = cache.pubsub()
+        pubsub = cache.current().pubsub()
         await pubsub.subscribe(channel)
         try:
-            async for message in pubsub.listen():
-                if message.get("type") != "message":
+            while not draining.is_set():
+                message = await pubsub.get_message(
+                    ignore_subscribe_messages=True, timeout=_DRAIN_POLL_SECONDS
+                )
+                if message is None or message.get("type") != "message":
                     continue
                 payload = chat_activity.deserialize(message["data"])
                 if payload is None:
@@ -390,18 +399,21 @@ class ChatRPC(ChatProtocol):
         # не загубився (raceless bootstrap). Перший frame завжди yield-имо —
         # `CodexUsage()` empty якщо snapshot ще нема (UI вийде з "loading" у
         # "no data" замість вічного spinner).
-        pubsub = cache.pubsub()
+        pubsub = cache.current().pubsub()
         await pubsub.subscribe(channel)
         try:
-            raw = await cache.get(snapshot_key)
+            raw = await cache.current().get(snapshot_key)
             bootstrap_usage = usage_poller.deserialize(raw) if raw is not None else None
             yield (
                 codex_usage_to_pb(bootstrap_usage)
                 if bootstrap_usage is not None
                 else chat_pb2.CodexUsage()
             )
-            async for message in pubsub.listen():
-                if message.get("type") != "message":
+            while not draining.is_set():
+                message = await pubsub.get_message(
+                    ignore_subscribe_messages=True, timeout=_DRAIN_POLL_SECONDS
+                )
+                if message is None or message.get("type") != "message":
                     continue
                 usage = usage_poller.deserialize(message["data"])
                 if usage is not None:
@@ -423,7 +435,7 @@ class ChatRPC(ChatProtocol):
         # Sync fetch + publish (publish_for пише cache + pub/sub) — інші
         # підписані StreamCodexUsage клієнти теж отримають свіжий snapshot.
         await usage_poller.publish_for(sidecar)
-        raw = await cache.get(usage_poller.snapshot_key(sidecar))
+        raw = await cache.current().get(usage_poller.snapshot_key(sidecar))
         if raw is None:
             return chat_pb2.CodexUsage()
         usage = usage_poller.deserialize(raw)
@@ -674,12 +686,16 @@ async def _enqueue_turn(
     prepared: _PreparedRunTurn,
 ) -> chat_pb2.ChatEvent | None:
     try:
-        await execute_turn.kiq(
-            turn.id,
-            text=prepared.text,
-            image_urls=list(prepared.uploads.image_urls),
-            voice_reply=prepared.voice_reply,
-            client_id=prepared.client_id,
+        await (
+            execute_turn.kicker()
+            .with_broker(enqueue_broker.current())
+            .kiq(
+                turn.id,
+                text=prepared.text,
+                image_urls=list(prepared.uploads.image_urls),
+                voice_reply=prepared.voice_reply,
+                client_id=prepared.client_id,
+            )
         )
     except (TaskiqError, RedisError, OSError, ValueError) as exc:
         log.exception("turn_enqueue_failed", turn_id=turn.id)

@@ -99,7 +99,7 @@ RPC server stream → HTTP/2 flow-control. Stream має TTL `TURN_STREAM_TTL_S=
 `yield` → не впливає на worker bo той пише в Redis stream незалежно (worker
 рухається у швидкості Codex, web — у швидкості клієнта).
 
-**Cross-worker control.** `gunicorn -w 2+` worker'и не шарять state у пам'яті
+**Cross-worker control.** HTTP worker'и Granian не шарять з'єднання і turn-state
 — `app/services/codex/codex_remote.py` робить one-shot WS до sidecar:
 - `send_steer_by_ids(thread_id, codex_turn_id, text, turn_id)` — `turn/steer` +
   `note_steer(chat_id, codex_turn_id)` (idle-watchdog keepalive) +
@@ -217,7 +217,7 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm codex-cli-g
 Без docker (тільки FastAPI, без Codex sidecar):
 
 ```bash
-uv sync && uvicorn app.main:app --port 8088
+uv sync && uv run python -m app.http_server
 ```
 
 Порти:
@@ -399,8 +399,14 @@ snapshot (multi-tab consistency через pub/sub side effect).
   tailnet/VPN OK для соло.
 - **Lint/types:** `uv run --group lint ruff check app/ tests/` + `pyright app/`.
 - **Pre-commit hooks:** `uv sync --group lint && uv run pre-commit install` (одноразово). Далі кожен `git commit` ганяє `ruff check --fix`, `ruff format`, `pyright app/`, `pytest -q` (integration-тести skip без TEST_* env). Bypass — `git commit --no-verify` (тільки exceptional).
-- **Гарячий редеплой коду:** edit → save → `docker exec codex-server gunicornc -c reload`
-  (workspace mount = source of truth, alembic зробить pending міграції).
+- **HTTP runtime:** Granian (ASGI, uvloop), `API_WORKERS` worker'ів (default 2).
+  На free-threaded Python worker — це потік одного процесу зі своїм event loop
+  (режим у Granian позначений experimental), тому все, що тримає з'єднання
+  (БД, Redis, TG-бот, MCP), створюється окремо на кожен loop
+  (`app/utils/loop_scoped.py`). Watchdog стежить за кожним loop і завершує
+  процес при зависанні будь-якого, Docker запускає контейнер знову.
+- **Перезавантаження HTTP:** `docker restart codex-server`.
+  Для змін залежностей або міграцій потрібен rebuild `codex-server`.
 
 ## Структура
 
@@ -412,7 +418,7 @@ codex_server/
 │   │                            interrupt_active_turns при shutdown)
 │   ├── config.py               pydantic-settings
 │   ├── healthcheck.py          standalone HC для docker (без TCP probe)
-│   ├── log_config.py           structlog + uvicorn JSON formatters
+│   ├── log_config.py           structlog + stdlib JSON formatters
 │   ├── api/                    HTTP endpoints
 │   │   ├── health.py           GET /health (для docker healthcheck)
 │   │   ├── tg_webhook.py       (опціональний webhook вхід; default polling)
@@ -581,7 +587,6 @@ codex_server/
 │   ├── codex/                  Dockerfile + entrypoint + AGENTS-guest.md +
 │   │                           provider-cli.py (gh/glab wrapper над vault)
 │   ├── server/                 Dockerfile (multi-stage, free-threaded 3.14t)
-│   │                           + entrypoint.sh (alembic upgrade head + start)
 │   ├── web/                    Dockerfile (Vite build → nginx static) + nginx.conf
 │   ├── watchdog/watch.sh       docker events → restart по label
 │   ├── docker-compose.yml      локалка: усе разом (sidecars + app + storage + bugsink + watchdog)
@@ -595,8 +600,8 @@ codex_server/
 │   └── guest-limits-plan.md    план runtime-лімітів (що зроблено / що далі)
 ├── scripts/
 │   ├── gen-proto.sh            Python pb2 + connect stubs
+│   ├── start-api.sh            старт API: alembic upgrade head + Granian
 │   └── prepare_settings.py     one-shot імпорт env-токенів у integrations
-├── gunicorn.conf.py            workers, reload, signal handling
 ├── pyproject.toml              Python 3.14 + deps (uv-managed)
 ├── alembic.ini
 ├── AGENTS.md                   Codex CLI persona contract (admin)

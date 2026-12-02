@@ -69,6 +69,7 @@ services:
       dockerfile: docker/server/Dockerfile
     container_name: codex-server
     restart: always
+    init: true
     stop_grace_period: 35s
     expose:
       - "8000"
@@ -86,13 +87,10 @@ services:
       CODEX_CLI_GUEST_URL: ws://codex-cli-guest:4500
       CODEX_WS_SECRET_ADMIN: ${CODEX_WS_SECRET_ADMIN:?required}
       CODEX_WS_SECRET_GUEST: ${CODEX_WS_SECRET_GUEST:?required}
-      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
-      GUNICORN_PRELOAD: ${GUNICORN_PRELOAD:-true}
     volumes:
       - codex_generated_images:/home/codex/.codex/generated_images:ro
       - integration_runtime:/ssh-vault
       - integration_key:/integration-key
-    command: gunicorn app.main:app -c gunicorn.conf.py
     healthcheck:
       test: ["CMD", "python", "-m", "app.healthcheck"]
       interval: 30s
@@ -161,6 +159,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      codex-server:
         condition: service_healthy
 
   codex-web:

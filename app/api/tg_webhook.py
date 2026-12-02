@@ -20,7 +20,8 @@ async def telegram_webhook(
     request: Request,
     x_telegram_bot_api_secret_token: str | None = Header(default=None, alias=_SECRET_HEADER),
 ) -> dict[str, bool]:
-    expected = tg_bot_service.webhook_secret
+    bot_service = tg_bot_service.current()
+    expected = bot_service.webhook_secret
     if not expected:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "webhook not configured")
     presented = x_telegram_bot_api_secret_token or ""
@@ -29,5 +30,5 @@ async def telegram_webhook(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "invalid secret token")
     body = await request.body()
     update = Update.model_validate_json(body)
-    await tg_bot_service.feed_update(update)
+    await bot_service.feed_update(update)
     return {"ok": True}

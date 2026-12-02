@@ -6,8 +6,9 @@
 """
 
 import time
+from collections.abc import Callable
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import RuntimeSetting
 from app.models.runtime_setting import SINGLETON_ID
@@ -15,7 +16,7 @@ from app.services.runtime_settings.schemas import RuntimeSettings
 
 
 class RuntimeSettingsService:
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession], ttl_s: float) -> None:
+    def __init__(self, session_factory: Callable[[], AsyncSession], ttl_s: float) -> None:
         self._session_factory = session_factory
         self._ttl_s = ttl_s
         self._cached: RuntimeSettings | None = None

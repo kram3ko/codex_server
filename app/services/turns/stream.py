@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from app.config import settings
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2
+from app.http_runtime import draining
 from app.models import TURN_TERMINAL_STATUSES
 from app.services.cache.default import binary_cache
 
@@ -17,13 +18,13 @@ class TurnStream:
         return f"turn:{turn_id}:events"
 
     async def publish(self, turn_id: int, event: chat_pb2.ChatEvent) -> str:
-        raw_id = await binary_cache.xadd(
+        raw_id = await binary_cache.current().xadd(
             self._key(turn_id),
             {"pb": event.SerializeToString()},
             maxlen=settings.TURN_STREAM_MAX_EVENTS,
             approximate=True,
         )
-        await binary_cache.expire(self._key(turn_id), settings.TURN_STREAM_TTL_S)
+        await binary_cache.current().expire(self._key(turn_id), settings.TURN_STREAM_TTL_S)
         return raw_id.decode("ascii")
 
     async def tail(
@@ -34,8 +35,8 @@ class TurnStream:
         from app.services.turns.default import turn_service
 
         cursor = after_event_id or "0"
-        while True:
-            response = await binary_cache.xread(
+        while not draining.is_set():
+            response = await binary_cache.current().xread(
                 {self._key(turn_id): cursor},
                 block=settings.TURN_STREAM_TAIL_BLOCK_MS,
                 count=64,
@@ -66,4 +67,4 @@ class TurnStream:
         return
 
     async def delete(self, turn_id: int) -> None:
-        await binary_cache.delete(self._key(turn_id))
+        await binary_cache.current().delete(self._key(turn_id))

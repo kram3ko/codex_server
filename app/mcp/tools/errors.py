@@ -15,7 +15,7 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from app.mcp.authz import require_identity
-from app.mcp.core import mcp
+from app.mcp.core import tools
 from app.mcp.schemas.errors import EventDetail, IssueSummary
 from app.services.errors.default import bugsink_client
 from app.services.mcp_authz.schemas import McpAuthzRole
@@ -26,7 +26,7 @@ async def _require_admin() -> None:
         raise ToolError("error tools are available to the administrator only")
 
 
-@mcp.tool(name="list_errors")
+@tools.tool(name="list_errors")
 async def list_errors(
     *,
     project_slug: Annotated[
@@ -45,14 +45,16 @@ async def list_errors(
     await _require_admin()
     project_id = await _resolve_project_id(project_slug)
     try:
-        body = await bugsink_client.list_issues(project=project_id, sort="last_seen", order="desc")
+        body = await bugsink_client.current().list_issues(
+            project=project_id, sort="last_seen", order="desc"
+        )
     except httpx.HTTPError as exc:
         raise ToolError(f"bugsink_api_error: {exc!s}") from exc
 
     return [IssueSummary.model_validate(i) for i in body.get("results", [])[:limit]]
 
 
-@mcp.tool(name="get_error")
+@tools.tool(name="get_error")
 async def get_error(
     *,
     issue_id: Annotated[str, Field(description="Issue UUID from list_errors.")],
@@ -65,7 +67,7 @@ async def get_error(
     """
     await _require_admin()
     try:
-        events = await bugsink_client.list_events(issue=issue_id, order="desc")
+        events = await bugsink_client.current().list_events(issue=issue_id, order="desc")
     except httpx.HTTPError as exc:
         raise ToolError(f"bugsink_api_error: {exc!s}") from exc
 
@@ -73,7 +75,7 @@ async def get_error(
     if not results:
         raise ToolError(f"no_events_for_issue: {issue_id}")
 
-    detail = await bugsink_client.get_event(results[0]["id"])
+    detail = await bugsink_client.current().get_event(results[0]["id"])
     data = detail.get("data") or {}
     return EventDetail(
         issue_id=issue_id,
@@ -102,7 +104,7 @@ async def _resolve_project_id(slug: str | None) -> int:
         return cached
 
     try:
-        body = await bugsink_client.list_projects()
+        body = await bugsink_client.current().list_projects()
     except httpx.HTTPError as exc:
         raise ToolError(f"bugsink_api_error: {exc!s}") from exc
 

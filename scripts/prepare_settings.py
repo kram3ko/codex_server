@@ -11,7 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
-from app.db.base import SessionLocal, engine
+from app.db.base import SessionLocal
 from app.models import Chat, ChatSource, Integration, TelegramChat
 from app.services.integrations.default import integration_service
 from app.services.integrations.schemas import IntegrationInput, IntegrationKind, TelegramOptions
@@ -80,7 +80,7 @@ async def main() -> None:
                 await db.commit()
             finally:
                 await bot.session.close()
-    await engine.dispose()
+    await SessionLocal.dispose()
     print("Settings schema and encrypted integrations prepared. No secret values printed.")
 
 

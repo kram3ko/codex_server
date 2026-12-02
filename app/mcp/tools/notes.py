@@ -13,14 +13,14 @@ from pydantic import Field
 
 from app.db.base import SessionLocal
 from app.mcp.authz import require_identity
-from app.mcp.core import mcp
+from app.mcp.core import tools
 from app.mcp.schemas.notes import NoteHit, NoteRef
 from app.services.notes.default import note_service
 
 _CODEX_TAG = "codex:auto"
 
 
-@mcp.tool(name="note_save")
+@tools.tool(name="note_save")
 async def note_save(
     *,
     title: Annotated[
@@ -74,7 +74,7 @@ async def note_save(
     )
 
 
-@mcp.tool(name="note_search")
+@tools.tool(name="note_search")
 async def note_search(
     *,
     query: Annotated[
@@ -115,7 +115,7 @@ async def note_search(
     ]
 
 
-@mcp.tool(name="note_list")
+@tools.tool(name="note_list")
 async def note_list(
     *,
     tags: Annotated[

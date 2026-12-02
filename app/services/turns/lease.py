@@ -22,17 +22,24 @@ from redis.exceptions import RedisError
 
 from app.services.cache.default import cache
 from app.services.cache.lua import eval_script
+from app.utils.loop_scoped import LoopScoped
 
 log = structlog.get_logger(__name__)
 
 LEASE_TTL_S = 30
 LEASE_KEY_PREFIX = "turn:lease:"
 
-# Per-process holder ID: hostname + pid + random suffix. gunicorn forks і
-# TaskIQ workers ділять hostname/pid-namespace, тому suffix обов'язковий
-# щоб lease ownership не плутався між sibling-процесами на одному host-і.
 _HOST = os.getenv("HOSTNAME") or socket.gethostname()
-_PROCESS_HOLDER_ID = f"{_HOST}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
+def _build_holder_id() -> str:
+    return f"{_HOST}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
+# Holder ID per event loop: hostname + pid + random suffix. HTTP workers are
+# threads of one process and TaskIQ workers share the hostname/pid namespace,
+# so the suffix is what tells one holder's lease or leader lock from another's.
+_HOLDER_IDS = LoopScoped(_build_holder_id)
 
 _REFRESH_LUA = """
 if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -70,12 +77,12 @@ def turn_id_from_key(key: str) -> int | None:
 
 
 def worker_id() -> str:
-    return _PROCESS_HOLDER_ID
+    return _HOLDER_IDS.current()
 
 
 async def acquire(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
     try:
-        ok = bool(await cache.set(lease_key(turn_id), holder, ex=ttl, nx=True))
+        ok = bool(await cache.current().set(lease_key(turn_id), holder, ex=ttl, nx=True))
     except RedisError:
         return False
     if ok:
@@ -85,7 +92,9 @@ async def acquire(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
 
 async def refresh(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
     try:
-        result = await eval_script(cache, _REFRESH_LUA, 1, lease_key(turn_id), holder, ttl)
+        result = await eval_script(
+            cache.current(), _REFRESH_LUA, 1, lease_key(turn_id), holder, ttl
+        )
     except RedisError:
         return False
     return bool(result)
@@ -94,7 +103,7 @@ async def refresh(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
 async def release(turn_id: int, holder: str) -> bool:
     _ACTIVE_LEASES.discard((turn_id, holder))
     try:
-        result = await eval_script(cache, _RELEASE_LUA, 1, lease_key(turn_id), holder)
+        result = await eval_script(cache.current(), _RELEASE_LUA, 1, lease_key(turn_id), holder)
     except RedisError:
         return False
     return bool(result)
@@ -135,7 +144,7 @@ async def release_all_local() -> int:
     released = 0
     for turn_id, holder in snapshot:
         try:
-            result = await eval_script(cache, _RELEASE_LUA, 1, lease_key(turn_id), holder)
+            result = await eval_script(cache.current(), _RELEASE_LUA, 1, lease_key(turn_id), holder)
         except RedisError:
             continue
         if result:
@@ -146,7 +155,7 @@ async def release_all_local() -> int:
 
 async def exists(turn_id: int) -> bool:
     try:
-        return bool(await cache.exists(lease_key(turn_id)))
+        return bool(await cache.current().exists(lease_key(turn_id)))
     except RedisError:
         return False
 
@@ -165,14 +174,14 @@ def leader_key(name: str) -> str:
 
 async def acquire_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> bool:
     try:
-        return bool(await cache.set(leader_key(name), holder, ex=ttl, nx=True))
+        return bool(await cache.current().set(leader_key(name), holder, ex=ttl, nx=True))
     except RedisError:
         return False
 
 
 async def refresh_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> bool:
     try:
-        result = await eval_script(cache, _REFRESH_LUA, 1, leader_key(name), holder, ttl)
+        result = await eval_script(cache.current(), _REFRESH_LUA, 1, leader_key(name), holder, ttl)
     except RedisError:
         return False
     return bool(result)
@@ -180,7 +189,7 @@ async def refresh_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> boo
 
 async def release_leader(name: str, holder: str) -> bool:
     try:
-        result = await eval_script(cache, _RELEASE_LUA, 1, leader_key(name), holder)
+        result = await eval_script(cache.current(), _RELEASE_LUA, 1, leader_key(name), holder)
     except RedisError:
         return False
     return bool(result)

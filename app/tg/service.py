@@ -30,6 +30,7 @@ from app.tg.polling import PollingMode
 from app.tg.registry import ChatRegistry, membership_changed
 from app.tg.sessions import ChatSessionStore
 from app.tg.turn import TurnRunner
+from app.utils.loop_scoped import LoopScoped
 
 log = structlog.get_logger(__name__)
 
@@ -49,7 +50,7 @@ class TGBotService:
         self._runtime_revision: str | None = None
 
     def _build_handlers(self) -> TGHandlers:
-        albums = AlbumCollector(cache, delay_s=settings.TG_ALBUM_DELAY_SECONDS)
+        albums = AlbumCollector(cache.current(), delay_s=settings.TG_ALBUM_DELAY_SECONDS)
         return TGHandlers(self._sessions, self._runner, albums)
 
     @property
@@ -102,20 +103,25 @@ class TGBotService:
         self._sessions = ChatSessionStore()
         self._runner = TurnRunner(self._sessions, self._stt)
         self._handlers = self._build_handlers()
-        settings.TG_BOT_TOKEN = ""
-        settings.TG_WEBHOOK_SECRET = ""
-        settings.TG_WEBHOOK_URL = ""
-        settings.TG_ADMIN_USER_IDS = set()
-        if row is not None and row.enabled:
+        token = webhook_secret = webhook_url = ""
+        admin_ids: set[int] = set()
+        enabled = row is not None and row.enabled
+        if row is not None and enabled:
             options = TelegramOptions.model_validate(row.options.get("telegram", {}))
-            settings.TG_BOT_TOKEN = await asyncio.to_thread(
-                integration_service.cipher.unseal, row.secret
-            )
-            settings.TG_WEBHOOK_SECRET = await asyncio.to_thread(
+            token = await asyncio.to_thread(integration_service.cipher.unseal, row.secret)
+            webhook_secret = await asyncio.to_thread(
                 integration_service.cipher.unseal, row.options["webhook_secret"]
             )
-            settings.TG_WEBHOOK_URL = options.webhook_url
-            settings.TG_ADMIN_USER_IDS = set(options.admin_ids)
+            webhook_url = options.webhook_url
+            admin_ids = set(options.admin_ids)
+        # Every worker's bot service writes these shared settings from the same
+        # row. They are swapped in one go, never blanked first: a blank would
+        # show to a sibling worker that is in the middle of starting its bot.
+        settings.TG_BOT_TOKEN = token
+        settings.TG_WEBHOOK_SECRET = webhook_secret
+        settings.TG_WEBHOOK_URL = webhook_url
+        settings.TG_ADMIN_USER_IDS = admin_ids
+        if enabled:
             from app.services.users.default import user_service
 
             async with SessionLocal() as db:
@@ -250,7 +256,7 @@ class TGBotService:
     def _build_dispatcher(self) -> Dispatcher:
         dispatcher = Dispatcher()
         dispatcher.update.outer_middleware(
-            UpdateDeduper(cache, ttl_s=settings.TG_UPDATE_DEDUPE_TTL_S)
+            UpdateDeduper(cache.current(), ttl_s=settings.TG_UPDATE_DEDUPE_TTL_S)
         )
         dispatcher.message.outer_middleware(ChatRegistry())
         dispatcher.my_chat_member.outer_middleware(ChatRegistry())
@@ -266,4 +272,4 @@ class TGBotService:
         return dispatcher
 
 
-tg_bot_service = TGBotService()
+tg_bot_service = LoopScoped(TGBotService)

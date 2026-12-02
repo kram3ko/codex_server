@@ -106,8 +106,9 @@ async def telegram_chats():
 async def telegram_status():
     from app.tg.service import tg_bot_service
 
-    bot = tg_bot_service.bot
-    return {"mode": tg_bot_service.mode, "bot_id": str(bot.id) if bot else None}
+    bot_service = tg_bot_service.current()
+    bot = bot_service.bot
+    return {"mode": bot_service.mode, "bot_id": str(bot.id) if bot else None}
 
 
 @router.patch("/telegram/chats/{entry_id}")

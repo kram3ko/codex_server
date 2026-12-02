@@ -25,7 +25,7 @@ _EXPECTED_WORKERS = int(os.environ.get("TASKIQ_WORKERS", "2"))
 async def _check() -> int:
     try:
         alive = 0
-        async for _ in cache.scan_iter(match=worker_heartbeat_pattern()):
+        async for _ in cache.current().scan_iter(match=worker_heartbeat_pattern()):
             alive += 1
     except RedisError:
         return 1

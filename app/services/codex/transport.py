@@ -231,6 +231,9 @@ class AppServerClient:
             self._fail_pending(RuntimeError("AppServerClient connection lost"))
 
     async def _teardown_transport(self) -> None:
+        # Held before the reader is cancelled: on its way out the reader forgets
+        # the socket, and one that is forgotten is never closed.
+        ws = self._ws
         if self._reader_task is not None:
             self._reader_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -242,9 +245,9 @@ class AppServerClient:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
         self._request_tasks.clear()
-        if self._ws is not None:
+        if ws is not None:
             with contextlib.suppress(Exception):
-                await self._ws.close()
+                await ws.close()
             self._ws = None
 
     def _dispatch(self, raw: str) -> None:

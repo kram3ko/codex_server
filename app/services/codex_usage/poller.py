@@ -86,8 +86,8 @@ async def _fetch_once(sidecar: SidecarName) -> CodexUsage | None:
 async def _publish(sidecar: SidecarName, usage: CodexUsage) -> None:
     payload = serialize(usage)
     try:
-        await cache.set(snapshot_key(sidecar), payload, ex=_SNAPSHOT_TTL_S)
-        await cache.publish(channel_for(sidecar), payload)
+        await cache.current().set(snapshot_key(sidecar), payload, ex=_SNAPSHOT_TTL_S)
+        await cache.current().publish(channel_for(sidecar), payload)
     except RedisError as exc:
         log.warning("codex_usage_publish_failed", sidecar=sidecar, error=str(exc))
 

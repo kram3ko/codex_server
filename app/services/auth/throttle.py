@@ -30,7 +30,7 @@ async def check(ip: str | None) -> None:
     if not ip:
         return
     try:
-        attempts = await cache.get(_KEY_PREFIX + ip)
+        attempts = await cache.current().get(_KEY_PREFIX + ip)
     except RedisError as exc:
         log.warning("auth_throttle_check_failed", error=str(exc))
         return
@@ -43,11 +43,11 @@ async def register_failure(ip: str | None) -> None:
         return
     key = _KEY_PREFIX + ip
     try:
-        count = await cache.incr(key)
+        count = await cache.current().incr(key)
         if count == 1:
-            await cache.expire(key, _WINDOW_S)
+            await cache.current().expire(key, _WINDOW_S)
         elif count >= _MAX_ATTEMPTS:
-            await cache.expire(key, _LOCKOUT_S)
+            await cache.current().expire(key, _LOCKOUT_S)
     except RedisError as exc:
         log.warning("auth_throttle_incr_failed", error=str(exc))
 
@@ -56,6 +56,6 @@ async def clear(ip: str | None) -> None:
     if not ip:
         return
     try:
-        await cache.delete(_KEY_PREFIX + ip)
+        await cache.current().delete(_KEY_PREFIX + ip)
     except RedisError as exc:
         log.warning("auth_throttle_clear_failed", error=str(exc))

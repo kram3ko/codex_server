@@ -34,7 +34,7 @@ async def _publish(
     """Telemetry boundary — Redis hiccup / network не повинна валити turn-lifecycle CAS."""
     payload = orjson.dumps({"chat_id": chat_id, "turn_id": turn_id, "kind": kind.value})
     try:
-        await cache.publish(channel_for_user(user_id), payload)
+        await cache.current().publish(channel_for_user(user_id), payload)
     except (RedisError, OSError) as exc:
         log.warning(
             "chat_activity_publish_failed",

@@ -17,12 +17,13 @@ from redis.asyncio.client import PubSub
 from redis.exceptions import RedisError
 
 from app.services.codex.events import ChatEvent, bytes_to_event, event_to_bytes
+from app.utils.loop_scoped import LoopScoped
 
 log = structlog.get_logger(__name__)
 
 
 class EventBus:
-    def __init__(self, redis: Redis) -> None:
+    def __init__(self, redis: LoopScoped[Redis]) -> None:
         self._redis = redis
 
     @staticmethod
@@ -32,7 +33,7 @@ class EventBus:
     async def publish(self, chat_id: int, event: ChatEvent) -> None:
         """Best-effort fan-out. Bus failures must not poison the turn."""
         try:
-            await self._redis.publish(self.channel_for(chat_id), event_to_bytes(event))
+            await self._redis.current().publish(self.channel_for(chat_id), event_to_bytes(event))
         except RedisError as exc:
             log.warning("bus_publish_failed", chat_id=chat_id, error=str(exc))
 
@@ -43,7 +44,7 @@ class EventBus:
         Caller exits the `with` to unsubscribe and release the pubsub connection.
         """
         channel = self.channel_for(chat_id)
-        pubsub = self._redis.pubsub()
+        pubsub = self._redis.current().pubsub()
         await pubsub.subscribe(channel)
         try:
             yield self._iter(pubsub)

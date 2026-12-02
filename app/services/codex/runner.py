@@ -62,7 +62,7 @@ async def open_codex_turn(
     """
     stored_thread_id = await _load_stored_thread_id(db_chat_id)
     initial = stored_thread_id if settings.CODEX_THREAD_REUSE_ENABLED else None
-    if initial is not None and await cache.get(quarantine_key(initial)):
+    if initial is not None and await cache.current().get(quarantine_key(initial)):
         log.info("codex_thread_quarantined_skip", thread_id=initial)
         initial = None
 
@@ -104,7 +104,7 @@ async def quarantine_thread(thread_id: str | None) -> None:
     if not thread_id:
         return
     try:
-        await cache.set(quarantine_key(thread_id), "broken", ex=86400)
+        await cache.current().set(quarantine_key(thread_id), "broken", ex=86400)
     except RedisError as exc:
         log.warning("codex_quarantine_failed", thread_id=thread_id, error=str(exc))
 

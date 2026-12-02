@@ -6,8 +6,7 @@ requires-python = ">=3.14"
 dependencies = [
     "cryptography>=46.0.0",
     "fastapi>=0.136.1",
-    "uvicorn>=0.47.0",
-    "gunicorn>=26.0.0",
+    "granian[uvloop]>=2.8.9,<3",
     "httpx>=0.28.1",
     "websockets>=16.0",
     "sqlalchemy[asyncio]>=2.0.49",
@@ -75,7 +74,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 # заборонено — все що залишилось після narrow'у живе тут з пояснення-чому.
 [tool.ruff.lint.per-file-ignores]
 # Декоратор-registration pattern: підмодулі `tools/*` мають side-effect
-# реєструють @mcp.tool — імпорт через `*` потрібен.
+# реєструють @tools.tool — імпорт через `*` потрібен.
 "app/mcp/__init__.py" = ["F401", "F403"]
 # RPC server-stream backstop: must always yield ErrorEvent, не можна давати
 # unhandled exception завалити Connect-RPC stream silently.

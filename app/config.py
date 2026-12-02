@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     CODEX_APPROVAL_POLICY: str = "never"
     CODEX_SANDBOX: str = "danger-full-access"
     CODEX_REQUEST_TIMEOUT_SECONDS: float = 600.0
+    API_WORKERS: int = Field(default=2, ge=1)
+    API_LOOP_STALL_SECONDS: float = Field(default=30.0, ge=0)
     CODEX_THREAD_REUSE_ENABLED: bool = True
     CODEX_REASONING_EFFORT: str = "medium"
     # Drop-oldest queue. Sizing: admin ≈ 1 owner; guest ≈ 500 TG users.
