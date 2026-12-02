@@ -9,6 +9,7 @@ cache, БД, tg_bot і MCP у кожного свої — старт + cleanup.
 
 import asyncio
 import contextlib
+import logging
 from contextlib import asynccontextmanager
 
 import sentry_sdk
@@ -17,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.asyncio import AsyncioIntegration
 from sentry_sdk.integrations.fastapi import FastApiIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
@@ -42,6 +44,7 @@ if settings.SENTRY_DSN:
             StarletteIntegration(),
             FastApiIntegration(),
             AsyncioIntegration(),
+            LoggingIntegration(level=None, event_level=logging.ERROR),
             SqlalchemyIntegration(),
             RedisIntegration(),
         ],

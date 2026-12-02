@@ -5,6 +5,10 @@ import { mount } from "svelte";
 
 import App from "./App.svelte";
 
+// Sentry's migration guide adds these to its own deny list to keep out what
+// `sendDefaultPii: false` used to: forwarding and client-address keys.
+const CLIENT_ADDRESS_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"];
+
 const SENSITIVE_HEADERS = new Set([
   "authorization",
   "cookie",
@@ -28,7 +32,13 @@ if (import.meta.env.VITE_SENTRY_DSN) {
     dsn: import.meta.env.VITE_SENTRY_DSN,
     release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
     tracesSampleRate: Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? 0),
-    dataCollection: { userInfo: false, cookies: false, httpBodies: [] },
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { request: { deny: CLIENT_ADDRESS_TERMS }, response: { deny: CLIENT_ADDRESS_TERMS } },
+      httpBodies: [],
+      urlQueryParams: { deny: CLIENT_ADDRESS_TERMS }
+    },
     sendClientReports: false,
     beforeSend(event) {
       scrubHeaders(event.request?.headers as Record<string, unknown> | undefined);

@@ -14,7 +14,7 @@ from speechmatics.batch import (
     ConfigurationError,
     FormatType,
     JobError,
-    OperatingPoint,
+    Model,
     TranscriptionConfig,
     TransportError,
 )
@@ -68,7 +68,7 @@ class SpeechmaticsSTT:
 
         config = TranscriptionConfig(
             language=self._language,
-            operating_point=OperatingPoint(self._operating_point),
+            model=Model(self._operating_point),
         )
         text = ""
         try:

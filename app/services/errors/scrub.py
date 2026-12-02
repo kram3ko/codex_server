@@ -18,14 +18,23 @@ _SENSITIVE_HEADERS = frozenset(
         "proxy-authorization",
     }
 )
+# Terms the SDK's migration guide adds to its own denylist to keep what
+# `send_default_pii=False` used to keep out: forwarding and client-address keys.
+_CLIENT_ADDRESS_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
 # What the SDK may attach to an event by itself: no user identity, cookies,
-# request bodies, or model and tool payloads. Headers keep the SDK's denylist.
+# request bodies, query or command arguments, or model and tool payloads.
 DATA_COLLECTION: DataCollectionUserOptions = {
     "user_info": False,
     "cookies": {"mode": "off"},
+    "http_headers": {"request": {"mode": "denylist", "terms": _CLIENT_ADDRESS_TERMS}},
     "http_bodies": [],
+    "url_query_params": {"mode": "denylist", "terms": _CLIENT_ADDRESS_TERMS},
+    "graphql": {"document": False, "variables": False},
     "gen_ai": {"inputs": False, "outputs": False},
     "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": {"mode": "denylist"},
 }
 # Транзієнтні події інфраструктури — гарантовано не наші баги, тільки шумлять.
 _DROP_LOG_PATTERNS = (
