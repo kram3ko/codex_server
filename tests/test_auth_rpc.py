@@ -52,12 +52,15 @@ class _Ctx:
         self._headers = headers or {}
         self.response = _ResponseHeaders()
 
+    @property
     def request_headers(self) -> dict[str, str]:
         return self._headers
 
+    @property
     def response_headers(self) -> _ResponseHeaders:
         return self.response
 
+    @property
     def client_address(self) -> str | None:
         return None
 

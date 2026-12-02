@@ -37,7 +37,7 @@ def _validated_email(raw: str) -> str:
 
 
 def _client_ip(ctx: RequestContext) -> str | None:
-    addr = ctx.client_address()
+    addr = ctx.client_address
     if not addr:
         return None
     # connectrpc передає "ip:port" — беремо лише ip.
@@ -45,7 +45,7 @@ def _client_ip(ctx: RequestContext) -> str | None:
 
 
 def _set_jwt_cookie(ctx: RequestContext, token: str, ttl_seconds: int) -> None:
-    ctx.response_headers().add("Set-Cookie", build_set_cookie(token, ttl_seconds))
+    ctx.response_headers.add("Set-Cookie", build_set_cookie(token, ttl_seconds))
 
 
 class AuthRPC(AuthProtocol):
@@ -167,5 +167,5 @@ class AuthRPC(AuthProtocol):
         ctx: RequestContext,
     ) -> auth_pb2.LogoutResponse:
         del request
-        ctx.response_headers().add("Set-Cookie", build_clear_cookie())
+        ctx.response_headers.add("Set-Cookie", build_clear_cookie())
         return auth_pb2.LogoutResponse()

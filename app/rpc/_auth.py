@@ -19,7 +19,7 @@ from app.services.users.default import user_service
 
 
 def jwt_subject(ctx: RequestContext) -> str:
-    headers = ctx.request_headers()
+    headers = ctx.request_headers
     cookie_header = headers.get("cookie") or headers.get("Cookie")
     token = read_jwt(cookie_header)
     if token is None:

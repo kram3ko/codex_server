@@ -11,4 +11,5 @@ python -m grpc_tools.protoc \
   --python_out="$OUT" \
   --pyi_out="$OUT" \
   --connectrpc_out="$OUT" \
+  --connectrpc_opt=protobuf=google \
   "$ROOT"/protos/codex/v1/*.proto

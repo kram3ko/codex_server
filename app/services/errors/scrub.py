@@ -1,11 +1,11 @@
-"""Sentry `before_send` фільтр.
+"""Sentry: що SDK збирає сам і `before_send` фільтр.
 
 Знімає чутливе з request/breadcrumb payload'ів до того як event ляже у Bugsink.
 LLM пізніше читає це через MCP `get_error` — будь-який витік (Authorization,
 user prompts у breadcrumb'ах) бачить codex-cli sidecar.
 """
 
-from sentry_sdk.types import Event, Hint
+from sentry_sdk.types import DataCollectionUserOptions, Event, Hint
 
 _REDACTED = "[redacted]"
 _SENSITIVE_HEADERS = frozenset(
@@ -18,10 +18,16 @@ _SENSITIVE_HEADERS = frozenset(
         "proxy-authorization",
     }
 )
+# What the SDK may attach to an event by itself: no user identity, cookies,
+# request bodies, or model and tool payloads. Headers keep the SDK's denylist.
+DATA_COLLECTION: DataCollectionUserOptions = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_bodies": [],
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+}
 # Транзієнтні події інфраструктури — гарантовано не наші баги, тільки шумлять.
-# WORKER TIMEOUT / SIGKILL спеціально НЕ дропаємо — після `worker_tmp_dir=
-# /dev/shm` вони мають бути рідкими, тож якщо знов прилетять — це regression
-# signal, треба бачити в Bugsink.
 _DROP_LOG_PATTERNS = (
     "Failed to fetch updates",  # aiogram polling-blip до Telegram, true noise
 )

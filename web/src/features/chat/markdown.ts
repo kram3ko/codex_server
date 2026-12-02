@@ -12,6 +12,7 @@ marked.use({
   hooks: {
     postprocess(html) {
       const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+      if (!fragment) return "";
       for (const link of fragment.querySelectorAll("a[href]")) {
         link.setAttribute("target", "_blank");
         link.setAttribute("rel", "noopener noreferrer");
