@@ -4,8 +4,6 @@ import orjson
 from aiogram.types import Message
 from redis.asyncio import Redis
 
-from app.services.cache.lua import eval_script
-
 _ADD = """
 local now = redis.call('TIME')
 redis.call('HSET', KEYS[1], ARGV[1], ARGV[2], '_updated', now[1]*1000 + math.floor(now[2]/1000))
@@ -39,13 +37,13 @@ class AlbumCollector:
             f"{sender}:{message.media_group_id}"
         )
         payload = orjson.dumps(message.model_dump(mode="json", exclude_none=True))
-        await eval_script(
-            self._redis, _ADD, 1, key, message.message_id, payload, max(60_000, self._delay_ms * 10)
+        await self._redis.eval(
+            _ADD, 1, key, message.message_id, payload, max(60_000, self._delay_ms * 10)
         )
         delay_ms = self._delay_ms
         while True:
             await asyncio.sleep(delay_ms / 1000)
-            result = await eval_script(self._redis, _TAKE, 1, key, self._delay_ms)
+            result = await self._redis.eval(_TAKE, 1, key, self._delay_ms)
             if result[0] == 0:
                 return None
             if result[0] == 1:

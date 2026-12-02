@@ -28,7 +28,7 @@ class CodexModel(_message.Message):
     is_default: bool
     default_reasoning_effort: str
     supported_reasoning_efforts: _containers.RepeatedCompositeFieldContainer[ReasoningEffortOption]
-    def __init__(self, id: _Optional[str] = ..., display_name: _Optional[str] = ..., description: _Optional[str] = ..., is_default: bool = ..., default_reasoning_effort: _Optional[str] = ..., supported_reasoning_efforts: _Optional[_Iterable[_Union[ReasoningEffortOption, _Mapping]]] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., display_name: _Optional[str] = ..., description: _Optional[str] = ..., is_default: _Optional[bool] = ..., default_reasoning_effort: _Optional[str] = ..., supported_reasoning_efforts: _Optional[_Iterable[_Union[ReasoningEffortOption, _Mapping]]] = ...) -> None: ...
 
 class ListModelsRequest(_message.Message):
     __slots__ = ()

@@ -4,6 +4,7 @@
 terminal."""
 
 from collections.abc import AsyncIterator
+from typing import cast
 
 from app.config import settings
 from app.db.base import SessionLocal
@@ -11,6 +12,10 @@ from app.grpc_generated.codex.v1 import chat_pb2
 from app.http_runtime import draining
 from app.models import TURN_TERMINAL_STATUSES
 from app.services.cache.default import binary_cache
+
+# redis-py types a stream reply for every protocol and decoding at once; this
+# client is the binary one with legacy replies, which is this single shape.
+type _StreamBatches = list[tuple[bytes, list[tuple[bytes, dict[bytes, bytes]]]]]
 
 
 class TurnStream:
@@ -25,7 +30,7 @@ class TurnStream:
             approximate=True,
         )
         await binary_cache.current().expire(self._key(turn_id), settings.TURN_STREAM_TTL_S)
-        return raw_id.decode("ascii")
+        return cast("bytes", raw_id).decode("ascii")
 
     async def tail(
         self,
@@ -50,7 +55,7 @@ class TurnStream:
                 if turn is None or turn.status in TURN_TERMINAL_STATUSES:
                     return
                 continue
-            for _stream, entries in response:
+            for _stream, entries in cast("_StreamBatches", response):
                 for entry_id, fields in entries:
                     eid = entry_id.decode("ascii")
                     event = chat_pb2.ChatEvent()

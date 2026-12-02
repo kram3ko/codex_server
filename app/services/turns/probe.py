@@ -6,10 +6,15 @@ Single owner для `finalize_once`: runner у своєму outer except.
 """
 
 import structlog
+import websockets
 
 from app.models import TurnStatus
 from app.services.codex.client import CodexClient
 from app.services.turns.status_map import CodexTurnStatus, map_codex_turn_status
+
+# What a call to the sidecar fails with: the transport raises RuntimeError
+# (AppServerError among them) for a closed or lost connection, the socket the rest.
+_SIDECAR_CALL_ERRORS = (RuntimeError, websockets.WebSocketException, OSError, TimeoutError)
 
 log = structlog.get_logger(__name__)
 
@@ -42,7 +47,7 @@ async def interrupt_best_effort(client: CodexClient, *, reason: str) -> None:
         return
     try:
         await client.interrupt(thread_id=thread_id, turn_id=turn_id)
-    except Exception as exc:
+    except _SIDECAR_CALL_ERRORS as exc:
         log.warning(
             "codex_interrupt_best_effort_failed",
             reason=reason,
@@ -63,7 +68,7 @@ async def probe_or_extend_idle(client: CodexClient, turn_id: int) -> bool:
         return False
     try:
         raw = await client.probe_turn_status(client.current_thread_id, client.current_turn_id)
-    except Exception as exc:
+    except _SIDECAR_CALL_ERRORS as exc:
         log.warning(
             "codex_probe_failed",
             turn_id=turn_id,

@@ -2,8 +2,8 @@
 
 import secrets
 
+import orjson
 import structlog
-from aiogram.types import Update
 from fastapi import APIRouter, Header, HTTPException, Request, status
 
 from app.tg.service import tg_bot_service
@@ -28,7 +28,9 @@ async def telegram_webhook(
     if not secrets.compare_digest(presented, expected):
         log.warning("tg_webhook_secret_mismatch")
         raise HTTPException(status.HTTP_403_FORBIDDEN, "invalid secret token")
-    body = await request.body()
-    update = Update.model_validate_json(body)
+    try:
+        update = orjson.loads(await request.body())
+    except orjson.JSONDecodeError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "body is not JSON") from exc
     await bot_service.feed_update(update)
     return {"ok": True}

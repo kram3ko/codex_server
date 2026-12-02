@@ -261,6 +261,7 @@ class TurnProgressReporter:
                     draft_id=self._draft_id,
                     text=text[-_DRAFT_TEXT_MAX:],
                     message_thread_id=thread_id,
+                    parse_mode=None,
                 )
             except TelegramAPIError as exc:
                 log.warning("tg_draft_failed", error=str(exc))

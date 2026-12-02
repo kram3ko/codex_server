@@ -1,11 +1,11 @@
-"""Sentry `before_send` фільтр.
+"""Sentry: що SDK збирає сам і `before_send` фільтр.
 
 Знімає чутливе з request/breadcrumb payload'ів до того як event ляже у Bugsink.
 LLM пізніше читає це через MCP `get_error` — будь-який витік (Authorization,
 user prompts у breadcrumb'ах) бачить codex-cli sidecar.
 """
 
-from sentry_sdk.types import Event, Hint
+from sentry_sdk.types import DataCollectionUserOptions, Event, Hint
 
 _REDACTED = "[redacted]"
 _SENSITIVE_HEADERS = frozenset(
@@ -18,10 +18,25 @@ _SENSITIVE_HEADERS = frozenset(
         "proxy-authorization",
     }
 )
+# Terms the SDK's migration guide adds to its own denylist to keep what
+# `send_default_pii=False` used to keep out: forwarding and client-address keys.
+_CLIENT_ADDRESS_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
+# What the SDK may attach to an event by itself: no user identity, cookies,
+# request bodies, query or command arguments, or model and tool payloads.
+DATA_COLLECTION: DataCollectionUserOptions = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {"request": {"mode": "denylist", "terms": _CLIENT_ADDRESS_TERMS}},
+    "http_bodies": [],
+    "url_query_params": {"mode": "denylist", "terms": _CLIENT_ADDRESS_TERMS},
+    "graphql": {"document": False, "variables": False},
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": {"mode": "denylist"},
+}
 # Транзієнтні події інфраструктури — гарантовано не наші баги, тільки шумлять.
-# WORKER TIMEOUT / SIGKILL спеціально НЕ дропаємо — після `worker_tmp_dir=
-# /dev/shm` вони мають бути рідкими, тож якщо знов прилетять — це regression
-# signal, треба бачити в Bugsink.
 _DROP_LOG_PATTERNS = (
     "Failed to fetch updates",  # aiogram polling-blip до Telegram, true noise
 )

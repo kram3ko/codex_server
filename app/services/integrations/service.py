@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 import httpx
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
     PublicFormat,
@@ -124,7 +125,7 @@ class IntegrationService:
             loader = load_ssh_private_key if "BEGIN OPENSSH" in value else load_pem_private_key
             try:
                 await asyncio.to_thread(loader, value.encode(), password=None)
-            except (ValueError, TypeError) as exc:
+            except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
                 raise ValueError("An unencrypted valid SSH private key is required") from exc
         elif kind == IntegrationKind.TELEGRAM:
             bot = Bot(value)

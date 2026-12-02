@@ -547,7 +547,6 @@ codex_server/
 │   │   ├── tts/                Google Cloud TTS (REST v1, OGG_OPUS)
 │   │   └── docker/             host docker daemon control (/restart)
 │   ├── utils/paths.py          trusted-root resolver для tool-supplied paths
-│   ├── deps/                   FastAPI auth dep
 │   └── grpc_generated/         Connect stubs (gitignored regen via scripts/gen-proto.sh)
 ├── web/                        Svelte 5 + Vite + Tailwind 4
 │   ├── src/

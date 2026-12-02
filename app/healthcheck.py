@@ -14,7 +14,6 @@ ENV:
 import os
 import sys
 
-import httpx
 from connectrpc.errors import ConnectError
 
 from app.grpc_generated.codex.v1 import common_pb2
@@ -28,7 +27,7 @@ def main() -> int:
     client = HealthServiceClientSync(address=address, timeout_ms=timeout_ms)
     try:
         response = client.check(common_pb2.HealthCheckRequest())
-    except (ConnectError, httpx.HTTPError, OSError, TimeoutError) as exc:
+    except (ConnectError, OSError, TimeoutError) as exc:
         print(f"healthcheck error: {exc!r}", file=sys.stderr)
         return 1
 

@@ -70,7 +70,7 @@ class ListInvitesRequest(_message.Message):
     __slots__ = ("include_used",)
     INCLUDE_USED_FIELD_NUMBER: _ClassVar[int]
     include_used: bool
-    def __init__(self, include_used: bool = ...) -> None: ...
+    def __init__(self, include_used: _Optional[bool] = ...) -> None: ...
 
 class ListInvitesResponse(_message.Message):
     __slots__ = ("invites",)

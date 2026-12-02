@@ -9,6 +9,7 @@ cache, БД, tg_bot і MCP у кожного свої — старт + cleanup.
 
 import asyncio
 import contextlib
+import logging
 from contextlib import asynccontextmanager
 
 import sentry_sdk
@@ -17,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.asyncio import AsyncioIntegration
 from sentry_sdk.integrations.fastapi import FastApiIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
@@ -25,7 +27,7 @@ from app.api.health import router as health_router
 from app.api.settings import router as settings_router
 from app.api.tg_webhook import router as tg_webhook_router
 from app.config import settings
-from app.services.errors.scrub import scrub_event
+from app.services.errors.scrub import DATA_COLLECTION, scrub_event
 
 # Init at import time so boot-time errors (alembic, lifespan) are captured.
 # Empty DSN → SDK no-op, zero overhead.
@@ -34,7 +36,7 @@ if settings.SENTRY_DSN:
         dsn=settings.SENTRY_DSN,
         release=settings.SENTRY_RELEASE or None,
         traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
-        send_default_pii=False,
+        data_collection=DATA_COLLECTION,
         send_client_reports=False,
         auto_session_tracking=False,
         before_send=scrub_event,
@@ -42,6 +44,7 @@ if settings.SENTRY_DSN:
             StarletteIntegration(),
             FastApiIntegration(),
             AsyncioIntegration(),
+            LoggingIntegration(level=None, event_level=logging.ERROR),
             SqlalchemyIntegration(),
             RedisIntegration(),
         ],
@@ -183,7 +186,9 @@ connect_router = ConnectRouter(
         MessageServiceASGIApplication(MessageRPC()),
         EventServiceASGIApplication(EventRPC()),
         NotesServiceASGIApplication(NotesRPC()),
-        UploadsServiceASGIApplication(UploadsRPC()),
+        UploadsServiceASGIApplication(
+            UploadsRPC(), read_max_bytes=settings.UPLOAD_MESSAGE_MAX_BYTES
+        ),
     ]
 )
 app.include_router(settings_router)

@@ -295,6 +295,7 @@ pyrightconfig.json
 
 node_modules/
 web/dist/
+web/.svelte-check/
 
 # venv internals already covered by `.venv/` and `venv/` above —
 # unanchored [Bb]in/[Ll]ib/[Ss]cripts rules from upstream template were

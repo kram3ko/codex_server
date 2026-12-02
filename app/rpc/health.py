@@ -71,12 +71,7 @@ async def _probe_postgres() -> bool:
 
 async def _probe_redis() -> bool:
     with contextlib.suppress(RedisError, OSError, TimeoutError):
-        # redis-py типізує ping() як `Awaitable[bool] | bool` (sync/async overload);
-        # на async client це завжди awaitable, але pyright не narrowить.
-        result = cache.current().ping()
-        if asyncio.iscoroutine(result):
-            result = await result
-        return bool(result)
+        return bool(await cache.current().ping())
     return False
 
 

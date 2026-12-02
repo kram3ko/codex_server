@@ -172,7 +172,7 @@ class DoneEvent(_message.Message):
     final_text: str
     message: _message_pb2.Message
     steered_fallback: bool
-    def __init__(self, chat_id: _Optional[int] = ..., final_text: _Optional[str] = ..., message: _Optional[_Union[_message_pb2.Message, _Mapping]] = ..., steered_fallback: bool = ...) -> None: ...
+    def __init__(self, chat_id: _Optional[int] = ..., final_text: _Optional[str] = ..., message: _Optional[_Union[_message_pb2.Message, _Mapping]] = ..., steered_fallback: _Optional[bool] = ...) -> None: ...
 
 class ErrorEvent(_message.Message):
     __slots__ = ("code", "detail")
@@ -214,7 +214,7 @@ class SteerTurnResponse(_message.Message):
     __slots__ = ("accepted",)
     ACCEPTED_FIELD_NUMBER: _ClassVar[int]
     accepted: bool
-    def __init__(self, accepted: bool = ...) -> None: ...
+    def __init__(self, accepted: _Optional[bool] = ...) -> None: ...
 
 class StreamChatActivityRequest(_message.Message):
     __slots__ = ()

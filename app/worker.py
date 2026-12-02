@@ -20,7 +20,7 @@ import os
 import structlog
 from redis.exceptions import RedisError
 from taskiq import TaskiqEvents
-from taskiq_redis import RedisAsyncResultBackend, RedisStreamBroker
+from taskiq_redis import RedisStreamBroker
 
 from app.config import settings
 from app.utils.loop_scoped import LoopScoped
@@ -31,18 +31,16 @@ WORKER_HEARTBEAT_KEY_PREFIX = "worker:heartbeat:"
 _WORKER_HEARTBEAT_INTERVAL_S = 30
 _WORKER_HEARTBEAT_TTL_S = 90
 
-broker = RedisStreamBroker(url=settings.REDIS_URL).with_result_backend(
-    RedisAsyncResultBackend(redis_url=settings.REDIS_URL)
-)
 
-
-def _build_enqueue_broker() -> RedisStreamBroker:
+def _build_broker() -> RedisStreamBroker:
     return RedisStreamBroker(url=settings.REDIS_URL)
 
 
+broker = _build_broker()
+
 # The API only enqueues. Its workers are threads with a loop each, and a
 # broker's Redis pool belongs to one loop — so each loop kicks through its own.
-enqueue_broker = LoopScoped(_build_enqueue_broker)
+enqueue_broker = LoopScoped(_build_broker)
 
 
 def worker_heartbeat_key() -> str:

@@ -14,6 +14,11 @@ updates:
     groups:
       web-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # svelte-check needs TypeScript 6 for its own API; TypeScript 7 does the
+      # type checking as the @typescript/native alias, which is still updated.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:
