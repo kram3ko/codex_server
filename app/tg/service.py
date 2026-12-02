@@ -6,6 +6,7 @@ Toggle через `TG_WEBHOOK_URL`: задано → webhook, інакше → p
 
 import asyncio
 import contextlib
+from typing import Any
 
 import structlog
 from aiogram import Bot, Dispatcher, F
@@ -13,7 +14,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
-from aiogram.types import BotCommand, BotCommandScopeChat, Update
+from aiogram.types import BotCommand, BotCommandScopeChat
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
@@ -162,11 +163,13 @@ class TGBotService:
         else:
             await self._start_polling()
 
-    async def feed_update(self, update: Update) -> None:
+    async def feed_update(self, update: dict[str, Any]) -> None:
+        """An update the dispatcher cannot validate is logged and skipped
+        there: answered with an error, Telegram would deliver it forever."""
         if self._mode != "webhook" or self._bot is None or self._dispatcher is None:
             log.warning("tg_update_dropped", reason="bot_not_in_webhook_mode", mode=self._mode)
             return
-        await self._dispatcher.feed_update(self._bot, update)
+        await self._dispatcher.feed_raw_update(self._bot, update)
 
     async def interrupt_active_turns(self) -> int:
         return await self._sessions.interrupt_all_turns()

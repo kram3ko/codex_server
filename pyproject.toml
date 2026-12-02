@@ -66,7 +66,7 @@ extend-exclude = ["app/grpc_generated", "migrations"]
 # `return False; return False` що проїхав у PR #13 непоміченим).
 # RUF — Ruff-specific: useless-async, mutable-class-default, etc.
 # PLE/PLW — pylint errors+warnings subset: useless-return, broad-except etc.
-select = ["E", "F", "I", "B", "UP", "SIM", "RET", "RUF", "PLE", "PLW"]
+select = ["E", "F", "I", "B", "BLE", "UP", "SIM", "RET", "RUF", "PLE", "PLW"]
 # Comments/docstrings/strings свідомо містять українські літери (`і`, `у`).
 # RUF001/002/003 шумлять про "ambiguous Cyrillic" на ~400 рядків — глушимо.
 ignore = ["RUF001", "RUF002", "RUF003"]
@@ -95,11 +95,6 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 # TG turn backstop: aiogram polling-loop не повинен впасти від bug у одному
 # turn-handler'і — інакше бот замовкає на всіх юзерів.
 "app/tg/turn/runner.py" = ["BLE001"]
-# markdown-it RendererHTML interface override: signature `(tokens, idx, options, env)`
-# зафіксована библотекою; не можна префіксувати unused params `_*` бо pyright
-# каже `reportIncompatibleMethodOverride`. Імена потрібно зберегти, тому ARG002
-# тут — by design.
-"app/tg/markdown.py" = ["ARG001", "ARG002"]
 # Module-level `_configured` singleton flag — standard double-init guard
 # pattern; `global` тут by design.
 "app/log_config.py" = ["PLW0603"]

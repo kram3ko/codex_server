@@ -12,6 +12,7 @@ idle-timeout міг би вбити turn посеред steer-додатку.
 import contextlib
 
 import structlog
+import websockets
 from redis.exceptions import RedisError
 
 from app.config import settings
@@ -147,5 +148,5 @@ async def one_shot_client(is_admin: bool):
     finally:
         try:
             await client.close()
-        except Exception:
+        except OSError, RuntimeError, websockets.WebSocketException:
             log.warning("codex_remote_client_close_failed")

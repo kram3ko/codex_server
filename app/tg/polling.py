@@ -9,8 +9,6 @@ Telegram забороняє >1 активних polling-клієнтів на т
 import asyncio
 import contextlib
 import os
-from collections.abc import Awaitable
-from typing import Any, cast
 from uuid import uuid4
 
 import structlog
@@ -136,9 +134,8 @@ class PollingMode:
             if token is None:
                 return
             try:
-                renewed = await cast(
-                    "Awaitable[Any]",
-                    cache.current().eval(_RENEW_SCRIPT, 1, _LOCK_KEY, token, _LOCK_TTL_S),
+                renewed = await cache.current().eval(
+                    _RENEW_SCRIPT, 1, _LOCK_KEY, token, _LOCK_TTL_S
                 )
             except RedisError:
                 log.exception("tg_polling_lock_renew_failed")
@@ -163,8 +160,5 @@ class PollingMode:
         if token is None:
             return
         with contextlib.suppress(Exception):
-            await cast(
-                "Awaitable[Any]",
-                cache.current().eval(_RELEASE_SCRIPT, 1, _LOCK_KEY, token),
-            )
+            await cache.current().eval(_RELEASE_SCRIPT, 1, _LOCK_KEY, token)
         log.debug("tg_polling_lock_released")

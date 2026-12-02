@@ -21,7 +21,6 @@ import structlog
 from redis.exceptions import RedisError
 
 from app.services.cache.default import cache
-from app.services.cache.lua import eval_script
 from app.utils.loop_scoped import LoopScoped
 
 log = structlog.get_logger(__name__)
@@ -92,9 +91,7 @@ async def acquire(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
 
 async def refresh(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
     try:
-        result = await eval_script(
-            cache.current(), _REFRESH_LUA, 1, lease_key(turn_id), holder, ttl
-        )
+        result = await cache.current().eval(_REFRESH_LUA, 1, lease_key(turn_id), holder, ttl)
     except RedisError:
         return False
     return bool(result)
@@ -103,7 +100,7 @@ async def refresh(turn_id: int, holder: str, ttl: int = LEASE_TTL_S) -> bool:
 async def release(turn_id: int, holder: str) -> bool:
     _ACTIVE_LEASES.discard((turn_id, holder))
     try:
-        result = await eval_script(cache.current(), _RELEASE_LUA, 1, lease_key(turn_id), holder)
+        result = await cache.current().eval(_RELEASE_LUA, 1, lease_key(turn_id), holder)
     except RedisError:
         return False
     return bool(result)
@@ -144,7 +141,7 @@ async def release_all_local() -> int:
     released = 0
     for turn_id, holder in snapshot:
         try:
-            result = await eval_script(cache.current(), _RELEASE_LUA, 1, lease_key(turn_id), holder)
+            result = await cache.current().eval(_RELEASE_LUA, 1, lease_key(turn_id), holder)
         except RedisError:
             continue
         if result:
@@ -181,7 +178,7 @@ async def acquire_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> boo
 
 async def refresh_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> bool:
     try:
-        result = await eval_script(cache.current(), _REFRESH_LUA, 1, leader_key(name), holder, ttl)
+        result = await cache.current().eval(_REFRESH_LUA, 1, leader_key(name), holder, ttl)
     except RedisError:
         return False
     return bool(result)
@@ -189,7 +186,7 @@ async def refresh_leader(name: str, holder: str, ttl: int = LEADER_TTL_S) -> boo
 
 async def release_leader(name: str, holder: str) -> bool:
     try:
-        result = await eval_script(cache.current(), _RELEASE_LUA, 1, leader_key(name), holder)
+        result = await cache.current().eval(_RELEASE_LUA, 1, leader_key(name), holder)
     except RedisError:
         return False
     return bool(result)
