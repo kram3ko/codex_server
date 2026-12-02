@@ -125,7 +125,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build codex-server image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/server/Dockerfile
@@ -135,7 +135,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=codex-server
 
       - name: Build codex-web prod image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/web/Dockerfile
@@ -145,7 +145,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=codex-web
 
       - name: Build codex-cli image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/codex/Dockerfile
