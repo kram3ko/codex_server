@@ -1,7 +1,7 @@
 """structlog + stdlib logging wiring.
 
 Single entry point: `configure_logging()`. Called once on app import so
-both our `structlog.get_logger()` calls and stdlib loggers (uvicorn,
+both our `structlog.get_logger()` calls and stdlib loggers (Granian,
 sqlalchemy, aiogram, httpx, websockets) render through the same pipeline.
 
 Renderer:
@@ -18,7 +18,6 @@ from logging.config import dictConfig
 import structlog
 
 _NOISY_LOGGERS = {
-    "uvicorn.access": logging.WARNING,
     "httpx": logging.WARNING,
     "httpcore": logging.WARNING,
     "websockets": logging.WARNING,

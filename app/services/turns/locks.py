@@ -30,7 +30,7 @@ def _active_key(chat_id: int) -> str:
 async def try_acquire_active(chat_id: int, turn_id: int) -> bool:
     payload = str(turn_id)
     try:
-        result = await cache.set(_active_key(chat_id), payload, ex=_LOCK_TTL_S, nx=True)
+        result = await cache.current().set(_active_key(chat_id), payload, ex=_LOCK_TTL_S, nx=True)
     except RedisError as exc:
         log.warning("turn_active_acquire_failed", chat_id=chat_id, error=str(exc))
         return False
@@ -40,7 +40,7 @@ async def try_acquire_active(chat_id: int, turn_id: int) -> bool:
 async def active_lock_value(chat_id: int) -> str | None:
     """Read current `turn:active:{chat_id}` holder. None якщо вільно."""
     try:
-        raw = await cache.get(_active_key(chat_id))
+        raw = await cache.current().get(_active_key(chat_id))
     except RedisError:
         return None
     if raw is None:
@@ -51,7 +51,7 @@ async def active_lock_value(chat_id: int) -> str | None:
 async def heartbeat_active(chat_id: int, turn_id: int) -> bool:
     payload = str(turn_id)
     try:
-        result = await cache.execute_command(
+        result = await cache.current().execute_command(
             "SET", _active_key(chat_id), payload, "EX", _LOCK_TTL_S, "IFEQ", payload
         )
     except RedisError as exc:
@@ -63,7 +63,9 @@ async def heartbeat_active(chat_id: int, turn_id: int) -> bool:
 async def release_active(chat_id: int, turn_id: int) -> bool:
     payload = str(turn_id)
     try:
-        deleted = await cache.execute_command("DELEX", _active_key(chat_id), "IFEQ", payload)
+        deleted = await cache.current().execute_command(
+            "DELEX", _active_key(chat_id), "IFEQ", payload
+        )
     except RedisError as exc:
         log.warning("turn_active_release_failed", chat_id=chat_id, error=str(exc))
         return False

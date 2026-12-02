@@ -8,6 +8,7 @@ import pytest
 
 from app.services.codex import runner
 from app.services.codex_prefs.schemas import TurnOptions
+from app.utils.loop_scoped import LoopScoped
 
 
 class _FakeChat:
@@ -62,7 +63,7 @@ def patch_runner(monkeypatch: pytest.MonkeyPatch):
 async def test_open_codex_turn_passes_stored_thread_id(
     monkeypatch: pytest.MonkeyPatch, patch_runner: None
 ) -> None:
-    monkeypatch.setattr(runner, "cache", _RecordingCache(quarantined=set()))
+    monkeypatch.setattr(runner, "cache", LoopScoped(lambda: _RecordingCache(quarantined=set())))
 
     async with runner.open_codex_turn(1, user_id=1, is_admin=True, seed_history=False):
         pass
@@ -75,7 +76,9 @@ async def test_open_codex_turn_passes_stored_thread_id(
 async def test_open_codex_turn_skips_quarantined_thread(
     monkeypatch: pytest.MonkeyPatch, patch_runner: None
 ) -> None:
-    monkeypatch.setattr(runner, "cache", _RecordingCache(quarantined={"stored-tid"}))
+    monkeypatch.setattr(
+        runner, "cache", LoopScoped(lambda: _RecordingCache(quarantined={"stored-tid"}))
+    )
 
     async with runner.open_codex_turn(1, user_id=1, is_admin=True, seed_history=False):
         pass
@@ -89,7 +92,7 @@ async def test_open_codex_turn_skips_thread_when_reuse_disabled(
     monkeypatch: pytest.MonkeyPatch, patch_runner: None
 ) -> None:
     monkeypatch.setattr(runner.settings, "CODEX_THREAD_REUSE_ENABLED", False)
-    monkeypatch.setattr(runner, "cache", _RecordingCache(quarantined=set()))
+    monkeypatch.setattr(runner, "cache", LoopScoped(lambda: _RecordingCache(quarantined=set())))
 
     async with runner.open_codex_turn(1, user_id=1, is_admin=True, seed_history=False):
         pass

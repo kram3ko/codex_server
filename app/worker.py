@@ -23,6 +23,7 @@ from taskiq import TaskiqEvents
 from taskiq_redis import RedisAsyncResultBackend, RedisStreamBroker
 
 from app.config import settings
+from app.utils.loop_scoped import LoopScoped
 
 log = structlog.get_logger(__name__)
 
@@ -33,6 +34,15 @@ _WORKER_HEARTBEAT_TTL_S = 90
 broker = RedisStreamBroker(url=settings.REDIS_URL).with_result_backend(
     RedisAsyncResultBackend(redis_url=settings.REDIS_URL)
 )
+
+
+def _build_enqueue_broker() -> RedisStreamBroker:
+    return RedisStreamBroker(url=settings.REDIS_URL)
+
+
+# The API only enqueues. Its workers are threads with a loop each, and a
+# broker's Redis pool belongs to one loop — so each loop kicks through its own.
+enqueue_broker = LoopScoped(_build_enqueue_broker)
 
 
 def worker_heartbeat_key() -> str:
@@ -49,7 +59,7 @@ async def _worker_heartbeat_loop() -> None:
     key = worker_heartbeat_key()
     while True:
         try:
-            await cache.set(key, "alive", ex=_WORKER_HEARTBEAT_TTL_S)
+            await cache.current().set(key, "alive", ex=_WORKER_HEARTBEAT_TTL_S)
         except RedisError as exc:
             log.warning("worker_heartbeat_publish_failed", error=str(exc))
         try:
@@ -91,4 +101,4 @@ async def _stop_worker_heartbeat(_state: object) -> None:
         log.info("worker_leases_released_on_shutdown", count=released)
 
     with contextlib.suppress(RedisError):
-        await cache.delete(worker_heartbeat_key())
+        await cache.current().delete(worker_heartbeat_key())

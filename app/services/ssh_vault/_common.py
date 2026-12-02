@@ -59,8 +59,9 @@ def write_secret(path: Path, body: str) -> None:
 
 @contextmanager
 def vault_lock(vault_dir: Path) -> Iterator[None]:
-    """Cross-process exclusive lock around read→mutate→write — GUNICORN_WORKERS>1
-    admins could otherwise clobber each other / leave torn json."""
+    """Exclusive lock around read→mutate→write, held per open file so it also
+    separates the HTTP workers of one process — admins could otherwise clobber
+    each other / leave torn json."""
     vault_dir.mkdir(parents=True, exist_ok=True)
     fd = os.open(vault_dir / _LOCK_FILE, os.O_WRONLY | os.O_CREAT, _SECRET_MODE)
     try:

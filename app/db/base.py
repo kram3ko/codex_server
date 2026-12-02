@@ -4,12 +4,12 @@ from sqlalchemy import BigInteger, DateTime, func
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
-    async_sessionmaker,
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.config import settings
+from app.utils.loop_scoped import LoopScoped
 
 
 class Base(DeclarativeBase):
@@ -38,13 +38,27 @@ class Base(DeclarativeBase):
     )
 
 
-engine: AsyncEngine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=settings.DB_ECHO,
-    pool_pre_ping=True,
-)
+def _build_engine() -> AsyncEngine:
+    return create_async_engine(
+        settings.DATABASE_URL,
+        echo=settings.DB_ECHO,
+        pool_pre_ping=True,
+    )
 
-SessionLocal: async_sessionmaker[AsyncSession] = async_sessionmaker(
-    bind=engine,
-    expire_on_commit=False,
-)
+
+class LoopScopedSessions:
+    """Session factory whose connection pool belongs to the calling event loop."""
+
+    def __init__(self) -> None:
+        self._engines = LoopScoped(_build_engine)
+
+    def __call__(self) -> AsyncSession:
+        return AsyncSession(self._engines.current(), expire_on_commit=False)
+
+    async def dispose(self) -> None:
+        engine = self._engines.discard()
+        if engine is not None:
+            await engine.dispose()
+
+
+SessionLocal = LoopScopedSessions()

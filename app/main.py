@@ -3,7 +3,8 @@
 - HTTP /health        — службовий (docker healthcheck, без proto/RPC)
 
 HTTP/WS routers живуть в `app/api/`; Connect-RPC services тримаються тут
-(тонкий mount). Singletons (cache, tg_bot) у `lifespan` — старт + cleanup.
+(тонкий mount). `lifespan` іде раз на HTTP worker (потік зі своїм event loop):
+cache, БД, tg_bot і MCP у кожного свої — старт + cleanup.
 """
 
 import asyncio
@@ -45,7 +46,7 @@ if settings.SENTRY_DSN:
             RedisIntegration(),
         ],
     )
-from app.db.base import SessionLocal, engine
+from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1.admin_connect import AdminServiceASGIApplication
 from app.grpc_generated.codex.v1.auth_connect import AuthServiceASGIApplication
 from app.grpc_generated.codex.v1.chat_connect import ChatServiceASGIApplication
@@ -56,7 +57,8 @@ from app.grpc_generated.codex.v1.message_connect import MessageServiceASGIApplic
 from app.grpc_generated.codex.v1.notes_connect import NotesServiceASGIApplication
 from app.grpc_generated.codex.v1.uploads_connect import UploadsServiceASGIApplication
 from app.grpc_generated.codex.v1.user_connect import UserServiceASGIApplication
-from app.mcp import mcp_http_app
+from app.http_runtime import worker_lifecycle
+from app.mcp import mcp_endpoint, mcp_http_app
 from app.models import UserRole
 from app.rpc.admin import AdminRPC
 from app.rpc.auth import AuthRPC
@@ -70,13 +72,14 @@ from app.rpc.router import ConnectRouter
 from app.rpc.uploads import UploadsRPC
 from app.rpc.user import UserRPC
 from app.services.auth.default import auth_service
-from app.services.cache.default import cache
+from app.services.cache.default import binary_cache, cache
 from app.services.codex_usage.poller import bootstrap_usage
 from app.services.errors.default import bugsink_client
 from app.services.integrations.default import integration_service
 from app.services.turns.recovery import lease_expired_listener, reconcile_stale_turns
 from app.services.users.default import user_service
 from app.tg.service import tg_bot_service
+from app.worker import enqueue_broker
 
 log = structlog.get_logger(__name__)
 
@@ -84,14 +87,15 @@ log = structlog.get_logger(__name__)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # FastMCP lifespan стартує StreamableHTTPSessionManager — обов'язково wrap.
-    async with mcp_http_app.lifespan(_app):
+    bot_service = tg_bot_service.current()
+    async with worker_lifecycle(), mcp_http_app.current().lifespan(_app):
         log.info("app_startup")
         await _bootstrap_users()
         # Recovery: finalize orphan-turn-и (worker crash без heartbeat).
         stale = await reconcile_stale_turns()
         if stale:
             log.info("app_startup_stale_turns_finalized", count=stale)
-        await tg_bot_service.start()
+        await bot_service.start()
         usage_bootstrap = bootstrap_usage()
         lease_listener_stop = asyncio.Event()
         lease_listener_task = asyncio.create_task(
@@ -110,13 +114,20 @@ async def lifespan(_app: FastAPI):
                 usage_bootstrap.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await usage_bootstrap
-            cancelled = await tg_bot_service.interrupt_active_turns()
+            cancelled = await bot_service.interrupt_active_turns()
             if cancelled:
                 log.info("app_shutdown_turns_interrupted", count=cancelled)
-            await tg_bot_service.stop()
-            await bugsink_client.aclose()
-            await cache.aclose()
-            await engine.dispose()
+            await bot_service.stop()
+            tg_bot_service.discard()
+            mcp_http_app.discard()
+            for scoped in (bugsink_client, cache, binary_cache):
+                client = scoped.discard()
+                if client is not None:
+                    await client.aclose()
+            broker = enqueue_broker.discard()
+            if broker is not None:
+                await broker.shutdown()
+            await SessionLocal.dispose()
 
 
 async def _bootstrap_users() -> None:
@@ -187,7 +198,7 @@ app.mount(
 )
 
 # FastMCP streamable-HTTP — URL: /mcp/streamable.
-app.mount("/mcp", mcp_http_app)
+app.mount("/mcp", mcp_endpoint)
 
 app.include_router(health_router)
 app.include_router(tg_webhook_router)

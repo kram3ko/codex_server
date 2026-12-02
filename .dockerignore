@@ -22,6 +22,8 @@ web/dist
 web/src/gen
 
 # Local artefacts
+.codex/
+.codex-guest/
 .env
 .env.*
 !.env.example

@@ -127,7 +127,7 @@ async def _fail_orphan(turn: TurnRow, code: str, detail: str) -> bool:
 
 
 async def _consume_expired_events(stop: asyncio.Event, holder: str) -> None:
-    pubsub = cache.pubsub()
+    pubsub = cache.current().pubsub()
     await pubsub.subscribe(_KEYSPACE_EXPIRED_CHANNEL)
     log.info("lease_expired_listener_started", holder=holder)
     refresh_task = asyncio.create_task(

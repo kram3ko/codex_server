@@ -23,8 +23,7 @@ RUN uv python install 3.14t
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project
+RUN uv sync --frozen --no-cache --no-install-project
 
 
 FROM debian:trixie-slim
@@ -44,13 +43,11 @@ ENV PYTHONUNBUFFERED=1 \
 # uses the same path so both processes see one source of truth.
 WORKDIR /home/codex/workspace
 COPY alembic.ini ./
-COPY gunicorn.conf.py ./
 COPY migrations/ ./migrations/
 COPY app/ ./app/
 COPY scripts/ ./scripts/
-COPY docker/server/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+RUN chmod +x scripts/start-api.sh
 
 EXPOSE 8000
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# CMD, not ENTRYPOINT: the worker runs the same image with a command of its own.
+CMD ["scripts/start-api.sh"]

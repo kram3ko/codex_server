@@ -41,7 +41,7 @@ def _ttl_s() -> int:
 async def note_steer(chat_id: int, codex_turn_id: str) -> None:
     """Mark cross-worker steer accepted. Owner idle-watch consumes it."""
     try:
-        await cache.set(_steer_key(chat_id), codex_turn_id, ex=_ttl_s())
+        await cache.current().set(_steer_key(chat_id), codex_turn_id, ex=_ttl_s())
     except RedisError as exc:
         log.warning("codex_remote_note_steer_failed", chat_id=chat_id, error=str(exc))
 
@@ -52,15 +52,15 @@ async def bump_steer_count(turn_id: int) -> None:
     porівнює локальний `seen` з cache value і на ріст робить cut_segment."""
     try:
         key = _steer_count_key(turn_id)
-        await cache.incr(key)
-        await cache.expire(key, _ttl_s())
+        await cache.current().incr(key)
+        await cache.current().expire(key, _ttl_s())
     except RedisError as exc:
         log.warning("codex_remote_bump_steer_failed", turn_id=turn_id, error=str(exc))
 
 
 async def peek_steer_count(turn_id: int) -> int:
     try:
-        raw = await cache.get(_steer_count_key(turn_id))
+        raw = await cache.current().get(_steer_count_key(turn_id))
         if raw is None:
             return 0
         return int(raw)
@@ -73,13 +73,13 @@ async def consume_steer(chat_id: int, codex_turn_id: str | None) -> bool:
     if codex_turn_id is None:
         return False
     try:
-        raw = await cache.get(_steer_key(chat_id))
+        raw = await cache.current().get(_steer_key(chat_id))
         if raw is None:
             return False
         seen = raw.decode() if isinstance(raw, bytes) else raw
         if seen != codex_turn_id:
             return False
-        await cache.delete(_steer_key(chat_id))
+        await cache.current().delete(_steer_key(chat_id))
         return True
     except RedisError as exc:
         log.warning("codex_remote_consume_steer_failed", chat_id=chat_id, error=str(exc))

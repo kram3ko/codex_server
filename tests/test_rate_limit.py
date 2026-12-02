@@ -11,6 +11,7 @@ from app.models import User, UserRole
 from app.services import rate_limit as rl
 from app.services.rate_limit import service as rl_service
 from app.services.runtime_settings.schemas import RuntimeSettings, TurnLimits
+from app.utils.loop_scoped import LoopScoped
 
 pytestmark = pytest.mark.integration
 
@@ -25,7 +26,7 @@ class _StubSettings:
 
 @pytest.fixture
 def redis_cache(monkeypatch: pytest.MonkeyPatch, redis_client: Redis) -> Redis:
-    monkeypatch.setattr(rl_service, "cache", redis_client)
+    monkeypatch.setattr(rl_service, "cache", LoopScoped(lambda: redis_client))
     monkeypatch.setattr(rl_service, "runtime_settings_service", _StubSettings(RuntimeSettings()))
     return redis_client
 
@@ -184,6 +185,6 @@ async def test_redis_error_propagates_not_swallowed(
         async def eval(self, *_: Any, **__: Any) -> list:
             raise RedisError("connection refused")
 
-    monkeypatch.setattr(rl_service, "cache", _BrokenCache())
+    monkeypatch.setattr(rl_service, "cache", LoopScoped(_BrokenCache))
     with pytest.raises(RedisError):
         await rl.reserve_turn(_web_user())

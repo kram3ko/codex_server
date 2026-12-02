@@ -3,11 +3,12 @@ import asyncio
 import pytest
 
 from app.services.turns import lease
+from app.utils.loop_scoped import LoopScoped
 
 
 @pytest.mark.integration
 async def test_hold_renews_and_never_clobbers_a_foreign_holder(redis_client, monkeypatch):
-    monkeypatch.setattr(lease, "cache", redis_client)
+    monkeypatch.setattr(lease, "cache", LoopScoped(lambda: redis_client))
     monkeypatch.setattr(lease, "LEASE_TTL_S", 1)
     renewed = asyncio.Event()
     refresh = lease.refresh

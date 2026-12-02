@@ -106,7 +106,7 @@ async def reserve_turn(user: User) -> None:
     now = time.time()
 
     result = await eval_script(
-        cache,
+        cache.current(),
         _RESERVE_LUA,
         2,
         hourly_key,
@@ -131,16 +131,16 @@ async def release_turn(user: User) -> None:
     """Release a request that has not been bound to a durable turn."""
     if user_kind(user) is UserKind.ADMIN:
         return
-    await eval_script(cache, _RELEASE_LUA, 1, _ACTIVE_PREFIX + str(user.id), "unbound")
+    await eval_script(cache.current(), _RELEASE_LUA, 1, _ACTIVE_PREFIX + str(user.id), "unbound")
 
 
 async def bind_turn(user: User, turn_id: int) -> None:
     if user_kind(user) is UserKind.ADMIN:
         return
     await eval_script(
-        cache, _BIND_LUA, 2, _ACTIVE_PREFIX + str(user.id), _TURN_PREFIX + str(turn_id)
+        cache.current(), _BIND_LUA, 2, _ACTIVE_PREFIX + str(user.id), _TURN_PREFIX + str(turn_id)
     )
 
 
 async def release_bound_turn(turn_id: int) -> None:
-    await eval_script(cache, _RELEASE_LUA, 1, _TURN_PREFIX + str(turn_id), "bound")
+    await eval_script(cache.current(), _RELEASE_LUA, 1, _TURN_PREFIX + str(turn_id), "bound")

@@ -50,7 +50,7 @@ class CodexModelCatalog:
     @staticmethod
     async def _read_cache(sidecar: SidecarName) -> list[CodexModel] | None:
         try:
-            raw = await cache.get(_cache_key(sidecar))
+            raw = await cache.current().get(_cache_key(sidecar))
         except RedisError as exc:
             log.warning("codex_models_cache_read_failed", error=str(exc))
             return None
@@ -65,6 +65,6 @@ class CodexModelCatalog:
     async def _write_cache(sidecar: SidecarName, models: list[CodexModel]) -> None:
         payload = orjson.dumps([m.model_dump() for m in models])
         try:
-            await cache.set(_cache_key(sidecar), payload, ex=_CACHE_TTL_S)
+            await cache.current().set(_cache_key(sidecar), payload, ex=_CACHE_TTL_S)
         except RedisError as exc:
             log.warning("codex_models_cache_write_failed", error=str(exc))

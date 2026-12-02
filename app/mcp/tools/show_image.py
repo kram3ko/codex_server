@@ -12,12 +12,12 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from app.mcp.authz import require_identity
-from app.mcp.core import mcp
+from app.mcp.core import tools
 from app.mcp.schemas.show_image import ImageDelivery
 from app.utils.paths import resolve_trusted_local_path
 
 
-@mcp.tool(name="show_image")
+@tools.tool(name="show_image")
 async def show_image(
     *,
     path: Annotated[

@@ -60,7 +60,7 @@ class PollingMode:
         self._lock_wait_task = asyncio.create_task(self._wait_for_lock(), name="tg_polling_wait")
 
     async def stop(self) -> None:
-        for task in (self._lock_wait_task, self._lock_renew_task, self._polling_task):
+        for task in (self._lock_wait_task, self._lock_renew_task):
             if task is None:
                 continue
             task.cancel()
@@ -68,11 +68,23 @@ class PollingMode:
                 await task
         self._lock_wait_task = None
         self._lock_renew_task = None
-        self._polling_task = None
-        if self._dispatcher is not None:
-            with contextlib.suppress(Exception):
-                await self._dispatcher.stop_polling()
+        await self._stop_polling()
         await self._release_lock()
+
+    async def _stop_polling(self) -> None:
+        """The dispatcher ends its own fetch loop on its stop signal; cancelling
+        the task from outside leaves that loop fetching on a closed session."""
+        polling = self._polling_task
+        self._polling_task = None
+        if polling is None or polling.done():
+            return
+        try:
+            await self._dispatcher.stop_polling()
+        except RuntimeError:
+            # Launched but not yet running: there is no stop signal to set.
+            polling.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await polling
 
     async def _wait_for_lock(self) -> None:
         attempt = 0
@@ -107,7 +119,7 @@ class PollingMode:
     async def _acquire_lock(self) -> bool:
         token = f"{os.getpid()}:{uuid4()}"
         try:
-            acquired = await cache.set(_LOCK_KEY, token, nx=True, ex=_LOCK_TTL_S)
+            acquired = await cache.current().set(_LOCK_KEY, token, nx=True, ex=_LOCK_TTL_S)
         except RedisError:
             log.exception("tg_polling_lock_acquire_failed")
             return False
@@ -126,7 +138,7 @@ class PollingMode:
             try:
                 renewed = await cast(
                     "Awaitable[Any]",
-                    cache.eval(_RENEW_SCRIPT, 1, _LOCK_KEY, token, _LOCK_TTL_S),
+                    cache.current().eval(_RENEW_SCRIPT, 1, _LOCK_KEY, token, _LOCK_TTL_S),
                 )
             except RedisError:
                 log.exception("tg_polling_lock_renew_failed")
@@ -153,6 +165,6 @@ class PollingMode:
         with contextlib.suppress(Exception):
             await cast(
                 "Awaitable[Any]",
-                cache.eval(_RELEASE_SCRIPT, 1, _LOCK_KEY, token),
+                cache.current().eval(_RELEASE_SCRIPT, 1, _LOCK_KEY, token),
             )
         log.debug("tg_polling_lock_released")
