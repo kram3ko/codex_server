@@ -1,5 +1,6 @@
 """MinIO/S3 backend (aiobotocore)."""
 
+from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -64,6 +65,18 @@ class S3Storage:
         if public and public_host and public_host != self._endpoint:
             url = url.replace(self._endpoint, public_host, 1)
         return url
+
+    async def size(self, key: str) -> int:
+        async with self._client() as s3:
+            obj = await s3.head_object(Bucket=self._bucket, Key=key)
+            return obj["ContentLength"]
+
+    async def stream(self, key: str) -> AsyncIterator[bytes]:
+        async with self._client() as s3:
+            obj = await s3.get_object(Bucket=self._bucket, Key=key)
+            async with obj["Body"] as body:
+                while chunk := await body.read(256 * 1024):
+                    yield chunk
 
     async def download_bytes(self, key: str) -> bytes:
         async with self._client() as s3:

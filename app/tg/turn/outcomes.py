@@ -29,6 +29,7 @@ async def handle_done(
         await handle_empty_response(session, message, prepared)
         return
     await send_response(
+        session,
         message,
         final_text,
         attachments,
@@ -80,6 +81,7 @@ async def handle_dropped_stream(
         await emit_failure(session, code=CodexErrorCode.STREAM_DROPPED, detail="no buffer")
         return
     await send_response(
+        session,
         message,
         tail,
         attachments,
@@ -95,6 +97,7 @@ async def handle_dropped_stream(
 
 
 async def send_response(
+    session: ChatSession,
     message: Message,
     final_text: str,
     attachments: list[Attachment],
@@ -116,7 +119,7 @@ async def send_response(
         if remainder:
             await send_text(message.bot, message.chat.id, remainder, thread_id)
     for attachment in attachments:
-        await send_attachment(message.bot, message.chat.id, attachment, thread_id)
+        await send_attachment(message.bot, message.chat.id, attachment, thread_id, session=session)
 
 
 def strip_committed_prefix(text: str, committed: str) -> str:

@@ -559,7 +559,7 @@ async def _persist_assistant_turn(
             if turn is not None and turn.status not in (TurnStatus.STARTING, TurnStatus.RUNNING):
                 log.info("partial_skipped_turn_terminal", turn_id=turn_id, status=turn.status)
                 return None
-        upload_ids = await upload_service.persist_attachments(
+        uploads = await upload_service.attachment_meta(
             db,
             chat_id=persisted_chat_id,
             user_id=user_pk,
@@ -572,8 +572,7 @@ async def _persist_assistant_turn(
             meta["turn_id"] = turn_id
         if tool_calls:
             meta["calls"] = tool_calls
-        if upload_ids:
-            meta["upload_ids"] = upload_ids
+        meta.update(uploads)
         if client_id and not partial:
             meta["client_id"] = client_id
         assistant_msg = await message_service.append(
@@ -586,7 +585,7 @@ async def _persist_assistant_turn(
         payload: dict[str, Any] = {
             "final_text_len": len(text),
             "tool_calls": len(tool_calls),
-            "uploads": len(upload_ids),
+            "uploads": sum(map(len, uploads.values())),
         }
         if partial:
             payload["reason"] = CodexErrorCode.STREAM_DROPPED

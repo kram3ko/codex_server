@@ -16,8 +16,11 @@ from aiogram import Bot
 from aiogram.types import FSInputFile, URLInputFile
 
 from app.services.codex.events import Attachment, AttachmentKind
+from app.services.sessions.store import ChatSession
 from app.services.tts.base import SpeechSynthesisError
 from app.services.tts.default import tts_service
+from app.services.uploads.default import upload_service
+from app.services.uploads.delivery import FileRef
 from app.tg.markdown import tg_markdown
 from app.utils.paths import resolve_trusted_local_path
 
@@ -68,8 +71,20 @@ async def send_attachment(
     chat_id: int,
     attachment: Attachment,
     thread_id: int | None = None,
+    *,
+    session: ChatSession,
 ) -> None:
-    file = _resolve_input_file(attachment.source)
+    if attachment.upload_id is not None:
+        ref = FileRef(
+            user_id=session.db_user_id, chat_id=session.db_chat_id, upload_id=attachment.upload_id
+        )
+        upload = await ref.resolve()
+        if upload is None:
+            raise ValueError("File unavailable in this chat")
+        url = await upload_service.presigned_for_upload(upload, public=False)
+        file = URLInputFile(url, filename=upload.filename)
+    else:
+        file = _resolve_input_file(attachment.source)
     caption = tg_markdown.escape(attachment.caption) if attachment.caption else None
     match attachment.kind:
         case AttachmentKind.IMAGE:

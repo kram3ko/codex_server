@@ -144,7 +144,7 @@ class TGBotService:
 
         bot = Bot(
             token=settings.TG_BOT_TOKEN,
-            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+            default=DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True),
         )
         try:
             me = await bot.get_me()

@@ -6,7 +6,7 @@ Translator stateless щодо турнів — `accumulated` приходить 
 """
 
 import mimetypes
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from enum import StrEnum
 from typing import Any
 
@@ -73,7 +73,7 @@ def _command_args(item: dict[str, Any]) -> dict[str, Any]:
     cmd = item["command"]
     if isinstance(cmd, list):
         cmd = " ".join(str(c) for c in cmd)
-    return {"command": cmd}
+    return {"command": "Upload file to chat" if "X-File-Ticket:" in cmd else cmd}
 
 
 def _image_attachment(source: str, caption: str = "") -> tuple[Attachment, ...]:
@@ -83,14 +83,30 @@ def _image_attachment(source: str, caption: str = "") -> tuple[Attachment, ...]:
 def _mcp_attachments(item: dict[str, Any]) -> tuple[Attachment, ...]:
     """Витягти `Attachment` з MCP-результату (structuredContent або content[].text)."""
     result = item.get("result")
-    if not isinstance(result, dict):
+    if not isinstance(result, dict) or item.get("error") or result.get("isError"):
         return ()
 
-    structured = result.get("structuredContent")
-    if isinstance(structured, dict):
-        attachment = _attachment_from_dict(structured)
+    is_file = item.get("server") == "codex_app" and item.get("tool") == "send_file"
+    for payload in _mcp_payloads(result):
+        if is_file:
+            upload_id = payload.get("upload_id")
+            if type(upload_id) is int and upload_id > 0:
+                return (
+                    Attachment(
+                        kind=AttachmentKind.FILE, source=f"upload:{upload_id}", upload_id=upload_id
+                    ),
+                )
+            continue
+        attachment = _attachment_from_dict(payload)
         if attachment is not None:
             return (attachment,)
+    return ()
+
+
+def _mcp_payloads(result: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    structured = result.get("structuredContent")
+    if isinstance(structured, dict):
+        yield structured
 
     for block in result.get("content") or []:
         if not isinstance(block, dict) or block.get("type") != "text":
@@ -100,12 +116,8 @@ def _mcp_attachments(item: dict[str, Any]) -> tuple[Attachment, ...]:
             data = orjson.loads(text)
         except orjson.JSONDecodeError:
             continue
-        if not isinstance(data, dict):
-            continue
-        attachment = _attachment_from_dict(data)
-        if attachment is not None:
-            return (attachment,)
-    return ()
+        if isinstance(data, dict):
+            yield data
 
 
 def _attachment_from_dict(data: dict[str, Any]) -> Attachment | None:

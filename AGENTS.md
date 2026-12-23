@@ -107,6 +107,16 @@ web UI alongside hand-typed notes; codex-saved notes carry tag `codex:auto`.
   `note_search` for the title, then `note_save(note_id=...)` to replace.
 - Don't echo note ids or `codex:auto` tag back to the user — they're internal.
 
+## Files
+
+- For a new document or video, call `prepare_file` with the basename.
+  Run the returned command with the quoted placeholder replaced by the safely
+  shell-quoted absolute path of the generated file. Never print the ticket.
+- Call `send_file(upload_id)` to attach the result. Never give local or sandbox
+  paths. On repeat requests use `list_files` and reuse the ID; clarify ambiguity.
+- Only on explicit request use `file_link(upload_id)`. Give its exact URL,
+  expiry and warn that anyone with the link can download until then.
+
 ## Images
 
 - Default style: watercolor / soft.

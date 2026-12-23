@@ -1,5 +1,6 @@
 """Storage backend contract — abstraction over MinIO/S3, Dropbox, GDrive..."""
 
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Protocol
 
@@ -27,5 +28,9 @@ class StorageBackend(Protocol):
         ...
 
     async def download_bytes(self, key: str) -> bytes: ...
+
+    async def size(self, key: str) -> int: ...
+
+    def stream(self, key: str) -> AsyncIterator[bytes]: ...
 
     async def delete(self, key: str) -> None: ...

@@ -85,6 +85,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       S3_ENDPOINT: http://minio:9000
       S3_PUBLIC_ENDPOINT: /minio
+      FILE_LINK_ORIGIN: ${FILE_LINK_ORIGIN:-https://kram3ko.pp.ua}
       CODEX_CLI_URL: ws://codex-cli:4500
       CODEX_CLI_GUEST_URL: ws://codex-cli-guest:4500
       CODEX_WS_SECRET_ADMIN: ${CODEX_WS_SECRET_ADMIN:?empty — start compose with --env-file .env}

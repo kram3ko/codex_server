@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     S3_ENDPOINT: str = "http://localhost:9000"
     # Browser-facing prefix (compose proxy via web/nginx).
     S3_PUBLIC_ENDPOINT: str = ""
+    FILE_LINK_ORIGIN: str = ""
+    FILE_LINK_TTL_SECONDS: int = Field(default=3600, ge=60, le=86400)
+    FILE_TRANSFER_MAX_BYTES: int = Field(default=50 * 1024 * 1024, gt=0)
     S3_ACCESS_KEY_ID: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET: str = "personal-codex"

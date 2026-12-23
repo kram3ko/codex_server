@@ -81,6 +81,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       S3_ENDPOINT: http://minio:9000
       S3_PUBLIC_ENDPOINT: /minio
+      FILE_LINK_ORIGIN: https://${DOMAIN}
       S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       CODEX_CLI_URL: ws://codex-cli:4500
@@ -117,7 +118,7 @@ services:
       - autoheal=true
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.codex-server.rule=Host(`${DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/mcp`) || PathPrefix(`/health`) || PathPrefix(`/generated`))
+      - traefik.http.routers.codex-server.rule=Host(`${DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/mcp`) || PathPrefix(`/health`) || PathPrefix(`/generated`) || PathPrefix(`/files/`))
       - traefik.http.routers.codex-server.entrypoints=websecure
       - traefik.http.routers.codex-server.tls.certresolver=letsencrypt
       - traefik.http.services.codex-server.loadbalancer.server.port=8000

@@ -104,14 +104,13 @@ async def persist_result(
         if turn is not None:
             await message_service.delete_turn_partials(db, chat_id, turn.id)
     if inserts:
-        uploads = await upload_service.persist_attachments(
+        uploads = await upload_service.attachment_meta(
             db, chat_id=chat_id, user_id=user_id, attachments=result.attachments
         )
         meta: dict[str, Any] = {}
         if result.tool_calls:
             meta["calls"] = result.tool_calls
-        if uploads:
-            meta["upload_ids"] = uploads
+        meta.update(uploads)
         if result.client_id:
             meta["client_id"] = result.client_id
         if result.status != TurnStatus.COMPLETED:
@@ -144,7 +143,11 @@ async def persist_result(
         payload={
             "final_text_len": len(result.text),
             "tool_calls": len(result.tool_calls),
-            "uploads": len((message.meta or {}).get("upload_ids", [])) if message else 0,
+            "uploads": sum(
+                len((message.meta or {}).get(k, [])) for k in ("upload_ids", "file_upload_ids")
+            )
+            if message
+            else 0,
             "recovered": result.recovered,
         },
     )

@@ -80,22 +80,40 @@ class UploadService:
         `tmp.write` синхронний — для великих документів (10MB+) обертаємо
         у `to_thread`, інакше блокуємо event loop і всі інші turn'и простоюють.
         """
-        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(filename).suffix) as tmp:
-            tmp_path = Path(tmp.name)
+        with tempfile.NamedTemporaryFile(suffix=Path(filename).suffix) as tmp:
             async for chunk in chunks:
                 if chunk:
                     await asyncio.to_thread(tmp.write, chunk)
-        try:
+            await asyncio.to_thread(tmp.flush)
             return await self._persist_local_file(
                 session,
                 chat_id=chat_id,
                 user_id=user_id,
-                source=tmp_path,
+                source=Path(tmp.name),
                 filename=filename,
                 mime=mime,
             )
-        finally:
-            tmp_path.unlink(missing_ok=True)
+
+    async def chat_file(
+        self, db: AsyncSession, upload_id: int, *, user_id: int, chat_id: int
+    ) -> Upload | None:
+        upload = await self.get(db, upload_id, user_id=user_id)
+        return upload if upload and upload.chat_id == chat_id else None
+
+    async def attachment_meta(
+        self, db: AsyncSession, *, user_id: int, chat_id: int, attachments: Iterable[Attachment]
+    ) -> dict[str, list[int]]:
+        items = list(attachments)
+        images = await self.persist_attachments(
+            db, chat_id=chat_id, user_id=user_id, attachments=items
+        )
+        files: list[int] = []
+        for item in items:
+            if item.upload_id is None or item.upload_id in files:
+                continue
+            if await self.chat_file(db, item.upload_id, user_id=user_id, chat_id=chat_id):
+                files.append(item.upload_id)
+        return {k: v for k, v in (("upload_ids", images), ("file_upload_ids", files)) if v}
 
     async def get(
         self,
@@ -138,7 +156,7 @@ class UploadService:
         upload = await self.get(session, upload_id, user_id=user_id)
         if upload is None:
             return False
-        key = _key_from_s3_path(upload.s3_path)
+        key = key_from_s3_path(upload.s3_path)
         if key is not None:
             try:
                 await storage_service.delete(key)
@@ -154,13 +172,13 @@ class UploadService:
         ttl_s: int = _DEFAULT_PRESIGNED_TTL_S,
         public: bool = True,
     ) -> str:
-        key = _key_from_s3_path(upload.s3_path)
+        key = key_from_s3_path(upload.s3_path)
         if key is None:
             raise ValueError(f"upload {upload.id} has non-S3 path: {upload.s3_path!r}")
         return await storage_service.presigned_url(key, expires_s=ttl_s, public=public)
 
     async def download_to_stream(self, upload: Upload, dest: BinaryIO) -> None:
-        key = _key_from_s3_path(upload.s3_path)
+        key = key_from_s3_path(upload.s3_path)
         if key is None:
             raise ValueError(f"upload {upload.id} has non-S3 path: {upload.s3_path!r}")
         dest.write(await storage_service.download_bytes(key))
@@ -209,6 +227,8 @@ class UploadService:
         seen: set[Path] = set()
         out: list[Path] = []
         for attachment in attachments:
+            if attachment.upload_id is not None:
+                continue
             path = resolve_trusted_local_path(attachment.source)
             if path is None or path in seen:
                 continue
@@ -217,7 +237,7 @@ class UploadService:
         return out
 
 
-def _key_from_s3_path(path: str) -> str | None:
+def key_from_s3_path(path: str) -> str | None:
     """`s3://bucket/some/key` → `some/key`. Non-S3 paths повертають None."""
     if not path.startswith(_S3_PREFIX):
         return None

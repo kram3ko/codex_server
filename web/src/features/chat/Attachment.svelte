@@ -2,6 +2,7 @@
   import { FileDown } from "lucide-svelte";
 
   import type { Attachment as ChatAttachment } from "../../gen/codex/v1/chat_pb";
+  import HistoricalFile from "./HistoricalFile.svelte";
 
   // Streamed ToolResult attachments — server rewrites image_generation
   // file paths to `/generated/<hash>.png` (FastAPI StaticFiles); others
@@ -16,7 +17,9 @@
   );
 </script>
 
-{#if failed}
+{#if attachment.kind === "file" && /^upload:[1-9]\d*$/.test(url)}
+  <HistoricalFile uploadId={Number(url.slice(7))} />
+{:else if failed}
   <div class="rounded-md border border-[#e7c9c1] bg-[#fff5f2] p-3 text-sm text-[#a33a2b]">
     Attachment unavailable
   </div>

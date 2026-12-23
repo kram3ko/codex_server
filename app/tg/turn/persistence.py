@@ -59,13 +59,13 @@ async def persist_assistant_turn(
     turn_id: int | None = None,
 ) -> None:
     async with SessionLocal() as db:
-        upload_ids = await upload_service.persist_attachments(
+        uploads = await upload_service.attachment_meta(
             db,
             chat_id=session.db_chat_id,
             user_id=session.db_user_id,
             attachments=attachments,
         )
-        meta = _build_assistant_meta(tool_calls, upload_ids, partial=partial)
+        meta = _build_assistant_meta(tool_calls, uploads, partial=partial)
         msg = await message_service.append(
             db,
             session.db_chat_id,
@@ -80,14 +80,16 @@ async def persist_assistant_turn(
             EventKind.TURN_FAILED if partial else EventKind.TURN_COMPLETED,
             chat_id=session.db_chat_id,
             user_id=session.db_user_id,
-            payload=_build_turn_payload(final_text, tool_calls, upload_ids, partial=partial),
+            payload=_build_turn_payload(
+                final_text, tool_calls, sum(map(len, uploads.values())), partial=partial
+            ),
         )
         await db.commit()
 
 
 def _build_assistant_meta(
     tool_calls: list[ToolCallRecord],
-    upload_ids: list[int],
+    uploads: dict[str, list[int]],
     *,
     partial: bool,
 ) -> dict[str, Any] | None:
@@ -96,22 +98,21 @@ def _build_assistant_meta(
         meta["partial"] = True
     if tool_calls:
         meta["calls"] = tool_calls
-    if upload_ids:
-        meta["upload_ids"] = upload_ids
+    meta.update(uploads)
     return meta or None
 
 
 def _build_turn_payload(
     final_text: str,
     tool_calls: list[ToolCallRecord],
-    upload_ids: list[int],
+    upload_count: int,
     *,
     partial: bool,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "final_text_len": len(final_text),
         "tool_calls": len(tool_calls),
-        "uploads": len(upload_ids),
+        "uploads": upload_count,
     }
     if partial:
         payload["reason"] = CodexErrorCode.STREAM_DROPPED

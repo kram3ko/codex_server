@@ -38,6 +38,7 @@ class Attachment(_Frame):
 
     type_tag: ClassVar[str] = "attachment"
     kind: AttachmentKind = Field(description="Тип контенту: image / audio / file.")
+    upload_id: int | None = Field(default=None, gt=0)
     source: str = Field(description="URL або локальний шлях під довіреним коренем.")
     caption: str = Field(default="", description="Caption або alt-текст (порожній — без підпису).")
 

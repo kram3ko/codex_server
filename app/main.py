@@ -23,6 +23,7 @@ from sentry_sdk.integrations.redis import RedisIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 
+from app.api.files import router as files_router
 from app.api.health import router as health_router
 from app.api.settings import router as settings_router
 from app.api.tg_webhook import router as tg_webhook_router
@@ -206,4 +207,5 @@ app.mount(
 app.mount("/mcp", mcp_endpoint)
 
 app.include_router(health_router)
+app.include_router(files_router)
 app.include_router(tg_webhook_router)
