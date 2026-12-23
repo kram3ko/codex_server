@@ -345,6 +345,34 @@ services:
       retries: 3
       start_period: 20s
 
+  # The panel over HTTPS for the outside: nginx with the built interface
+  # inside. Published above 1024, where the router forwards 80 and 443,
+  # because Docker Desktop keeps lower ports to this machine alone.
+  nginx-public:
+    build:
+      context: ..
+      dockerfile: docker/web/Dockerfile
+    container_name: nginx-public
+    restart: always
+    ports:
+      - "8080:80"
+      - "8443:443"
+    volumes:
+      - ./public/public.conf:/etc/nginx/conf.d/default.conf:ro
+      - public_certs:/etc/letsencrypt:ro
+      - public_acme:/var/www/certbot:ro
+    # A renewed certificate is picked up by the reload.
+    command: /bin/sh -c 'while :; do sleep 12h & wait $$!; nginx -s reload; done & exec nginx -g "daemon off;"'
+
+  nginx-public-certbot:
+    image: certbot/certbot:latest
+    container_name: nginx-public-certbot
+    restart: always
+    volumes:
+      - public_certs:/etc/letsencrypt
+      - public_acme:/var/www/certbot
+    entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $$!; done'
+
 # Explicit volume names — project-prefix-independent. Якщо хтось запустить
 # compose з іншим project (cwd folder name, custom -p), volume той самий →
 # дані не "зникають" як артефакт docker compose naming.
@@ -365,3 +393,9 @@ volumes:
     name: codex_web_node_modules
   playwright_profile:
     name: codex_playwright_profile
+  public_certs:
+    name: checker-certs
+    external: true
+  public_acme:
+    name: public-entrance-acme
+    external: true
