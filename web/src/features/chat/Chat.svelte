@@ -7,6 +7,7 @@
   import ChatList from "./ChatList.svelte";
   import Composer from "./Composer.svelte";
   import {
+    ChatView,
     clientIdOf,
     isEmptyAssistantMessage,
     suffixAfterPrefix,
@@ -58,7 +59,8 @@
   let info = $state("");
   let draftStartedAt = $state<number | undefined>(undefined);
   let lastActivityAt = $state<number | undefined>(undefined);
-  let activeTurnId = $state(0);
+  const view = new ChatView();
+  let pendingHistory: Promise<void> | null = null;
   let streamedPrefix = "";
   let scrollIntent = $state<ScrollIntent>({ seq: 0, target: "bottom" });
   const liveDrafts = new Map<bigint, LiveDraft>();
@@ -77,7 +79,7 @@
 
   onDestroy(() => {
     if (infoTimer) clearTimeout(infoTimer);
-    resumeAbort?.abort();
+    view.dispose();
     activityAbort?.abort();
   });
 
@@ -151,9 +153,15 @@
   // append якщо placeholder уже зник.
   function commitDone(
     persisted: ChatMessage | undefined,
-    doneText: string,
+    finalText: string,
     clientId: string
   ) {
+    if (persisted && selected && persisted.chatId !== selected.id) {
+      messages = messages.filter((m) => clientIdOf(m) !== clientId);
+      error = "Received a reply for a different chat";
+      return;
+    }
+    const doneText = suffixAfterPrefix(streamedPrefix, persisted?.text || finalText, typer.displayed);
     if (!persisted) {
       messages = messages.map((m) =>
         clientIdOf(m) === clientId ? create(MessageSchema, { ...m, text: doneText }) : m
@@ -229,8 +237,8 @@
       chats = chats.filter((c) => c.id !== chat.id);
       if (selected?.id === chat.id) {
         selected = null;
-        messages = [];
-        if (chats[0]) await selectChat(chats[0]);
+        liveDrafts.delete(chat.id);
+        await selectChat(chats[0] ?? null);
       }
     } catch (exc) {
       error = exc instanceof Error ? exc.message : "Failed to delete chat";
@@ -241,37 +249,35 @@
   let loadingOlder = $state(false);
   let hasMoreOlder = $state(false);
 
-  let resumeAbort: AbortController | null = null;
-
   async function loadChatMessages(chat: Chat) {
+    const signal = view.renew();
+    loadingOlder = false;
+    hasMoreOlder = false;
     selected = chat;
     const draft = liveDrafts.get(chat.id);
     if (draft) {
       restoreLiveDraft(draft);
       busyChats.add(chat.id);
-      resumeAbort?.abort();
-      resumeAbort = new AbortController();
-      void resumeActiveTurn(chat, resumeAbort, draft);
+      void resumeActiveTurn(chat, signal, draft);
       return;
     }
     streamingClientId = null;
-    const response = await messageClient.listMessages({
-      chatId: chat.id,
-      pagination: { limit: PAGE_SIZE }
-    });
-    messages = [...response.messages];
-    hasMoreOlder = response.messages.length >= PAGE_SIZE;
-    requestScroll("bottom");
-    // Resume-on-mount: якщо для цього чату є RUNNING turn (наприклад
-    // hard-reset під час стрімінгу), tail-имо його. На terminal frame
-    // re-load повідомлень підхопить final. Сервер на нема-active turn
-    // одразу повертає synthetic terminal — fire-and-forget безпечний.
-    resumeAbort?.abort();
-    resumeAbort = new AbortController();
-    void resumeActiveTurn(chat, resumeAbort);
+    try {
+      const response = await messageClient.listMessages({
+        chatId: chat.id,
+        pagination: { limit: PAGE_SIZE }
+      }, { signal });
+      if (signal.aborted) return;
+      messages = response.messages.filter((m) => m.chatId === chat.id);
+      hasMoreOlder = response.messages.length >= PAGE_SIZE;
+      requestScroll("bottom");
+      void resumeActiveTurn(chat, signal);
+    } catch (exc) {
+      if (!signal.aborted) error = exc instanceof Error ? exc.message : "Failed to load messages";
+    }
   }
 
-  async function resumeActiveTurn(chat: Chat, ctrl: AbortController, draft?: LiveDraft) {
+  async function resumeActiveTurn(chat: Chat, signal: AbortSignal, draft?: LiveDraft) {
     // Замало знати "є activeturn чи нема" — потрібний повний live replay
     // через placeholder + typewriter, щоб відновлений стрім виглядав як
     // оригінальний send(). На `done` swap-аємо placeholder на persisted
@@ -285,7 +291,7 @@
     let attachmentsLocal: ChatAttachment[] = draft ? [...draft.attachments] : [];
 
     function ensurePlaceholder() {
-      if (placeholderAdded || ctrl.signal.aborted) return;
+      if (placeholderAdded || signal.aborted) return;
       placeholderAdded = true;
       const placeholder = create(MessageSchema, {
         id: placeholderSeq--,
@@ -317,9 +323,9 @@
             ? { turnId: resumeServerTurnId }
             : {})
         },
-        { signal: ctrl.signal }
+        { signal }
       )) {
-        if (selected?.id !== chat.id) return;
+        if (signal.aborted) return;
         if (event.eventId) lastResumeEventId = event.eventId;
         lastActivityAt = Date.now();
         switch (event.kind.case) {
@@ -383,20 +389,14 @@
             break;
           }
           case "done": {
-            await typer.drained();
-            const persisted = event.kind.value.message;
-            const doneText = suffixAfterPrefix(
-              streamedPrefix,
-              persisted?.text || event.kind.value.finalText,
-              typer.displayed
-            );
-            // Server тепер вкладає persisted message у synthetic terminal
-            // (`_terminal_from_status` у service.py).
-            commitDone(persisted, doneText, clientId);
-            requestScroll("bottom");
-            liveDrafts.delete(chat.id);
-            busyChats.delete(chat.id);
-            cleanupResumeState(clientId);
+            const done = event.kind.value;
+            await view.afterDrain(signal, typer.drained(), () => {
+              commitDone(done.message, done.finalText, clientId);
+              requestScroll("bottom");
+              liveDrafts.delete(chat.id);
+              busyChats.delete(chat.id);
+              cleanupResumeState(clientId);
+            });
             return;
           }
           case "error":
@@ -409,6 +409,7 @@
         await tick();
       }
     } catch {
+      if (signal.aborted) return;
       messages = messages.filter((m) => clientIdOf(m) !== clientId);
       cleanupResumeState(clientId);
     }
@@ -431,24 +432,30 @@
     if (loadingOlder || !hasMoreOlder || !selected || messages.length === 0) return;
     const oldest = messages[0];
     if (!oldest) return;
+    const { signal } = view;
+    const chatId = selected.id;
     loadingOlder = true;
     try {
       const response = await messageClient.listMessages({
-        chatId: selected.id,
+        chatId,
         pagination: { limit: PAGE_SIZE },
         beforeId: oldest.id
-      });
-      messages = [...response.messages, ...messages];
+      }, { signal });
+      if (signal.aborted) return;
+      messages = [...response.messages.filter((m) => m.chatId === chatId), ...messages];
       hasMoreOlder = response.messages.length >= PAGE_SIZE;
+    } catch (exc) {
+      if (!signal.aborted) error = exc instanceof Error ? exc.message : "Failed to load messages";
     } finally {
-      loadingOlder = false;
+      if (!signal.aborted) loadingOlder = false;
     }
   }
 
   /** Switch chat without interrupting the previous stream — `tailTurn` resumes on return. */
-  async function selectChat(chat: Chat) {
+  async function selectChat(chat: Chat | null) {
     saveCurrentLiveDraft();
-    activeTurnId += 1;
+    messages = [];
+    error = "";
     busy = false;
     streamingClientId = null;
     draftStartedAt = undefined;
@@ -457,10 +464,23 @@
     tools = [];
     attachments = [];
     streamedPrefix = "";
-    await loadChatMessages(chat);
+    if (!chat) {
+      view.renew();
+      selected = null;
+      pendingHistory = null;
+      loadingOlder = hasMoreOlder = false;
+      return;
+    }
+    const pending = loadChatMessages(chat);
+    pendingHistory = pending;
+    await pending;
+    if (pendingHistory === pending) pendingHistory = null;
   }
 
   async function send(text: string, imageIds: bigint[] = [], audioIds: bigint[] = []) {
+    const previous = view.signal;
+    if (pendingHistory) await pendingHistory;
+    if (previous.aborted) return;
     const uploadIds = [...imageIds, ...audioIds];
     // Busy + no uploads → пробуємо steer running turn. Reject = turn закінчився
     // між нашим busy=true і RPC; просто відкриваємо новий turn без interrupt.
@@ -470,6 +490,7 @@
       const resp = await chatClient
         .steerTurn({ chatId: selected.id, text })
         .catch(() => null);
+      if (previous.aborted) return;
       if (resp?.accepted) {
         const userMessage = create(MessageSchema, {
           id: BigInt(Date.now()),
@@ -518,14 +539,11 @@
       }
       flashInfo("Turn finished — message sent as new turn");
     } else if (busy && selected) {
-      resumeAbort?.abort();
-      resumeAbort = null;
       await chatClient.interruptTurn({ chatId: selected.id }).catch(() => undefined);
+      if (previous.aborted) return;
     }
-    resumeAbort?.abort();
-    resumeAbort = null;
-    const turnId = activeTurnId + 1;
-    activeTurnId = turnId;
+    const signal = view.renew();
+    loadingOlder = false;
     busy = true;
     const chatAtSend = selected;
     if (chatAtSend) busyChats.add(chatAtSend.id);
@@ -569,7 +587,7 @@
     async function processStream(stream: AsyncIterable<ChatEvent>): Promise<boolean> {
       let terminalSeen = false;
       for await (const event of stream) {
-        if (turnId !== activeTurnId) {
+        if (signal.aborted) {
           break;
         }
         if (event.eventId) lastEventId = event.eventId;
@@ -627,9 +645,6 @@
           }
           case "done": {
             const done = event.kind.value;
-            if (turnId !== activeTurnId) {
-              break;
-            }
             if (done.steeredFallback) {
               // Текст пішов у running turn — наш placeholder зайвий, реальна відповідь прийде там.
               messages = messages.filter((m) => clientIdOf(m) !== clientId);
@@ -654,32 +669,24 @@
                 typer.push(finalText.slice(already.length));
               }
             }
-            await typer.drained();
-            const persisted = done.message;
-            const doneText = suffixAfterPrefix(
-              streamedPrefix,
-              persisted?.text || done.finalText,
-              typer.displayed
-            );
-            commitDone(persisted, doneText, clientId);
-            requestScroll("bottom");
-            streamingClientId = null;
-            dropLiveDraft(chatAtSend);
-            draftStartedAt = undefined;
-            lastActivityAt = undefined;
-            typer.reset();
-            streamedPrefix = "";
-            tools = [];
-            attachments = [];
-            void loadChats(true);
-            turnSignal.doneCount += 1;
+            await view.afterDrain(signal, typer.drained(), () => {
+              commitDone(done.message, done.finalText, clientId);
+              requestScroll("bottom");
+              streamingClientId = null;
+              dropLiveDraft(chatAtSend);
+              draftStartedAt = undefined;
+              lastActivityAt = undefined;
+              typer.reset();
+              streamedPrefix = "";
+              tools = [];
+              attachments = [];
+              void loadChats(true);
+              turnSignal.doneCount += 1;
+            });
             terminalSeen = true;
             break;
           }
           case "error":
-            if (turnId !== activeTurnId) {
-              break;
-            }
             {
               const code = event.kind.value.code;
               const detail = event.kind.value.detail;
@@ -720,7 +727,8 @@
       typer.reset();
       tools = [];
       attachments = [];
-      if (selected) await loadChatMessages(selected);
+      busy = false;
+      if (selected) await selectChat(selected);
     }
 
     try {
@@ -730,31 +738,31 @@
         uploadIds,
         clientId
       }));
-      if (!ok && turnId === activeTurnId && selected) {
+      if (!ok && !signal.aborted && selected) {
         const tailOk = await processStream(chatClient.tailTurn({
           chatId: selected.id,
           afterId: lastEventId || "0",
           ...(serverTurnId !== null ? { turnId: serverTurnId } : {})
         }));
-        if (!tailOk && turnId === activeTurnId) {
+        if (!tailOk && !signal.aborted) {
           await recoverSilentEof();
         }
       }
     } catch (exc) {
       // Mid-turn disconnect → reconnect by `serverTurnId` якщо ми його встигли
       // отримати; інакше fallback на chat-based lookup.
-      if (turnId === activeTurnId && selected) {
+      if (!signal.aborted && selected) {
         try {
           const tailOk = await processStream(chatClient.tailTurn({
             chatId: selected.id,
             afterId: lastEventId || "0",
             ...(serverTurnId !== null ? { turnId: serverTurnId } : {})
           }));
-          if (!tailOk && turnId === activeTurnId) {
+          if (!tailOk && !signal.aborted) {
             await recoverSilentEof();
           }
         } catch (tailExc) {
-          if (turnId === activeTurnId) {
+          if (!signal.aborted) {
             error = tailExc instanceof Error ? tailExc.message : "Stream lost";
             messages = messages.filter((m) => clientIdOf(m) !== clientId);
             dropLiveDraft(chatAtSend);
@@ -764,7 +772,7 @@
             draftStartedAt = undefined;
           }
         }
-      } else if (turnId === activeTurnId) {
+      } else if (!signal.aborted) {
         error = exc instanceof Error ? exc.message : "Turn failed";
         messages = messages.filter((m) => clientIdOf(m) !== clientId);
         dropLiveDraft(chatAtSend);
@@ -774,7 +782,7 @@
         draftStartedAt = undefined;
       }
     } finally {
-      if (turnId === activeTurnId) {
+      if (!signal.aborted) {
         busy = false;
         if (chatAtSend) busyChats.delete(chatAtSend.id);
       }
@@ -785,9 +793,8 @@
     if (!selected) {
       return;
     }
-    resumeAbort?.abort();
-    resumeAbort = null;
-    activeTurnId += 1;
+    const signal = view.renew();
+    loadingOlder = false;
     // Snapshot partial streamed text into committed message so user sees the
     // partial reply instead of empty hole. Same client_id key keeps DOM stable.
     const snapshot = typer.displayed;
@@ -806,6 +813,7 @@
     draftStartedAt = undefined;
     lastActivityAt = undefined;
     await chatClient.interruptTurn({ chatId: selected.id });
+    if (signal.aborted) return;
     busy = false;
     busyChats.delete(selected.id);
   }

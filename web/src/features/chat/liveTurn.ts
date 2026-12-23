@@ -2,6 +2,30 @@ import type { Attachment as ChatAttachment } from "../../gen/codex/v1/chat_pb";
 import type { Message as ChatMessage } from "../../gen/codex/v1/message_pb";
 import type { ToolEvent } from "./toolEvent";
 
+// Each visit or turn owns a distinct signal, even when returning to the same chat.
+export class ChatView {
+  private controller = new AbortController();
+
+  get signal() {
+    return this.controller.signal;
+  }
+
+  renew() {
+    this.controller.abort();
+    this.controller = new AbortController();
+    return this.signal;
+  }
+
+  async afterDrain(signal: AbortSignal, drained: Promise<void>, commit: () => void) {
+    await drained;
+    if (signal === this.signal && !signal.aborted) commit();
+  }
+
+  dispose() {
+    this.controller.abort();
+  }
+}
+
 export type LiveDraft = {
   clientId: string;
   messages: ChatMessage[];
