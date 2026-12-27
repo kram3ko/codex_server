@@ -6,7 +6,7 @@ server-streaming (HTTP/2) поверх Connect-RPC.
 
 ## Компоненти
 
-1. **Codex backend** (`codex-server`) — FastAPI на free-threaded Python 3.14
+1. **Codex backend** (`codex-server`) — FastAPI на free-threaded Python 3.15
    (no-GIL). JSON-RPC 2.0 поверх WS до Codex CLI sidecar (port 4500).
    Connect-RPC API на `/api`: `Auth`, `Health`, `User`, `Chat` (server-stream
    `RunTurn` + `TailTurn` + `StreamCodexUsage`, unary `InterruptTurn`/
@@ -54,7 +54,7 @@ server-streaming (HTTP/2) поверх Connect-RPC.
                               │ HTTPS
                               ▼
    ┌──────────┐ HTTP/2  ┌─────────────────────────────────┐  WS (JSON-RPC 2.0)  ┌──────────────────┐
-   │ Browser  │◄───────►│   codex-server (FastAPI 3.14t)  │◄───────────────────►│ codex-cli        │
+   │ Browser  │◄───────►│   codex-server (FastAPI 3.15t)  │◄───────────────────►│ codex-cli        │
    │ Svelte 5 │ Connect │  ┌─────────────────────────┐    │                     │ admin sidecar    │
    │ ConnectRPC         │  │ /api  ConnectRouter     │    │  WS (separate)      ├──────────────────┤
    └──────────┘         │  │  Auth/Health/User/Chat  │    │◄───────────────────►│ codex-cli        │
@@ -585,7 +585,7 @@ codex_server/
 ├── docker/
 │   ├── codex/                  Dockerfile + entrypoint + AGENTS-guest.md +
 │   │                           provider-cli.py (gh/glab wrapper над vault)
-│   ├── server/                 Dockerfile (multi-stage, free-threaded 3.14t)
+│   ├── server/                 Dockerfile (multi-stage, free-threaded 3.15t)
 │   ├── web/                    Dockerfile (Vite build → nginx static) + nginx.conf
 │   ├── watchdog/watch.sh       docker events → restart по label
 │   ├── docker-compose.yml      локалка: усе разом (sidecars + app + storage + bugsink + watchdog)
@@ -601,7 +601,7 @@ codex_server/
 │   ├── gen-proto.sh            Python pb2 + connect stubs
 │   ├── start-api.sh            старт API: alembic upgrade head + Granian
 │   └── prepare_settings.py     one-shot імпорт env-токенів у integrations
-├── pyproject.toml              Python 3.14 + deps (uv-managed)
+├── pyproject.toml              Python 3.15 + deps (uv-managed)
 ├── alembic.ini
 ├── AGENTS.md                   Codex CLI persona contract (admin)
 └── README.md                   ← цей файл

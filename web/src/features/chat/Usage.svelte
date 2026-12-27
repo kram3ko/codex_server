@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RefreshCw, Sparkles } from "lucide-svelte";
+  import { RefreshCw } from "lucide-svelte";
   import { onDestroy, onMount } from "svelte";
 
   import type { CodexUsage, UsageWindow } from "../../gen/codex/v1/chat_pb";
@@ -74,15 +74,14 @@
     return formatLocal(new Date(Number(w.resetsAt.seconds) * 1000), true);
   }
 
-  function barGradient(percent: number): string {
-    // 0–60% cyan, 60–85% amber, 85–100% red — typical traffic-light cue.
-    if (percent < 60) {
-      return "linear-gradient(90deg, oklch(72% 0.18 175), oklch(68% 0.18 200))";
-    }
-    if (percent < 85) {
-      return "linear-gradient(90deg, oklch(72% 0.18 175), oklch(78% 0.17 70))";
-    }
-    return "linear-gradient(90deg, oklch(78% 0.17 70), oklch(64% 0.22 25))";
+  const USAGE_WARN_PERCENT = 60;
+  const USAGE_CRITICAL_PERCENT = 85;
+  const USAGE_WARN_COLOR = "#d99a1c";
+
+  function barColor(percent: number): string {
+    if (percent < USAGE_WARN_PERCENT) return "var(--color-accent)";
+    if (percent < USAGE_CRITICAL_PERCENT) return USAGE_WARN_COLOR;
+    return "var(--color-danger)";
   }
 
   function labelFor(minutes: number): string {
@@ -109,13 +108,12 @@
 </script>
 
 <div class="usage-panel relative overflow-hidden px-3.5 py-2">
-  <div class="mb-2 border-b border-[color-mix(in_oklch,var(--color-border)_50%,transparent)] pb-2">
+  <div class="mb-2 border-b border-[var(--color-border)] pb-2">
     <ModelPicker />
   </div>
   <div class="mb-2.5 flex items-center justify-between">
     <div class="flex items-center gap-1.5">
-      <Sparkles size={12} class="text-[var(--color-accent)]" />
-      <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--usage-text)]">
+            <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--usage-text)]">
         {usage?.planType || "Codex"}
       </span>
     </div>
@@ -144,7 +142,7 @@
             <div class="usage-track relative h-1.5 overflow-hidden rounded-full">
               <div
                 class="h-full rounded-full bar-fill"
-                style="width: {Math.min(100, w.usedPercent)}%; background: {barGradient(w.usedPercent)};"
+                style="width: {Math.min(100, w.usedPercent)}%; background: {barColor(w.usedPercent)};"
               ></div>
             </div>
           </div>
@@ -169,37 +167,24 @@
 
 <style>
   .usage-panel {
-    --usage-text: color-mix(in oklch, var(--color-text) 84%, transparent);
-    --usage-muted: color-mix(in oklch, var(--color-text) 62%, transparent);
-    --usage-panel-bg: color-mix(in oklch, var(--color-surface) 42%, transparent);
-    --usage-track-bg: color-mix(in oklch, var(--color-border) 42%, transparent);
-
+    --usage-text: var(--color-text);
+    --usage-muted: var(--color-text-muted);
     color: var(--usage-text);
-    background: var(--usage-panel-bg);
-    border-top: 1px solid color-mix(in oklch, var(--color-border) 64%, transparent);
-    backdrop-filter: blur(12px) saturate(125%);
-    -webkit-backdrop-filter: blur(12px) saturate(125%);
-  }
-
-  :global(:root[data-theme="light"]) .usage-panel {
-    --usage-panel-bg: color-mix(in oklch, var(--color-surface) 72%, transparent);
-    --usage-muted: color-mix(in oklch, var(--color-text) 58%, white 16%);
   }
 
   .usage-button {
     color: var(--usage-muted);
   }
   .usage-button:hover {
-    color: var(--color-accent);
-    background: color-mix(in oklch, var(--color-surface-2) 54%, transparent);
+    color: var(--color-text);
+    background: var(--color-surface-2);
   }
 
   .usage-track {
-    background: var(--usage-track-bg);
+    background: var(--color-border);
   }
 
   .bar-fill {
     transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s ease;
-    box-shadow: 0 0 8px oklch(72% 0.18 175 / 0.35);
   }
 </style>

@@ -19,3 +19,283 @@ test("switching chats while typing discards old completions, even on return", as
   await view.afterDrain(returned, Promise.resolve(), () => visible.push("current A"));
   assert.deepEqual(visible, ["current A"]);
 });
+
+test("an upload that finishes after a chat switch stays in the chat it was started in", async () => {
+  const { ComposerDrafts, addPending, settlePending, isSendable, takeMessage } =
+    await import("../src/features/chat/drafts.ts");
+  const drafts = new ComposerDrafts();
+  const first = drafts.of(1n);
+  first.text = "for the first chat";
+  addPending(first, { key: "k", name: "a.pdf", previewUrl: "", status: "uploading" });
+  assert.equal(isSendable(first), false);
+
+  const second = drafts.of(2n);
+  settlePending(first, "k", { uploadId: 7n });
+  assert.deepEqual(second, { text: "", pending: [], audioUploadIds: [] });
+  assert.equal(drafts.of(1n), first);
+
+  assert.deepEqual(takeMessage(first, [9n]), {
+    text: "for the first chat",
+    imageIds: [7n],
+    audioIds: [9n]
+  });
+  assert.equal(isSendable(first), false);
+});
+
+test("a failed upload is left out of the message, and a new chat has its own draft", async () => {
+  const { ComposerDrafts, addPending, settlePending, takeMessage } =
+    await import("../src/features/chat/drafts.ts");
+  const drafts = new ComposerDrafts();
+  const unsaved = drafts.of(null);
+  addPending(unsaved, { key: "k", name: "a.png", previewUrl: "", status: "uploading" });
+  settlePending(unsaved, "k", { error: "too large" });
+  unsaved.text = " hello ";
+  assert.notEqual(drafts.of(1n), unsaved);
+  assert.deepEqual(takeMessage(unsaved), { text: "hello", imageIds: [], audioIds: [] });
+});
+
+test("a draft is still uploading until every file has settled", async () => {
+  const { ComposerDrafts, addPending, settlePending, isUploading } =
+    await import("../src/features/chat/drafts.ts");
+  const draft = new ComposerDrafts().of(1n);
+  addPending(draft, { key: "a", name: "a.pdf", previewUrl: "", status: "uploading" });
+  addPending(draft, { key: "b", name: "b.pdf", previewUrl: "", status: "uploading" });
+  settlePending(draft, "a", { uploadId: 1n });
+  assert.equal(isUploading(draft), true);
+  settlePending(draft, "b", { error: "too large" });
+  assert.equal(isUploading(draft), false);
+});
+
+const ASSISTANT = 2;
+const reply = (id, text, meta) => ({ id, role: ASSISTANT, text, meta });
+
+test("a reply that carries only a file is not an empty reply", async () => {
+  const { isEmptyAssistantMessage } = await import("../src/features/chat/liveTurn.ts");
+  assert.equal(isEmptyAssistantMessage(reply(1n, " ", {})), true);
+  assert.equal(isEmptyAssistantMessage(reply(1n, "", { upload_ids: [5] })), false);
+});
+
+test("the stored reply takes the place of its placeholder", async () => {
+  const { withStoredReply } = await import("../src/features/chat/liveTurn.ts");
+  const question = { id: 1n, role: 1, text: "hi", meta: {} };
+  const placeholder = reply(-1n, "", { client_id: "c" });
+  const stored = reply(7n, "hello", { client_id: "c" });
+  const fileOnly = reply(7n, "", { client_id: "c", upload_ids: [5] });
+  const nothing = reply(7n, "", { client_id: "c" });
+
+  assert.deepEqual(withStoredReply([question, placeholder], "c", stored), [question, stored]);
+  assert.deepEqual(withStoredReply([question, placeholder], "c", fileOnly), [question, fileOnly]);
+  assert.deepEqual(withStoredReply([question, placeholder], "c", nothing), [question]);
+  assert.deepEqual(withStoredReply([question], "c", stored), [question, stored]);
+  assert.deepEqual(withStoredReply([question, stored], "other", stored), [question, stored]);
+});
+
+test("what is added to a running turn goes above the reply still streaming", async () => {
+  const { withSteered } = await import("../src/features/chat/liveTurn.ts");
+  const question = { id: 1n, role: 1, text: "hi", meta: {} };
+  const streaming = reply(-1n, "", { client_id: "c" });
+  const added = { id: 2n, role: 1, text: "and also", meta: { steered: true } };
+  const shownSoFar = reply(-2n, "so far", { partial: true });
+
+  assert.deepEqual(withSteered([question, streaming], "c", added, shownSoFar), [
+    question,
+    shownSoFar,
+    added,
+    streaming
+  ]);
+  assert.deepEqual(withSteered([question, streaming], "c", added, null), [
+    question,
+    added,
+    streaming
+  ]);
+  assert.deepEqual(withSteered([question], null, added, shownSoFar), [question, added]);
+});
+
+test("only the part of the final text not yet typed out is added", async () => {
+  const { unshownTail } = await import("../src/features/chat/liveTurn.ts");
+  assert.equal(unshownTail("", "hello world", "hello"), " world");
+  assert.equal(unshownTail("first. ", "first. second", "sec"), "ond");
+  assert.equal(unshownTail("", "hello", "hello"), "");
+  assert.equal(unshownTail("", "rewritten", "hello"), "");
+  assert.equal(unshownTail("", "", "hello"), "");
+});
+
+test("a turn is read until its end, and its position is kept for picking it up again", async () => {
+  const { readTurn, tailRequest } = await import("../src/features/chat/turnStream.ts");
+  const event = (eventId, kind, value = {}) => ({ eventId, kind: { case: kind, value } });
+  async function* stream(events) {
+    yield* events;
+  }
+  const live = new AbortController().signal;
+  const at = { lastEventId: "", serverTurnId: null };
+  assert.deepEqual(tailRequest(3n, at), { chatId: 3n, afterId: "0" });
+
+  const seen = [];
+  const ended = await readTurn(
+    stream([
+      event("1-0", "turnStarted", { turnId: 42n }),
+      event("2-0", "token", { delta: "a" }),
+      event("3-0", "done"),
+      event("4-0", "token", { delta: "late" })
+    ]),
+    live,
+    at,
+    (e) => {
+      seen.push(e.kind.case);
+      return e.kind.case === "done";
+    }
+  );
+  assert.equal(ended, true);
+  assert.deepEqual(seen, ["turnStarted", "token", "done"]);
+  assert.deepEqual(tailRequest(3n, at), { chatId: 3n, afterId: "3-0", turnId: 42n });
+
+  const cutShort = await readTurn(stream([event("5-0", "token", { delta: "b" })]), live, at, () => false);
+  assert.equal(cutShort, false);
+  assert.equal(at.lastEventId, "5-0");
+
+  const left = new AbortController();
+  left.abort();
+  const unread = [];
+  assert.equal(
+    await readTurn(stream([event("6-0", "token")]), left.signal, at, (e) => unread.push(e) > 0),
+    false
+  );
+  assert.deepEqual(unread, []);
+  assert.equal(at.lastEventId, "5-0");
+});
+
+test("a tool result closes the oldest open call of that tool", async () => {
+  const { withToolCall, withToolResult } = await import("../src/features/chat/toolEvent.ts");
+  let tools = withToolCall(withToolCall([], "shell", { command: "ls" }), "shell", { command: "pwd" });
+  tools = withToolResult(tools, { name: "shell", text: "ok" });
+  assert.deepEqual(tools.map((tool) => tool.status), ["done", "running"]);
+  tools = withToolResult(tools, { name: "shell", text: "", error: { message: "boom" } });
+  assert.deepEqual(tools.map((tool) => tool.status), ["done", "error"]);
+  tools = withToolResult(tools, { name: "show_image", text: "shown" });
+  assert.deepEqual(tools.at(-1).name, "show_image");
+  assert.equal(tools.length, 3);
+});
+
+test("a turn error is shown in words the user can act on", async () => {
+  const { turnErrorText } = await import("../src/features/chat/liveTurn.ts");
+  assert.match(turnErrorText("turn_busy", "anything"), /вже активний/);
+  assert.match(turnErrorText("turn_timeout", "stale-turn-notifications"), /завис/);
+  assert.equal(turnErrorText("turn_timeout", "slow"), "slow");
+  assert.equal(turnErrorText("internal", undefined), "internal");
+});
+
+test("pinned chats lead, the rest are grouped by the local day of their last message", async () => {
+  const { groupChats } = await import("../src/features/chat/chatGroups.ts");
+  const now = new Date(2026, 11, 23, 15, 0);
+  const at = (...parts) => ({ seconds: BigInt(Math.floor(new Date(...parts).getTime() / 1000)) });
+  const chats = [
+    { id: 1n, lastMsgAt: at(2026, 11, 23, 0, 5) },
+    { id: 2n, lastMsgAt: at(2026, 11, 22, 23, 59) },
+    { id: 3n, lastMsgAt: at(2026, 11, 17, 9, 0) },
+    { id: 4n, createdAt: at(2026, 10, 1, 9, 0) },
+    { id: 5n },
+    { id: 6n, lastMsgAt: at(2026, 11, 23, 9, 0), pinnedAt: at(2026, 11, 1, 9, 0) }
+  ];
+  assert.deepEqual(
+    groupChats(chats, now).map((group) => [group.label, group.chats.map((chat) => chat.id)]),
+    [
+      ["Pinned", [6n]],
+      ["Today", [1n]],
+      ["Yesterday", [2n]],
+      ["Previous 7 days", [3n]],
+      ["Earlier", [4n, 5n]]
+    ]
+  );
+});
+
+test("live progress keeps a command's output tail and starts over for the next command", async () => {
+  const { NO_PROGRESS, OUTPUT_TAIL_CHARS, withProgress, hasProgress, changedFileCount } =
+    await import("../src/features/chat/liveProgress.ts");
+  let progress = withProgress(NO_PROGRESS, { case: "reasoning", value: { delta: "Comparing" } });
+  const out = (delta, commandId = "exec-1") => ({ case: "output", value: { delta, commandId } });
+  progress = withProgress(progress, out("x".repeat(OUTPUT_TAIL_CHARS)));
+  progress = withProgress(progress, out("end"));
+  assert.equal(progress.output.length, OUTPUT_TAIL_CHARS);
+  assert.ok(progress.output.endsWith("end"));
+  assert.equal(progress.reasoning, "Comparing");
+
+  progress = withProgress(progress, { case: "toolCall", value: { name: "shell" } });
+  assert.ok(progress.output.endsWith("end"));
+  progress = withProgress(progress, out("next\n", "exec-2"));
+  assert.equal(progress.output, "next\n");
+  assert.equal(withProgress(progress, { case: "token", value: { delta: "hi" } }), progress);
+  assert.equal(hasProgress(NO_PROGRESS), false);
+
+  const diff = "diff --git a/x b/x\n+one\ndiff --git a/y b/y\n-two\n";
+  progress = withProgress(progress, { case: "diff", value: { diff, truncated: false } });
+  assert.equal(changedFileCount(progress.diff), 2);
+});
+
+test("a review reply splits into a summary and findings, anything else stays as written", async () => {
+  const { parseReview, isReviewRequest } = await import("../src/features/chat/reviewReport.ts");
+  const text = [
+    "The patch leaks a password.",
+    "",
+    "Full review comments:",
+    "",
+    "- [P1] Remove the hardcoded password — /tmp/rv/m.py:7-7",
+    "  The module stores a plaintext password.",
+    "  Rotate it.",
+    "",
+    "- [P2] Handle empty inputs in avg — /tmp/rv/m.py:5-5",
+    "  `avg([])` divides by zero."
+  ].join("\n");
+  assert.deepEqual(parseReview(text), {
+    summary: "The patch leaks a password.",
+    findings: [
+      {
+        priority: 1,
+        title: "Remove the hardcoded password",
+        location: "/tmp/rv/m.py:7-7",
+        body: "The module stores a plaintext password.\nRotate it."
+      },
+      { priority: 2, title: "Handle empty inputs in avg", location: "/tmp/rv/m.py:5-5", body: "`avg([])` divides by zero." }
+    ]
+  });
+  assert.equal(parseReview("Looks good, nothing to fix."), null);
+  assert.equal(isReviewRequest({ review: { kind: "commit" } }), true);
+  assert.equal(isReviewRequest({ upload_ids: [1] }), false);
+  assert.equal(isReviewRequest(undefined), false);
+});
+
+test("a question from the agent waits until answered, and answers read back in order", async () => {
+  const { NO_PROGRESS, withProgress, hasProgress } = await import("../src/features/chat/liveProgress.ts");
+  const { answerText } = await import("../src/features/chat/questionAnswer.ts");
+  const questions = [{ title: "Red or blue?", options: ["Red", "Blue"] }];
+  const progress = withProgress(NO_PROGRESS, { case: "question", value: { questions } });
+  assert.deepEqual(progress.questions, questions);
+  assert.equal(hasProgress(progress), false);
+
+  assert.equal(answerText(questions, ["Blue"]), "Blue");
+  const two = [...questions, { title: "Which size?", options: [] }];
+  assert.equal(answerText(two, ["Blue", "Large"]), "Red or blue?\nBlue\n\nWhich size?\nLarge");
+});
+
+test("call subtitles grow a speaker's line, settle it whole, and keep the last few", async () => {
+  const { addPiece, SHOWN_LINES } = await import("../src/features/chat/callTranscript.ts");
+  let lines = addPiece([], "you", "Run ", false);
+  lines = addPiece(lines, "you", "the", false);
+  assert.deepEqual(lines, [{ speaker: "you", text: "Run the", done: false }]);
+  lines = addPiece(lines, "you", "Run the tests", true);
+  lines = addPiece(lines, "codex", " Sure", false);
+  assert.deepEqual(lines, [
+    { speaker: "you", text: "Run the tests", done: true },
+    { speaker: "codex", text: " Sure", done: false },
+  ]);
+  for (let i = 0; i < SHOWN_LINES + 2; i += 1) lines = addPiece(lines, "codex", `line ${i}`, true);
+  assert.equal(lines.length, SHOWN_LINES);
+  assert.equal(lines.at(-1).text, `line ${SHOWN_LINES + 1}`);
+});
+
+test("a speaker's line settles in place even when the other side spoke meanwhile", async () => {
+  const { addPiece } = await import("../src/features/chat/callTranscript.ts");
+  let lines = addPiece([], "you", "Hello", false);
+  lines = addPiece(lines, "codex", "Hi", true);
+  lines = addPiece(lines, "you", "Hello Codex", true);
+  assert.deepEqual(lines.map((line) => line.text), ["Hello Codex", "Hi"]);
+});

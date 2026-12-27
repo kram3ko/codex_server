@@ -1,6 +1,6 @@
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 from aiogram import Bot, Dispatcher
 from aiogram.dispatcher.event.bases import UNHANDLED
@@ -31,14 +31,14 @@ def bot_service(monkeypatch: pytest.MonkeyPatch) -> _BotService:
 
 
 @pytest.fixture
-async def client() -> httpx.AsyncClient:
+async def client() -> httpx2.AsyncClient:
     app = FastAPI()
     app.include_router(tg_webhook.router)
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://test")
 
 
 async def test_update_reaches_the_bot_as_it_arrived(
-    client: httpx.AsyncClient, bot_service: _BotService
+    client: httpx2.AsyncClient, bot_service: _BotService
 ) -> None:
     response = await client.post("/tg/webhook", json={"update_id": 7}, headers=SECRET_HEADER)
 
@@ -46,7 +46,9 @@ async def test_update_reaches_the_bot_as_it_arrived(
     assert bot_service.fed == [{"update_id": 7}]
 
 
-async def test_wrong_secret_is_refused(client: httpx.AsyncClient, bot_service: _BotService) -> None:
+async def test_wrong_secret_is_refused(
+    client: httpx2.AsyncClient, bot_service: _BotService
+) -> None:
     response = await client.post(
         "/tg/webhook", json={"update_id": 7}, headers={"X-Telegram-Bot-Api-Secret-Token": "other"}
     )
@@ -56,7 +58,7 @@ async def test_wrong_secret_is_refused(client: httpx.AsyncClient, bot_service: _
 
 
 async def test_body_that_is_not_json_is_refused(
-    client: httpx.AsyncClient, bot_service: _BotService
+    client: httpx2.AsyncClient, bot_service: _BotService
 ) -> None:
     response = await client.post("/tg/webhook", content=b"not json", headers=SECRET_HEADER)
 

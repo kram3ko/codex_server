@@ -1,12 +1,21 @@
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.events import (
+    AgentQuestion,
     CodexItem,
     CodexNotif,
+    DiffEvent,
     DoneEvent,
     ErrorEvent,
+    OutputEvent,
+    PlanEvent,
+    PlanStep,
+    PlanStepStatus,
+    QuestionEvent,
+    ReasoningEvent,
     TokenEvent,
     translate_notification,
 )
+from app.services.codex.events.translate import DIFF_MAX_CHARS, REASONING_PARAGRAPH
 from app.services.codex.transport import Notification
 
 _translate = translate_notification
@@ -59,3 +68,75 @@ def test_translate_drops_divergent_agent_message_no_doubling() -> None:
     # → раніше дамп повного `text` поверх accumulated дублював відповідь у тій
     # самій бульбашці. Тепер None — авторитет на DoneEvent.final_text (в БД).
     assert _translate(_agent_msg_completed("Совсем другой ответ"), "Стрімилось щось одне") is None
+
+
+def test_reasoning_summary_streams_as_reasoning() -> None:
+    note = Notification(
+        method=CodexNotif.REASONING_SUMMARY_DELTA,
+        params={"delta": "Comparing sizes", "summaryIndex": 0},
+    )
+    assert _translate(note, "") == ReasoningEvent(delta="Comparing sizes")
+
+
+def test_a_later_reasoning_part_opens_a_paragraph() -> None:
+    first = Notification(method=CodexNotif.REASONING_SUMMARY_PART, params={"summaryIndex": 0})
+    later = Notification(method=CodexNotif.REASONING_SUMMARY_PART, params={"summaryIndex": 1})
+    assert _translate(first, "") is None
+    assert _translate(later, "") == ReasoningEvent(delta=REASONING_PARAGRAPH)
+
+
+def test_command_output_streams_as_output() -> None:
+    note = Notification(
+        method=CodexNotif.COMMAND_OUTPUT_DELTA, params={"delta": "line 2\n", "itemId": "exec-1"}
+    )
+    assert _translate(note, "") == OutputEvent(delta="line 2\n", command_id="exec-1")
+
+
+def test_plan_update_carries_every_step() -> None:
+    note = Notification(
+        method=CodexNotif.PLAN_UPDATED,
+        params={
+            "explanation": None,
+            "plan": [
+                {"step": "Compare numbers", "status": "completed"},
+                {"step": "Run the loop", "status": "inProgress"},
+            ],
+        },
+    )
+    assert _translate(note, "") == PlanEvent(
+        steps=(
+            PlanStep(step="Compare numbers", status=PlanStepStatus.COMPLETED),
+            PlanStep(step="Run the loop", status=PlanStepStatus.IN_PROGRESS),
+        )
+    )
+
+
+def test_a_diff_past_the_limit_is_cut_and_marked() -> None:
+    small = Notification(method=CodexNotif.DIFF_UPDATED, params={"diff": "+hello\n"})
+    huge = Notification(method=CodexNotif.DIFF_UPDATED, params={"diff": "x" * (DIFF_MAX_CHARS + 1)})
+    assert _translate(small, "") == DiffEvent(diff="+hello\n")
+    cut = _translate(huge, "")
+    assert isinstance(cut, DiffEvent)
+    assert cut.truncated and len(cut.diff) == DIFF_MAX_CHARS
+
+
+def test_a_question_to_the_user_shows_up_when_its_message_starts() -> None:
+    item = {
+        "type": CodexItem.AGENT_MESSAGE,
+        "id": "m1",
+        "text": "Do you prefer red or blue?",
+        "delivery": "async",
+        "questions": [{"title": "Do you prefer red or blue?", "options": ["Red", "Blue"]}],
+    }
+    note = Notification(method=CodexNotif.ITEM_STARTED, params={"item": item, "turnId": "t"})
+
+    assert _translate(note, "") == QuestionEvent(
+        questions=(AgentQuestion(title="Do you prefer red or blue?", options=("Red", "Blue")),)
+    )
+
+
+def test_a_plain_agent_message_start_adds_nothing() -> None:
+    item = {"type": CodexItem.AGENT_MESSAGE, "id": "m1", "text": ""}
+    note = Notification(method=CodexNotif.ITEM_STARTED, params={"item": item, "turnId": "t"})
+
+    assert _translate(note, "") is None

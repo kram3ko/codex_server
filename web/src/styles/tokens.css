@@ -1,37 +1,71 @@
-/* OKLCH design tokens — accent/user/danger у Tailwind theme, surface palette
-   у :root з dark/light варіантами через [data-theme]. */
+/* Design tokens. A neutral palette with one accent; light and dark share the
+   names, so a component is styled once. */
 @theme {
-  --color-accent: oklch(68% 0.18 175);
-  --color-accent-soft: oklch(68% 0.18 175 / 0.18);
-  --color-user: oklch(64% 0.16 230);
-  --color-user-soft: oklch(64% 0.16 230 / 0.16);
-  --color-danger: oklch(64% 0.2 25);
-  /* Single source: bubble/tools/attachments share max-width via `max-w-bubble`. */
-  --container-bubble: min(760px, 80%);
+  --color-accent: #34d399;
+  --color-accent-soft: rgb(52 211 153 / 0.14);
+  --color-user: #34d399;
+  --color-user-soft: rgb(52 211 153 / 0.14);
+  --color-danger: #f87171;
+  --color-warning: #fbbf24;
+  --container-bubble: min(720px, 85%);
+  --container-reading: 48rem;
 }
 
 :root {
-  --font-sans: Inter, "Noto Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Cascadia Code", "SFMono-Regular", "Roboto Mono", "Segoe UI Mono", ui-monospace, Menlo, Consolas, monospace;
-  --color-bg: oklch(16% 0.012 250);
-  --color-surface: oklch(20% 0.014 250);
-  --color-surface-2: oklch(24% 0.018 250);
-  --color-border: oklch(32% 0.018 250);
-  --color-text: oklch(96% 0.01 100);
-  --color-text-muted: oklch(72% 0.012 100);
+  --font-sans: "Geist Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --color-bg: #171717;
+  --color-surface: #1f2021;
+  --color-surface-2: #27282a;
+  --color-border: #303234;
+  --color-text: #ecedee;
+  --color-text-muted: #a0a4ab;
+  --color-on-accent: #06281f;
+  --color-code-bg: #0f1011;
+  --color-code-text: #e6e7e8;
+  --color-syntax-comment: #7d838c;
+  --color-syntax-keyword: #c4a7f5;
+  --color-syntax-string: #86d9a8;
+  --color-syntax-number: #f0b072;
+  --color-syntax-title: #7cc0f8;
+  --color-glass: rgb(31 32 33 / 0.72);
+  --color-sidebar-glass: rgb(17 18 19 / 0.72);
+  --backdrop-image: url("/bg.jpg");
+  --backdrop-blur: 3px;
+  --backdrop-brightness: 0.5;
+  --backdrop-opacity: 0.55;
+  --glass-blur: blur(14px) saturate(140%);
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --shadow-popover: 0 8px 28px rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --color-bg: oklch(98% 0.005 100);
-  --color-surface: oklch(100% 0 0);
-  --color-surface-2: oklch(95% 0.008 100);
-  --color-border: oklch(86% 0.012 100);
-  --color-text: oklch(20% 0.014 250);
-  --color-text-muted: oklch(48% 0.014 250);
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f2f4;
+  --color-border: #e5e7eb;
+  --color-text: #202124;
+  --color-text-muted: #626871;
+  --color-accent: #087f68;
+  --color-accent-soft: rgb(8 127 104 / 0.1);
+  --color-user: #087f68;
+  --color-user-soft: rgb(8 127 104 / 0.1);
+  --color-danger: #c53030;
+  --color-warning: #b7791f;
+  --color-on-accent: #ffffff;
+  --color-glass: rgb(255 255 255 / 0.78);
+  --color-sidebar-glass: rgb(247 248 249 / 0.78);
+  --backdrop-brightness: 1.05;
+  --backdrop-opacity: 0.35;
+  --color-code-bg: #f6f7f8;
+  --color-code-text: #202124;
+  --color-syntax-comment: #6b7280;
+  --color-syntax-keyword: #7c3aed;
+  --color-syntax-string: #0f7b4f;
+  --color-syntax-number: #b45309;
+  --color-syntax-title: #1d6fb8;
+  --shadow-popover: 0 8px 28px rgb(15 23 42 / 0.12);
   color-scheme: light;
-}
-
-:root {
-  --bg-image: url("/bg.jpg");
 }

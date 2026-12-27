@@ -19,6 +19,12 @@ message LoginRequest {
   string password = 2;
 }
 
+// Signs in from the Telegram Mini App.
+message TelegramLoginRequest {
+  // Telegram.WebApp.initData exactly as Telegram passed it to the app.
+  string init_data = 1;
+}
+
 message LoginResponse {
   // access_token + token_type лишаються у body для не-browser клієнтів
   // (CLI / тестів). Browser-флоу спирається на HttpOnly cookie і body
@@ -47,6 +53,7 @@ message LogoutResponse {}
 
 service AuthService {
   rpc Login(LoginRequest) returns (LoginResponse);
+  rpc TelegramLogin(TelegramLoginRequest) returns (LoginResponse);
   rpc Register(RegisterRequest) returns (LoginResponse);
   rpc Refresh(RefreshRequest) returns (LoginResponse);
   rpc Logout(LogoutRequest) returns (LogoutResponse);

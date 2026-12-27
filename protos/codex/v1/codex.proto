@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package codex.v1;
 
+import "google/protobuf/struct.proto";
+
 // Codex runtime preferences: which model / reasoning effort the sidecar
 // uses for the current user's turns. Unset field = sidecar default.
 
@@ -40,8 +42,21 @@ message UpdatePreferencesRequest {
   optional string reasoning_effort = 2;
 }
 
+// A call passed through to the Codex app-server. `method` is one of the
+// methods the server allows; a thread method takes its thread from `chat_id`.
+message CallRequest {
+  string method = 1;
+  google.protobuf.Struct params = 2;
+  optional int64 chat_id = 3;
+}
+
+message CallResponse {
+  google.protobuf.Value result = 1;
+}
+
 service CodexService {
   rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
   rpc GetPreferences(GetPreferencesRequest) returns (CodexPreferences);
   rpc UpdatePreferences(UpdatePreferencesRequest) returns (CodexPreferences);
+  rpc Call(CallRequest) returns (CallResponse);
 }

@@ -1,55 +1,56 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Loader2, Wrench } from "lucide-svelte";
+  import { Check, ChevronRight, CircleAlert, Loader2 } from "lucide-svelte";
 
   import type { ToolEvent } from "./toolEvent";
 
   let { event }: { event: ToolEvent } = $props();
   let open = $state(false);
+
+  const COMMAND_PREVIEW_CHARS = 80;
+
+  // The command of a shell call says more than the tool's name.
+  const summary = $derived.by(() => {
+    const args = event.args as Record<string, unknown> | undefined;
+    const command = typeof args?.command === "string" ? args.command : "";
+    return command.length > COMMAND_PREVIEW_CHARS ? `${command.slice(0, COMMAND_PREVIEW_CHARS)}…` : command;
+  });
+  const expandable = $derived(Boolean(event.args || event.text || event.error));
 </script>
 
-<div
-  class="glass-bubble overflow-hidden rounded-xl text-sm"
->
+<div class="text-sm">
   <button
-    class="flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-[oklch(96%_0.01_100/0.04)]"
+    class="flex w-full items-center gap-2 py-1 text-left text-[var(--color-text-muted)] transition enabled:hover:text-[var(--color-text)]"
     type="button"
+    disabled={!expandable}
     onclick={() => (open = !open)}
   >
-    {#if open}
-      <ChevronDown size={15} class="text-[var(--color-text-muted)]" />
+    {#if event.status === "running"}
+      <Loader2 size={13} class="shrink-0 animate-spin text-[var(--color-accent)]" />
+    {:else if event.status === "error"}
+      <CircleAlert size={13} class="shrink-0 text-[var(--color-danger)]" />
     {:else}
-      <ChevronRight size={15} class="text-[var(--color-text-muted)]" />
+      <Check size={13} class="shrink-0 text-[var(--color-accent)]" />
     {/if}
-    <Wrench size={14} class="text-[var(--color-accent)]" />
-    <span class="font-medium text-[var(--color-text)]">{event.name}</span>
-    <span
-      class="ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium {event.status === 'error'
-        ? 'bg-[var(--color-danger)]/15 text-[var(--color-danger)]'
-        : event.status === 'done'
-          ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-          : 'bg-[var(--color-user-soft)] text-[var(--color-user)]'}"
-    >
-      {#if event.status === "running"}
-        <Loader2 size={11} class="animate-spin" />
-      {/if}
-      {event.status}
-    </span>
+    <span class="shrink-0 font-medium text-[var(--color-text)]">{event.name}</span>
+    {#if summary}
+      <code class="truncate text-xs">{summary}</code>
+    {/if}
+    {#if expandable}
+      <ChevronRight size={13} class="ml-auto shrink-0 transition-transform {open ? 'rotate-90' : ''}" />
+    {/if}
   </button>
   {#if open}
-    <div class="space-y-2 border-t border-[var(--color-border)] p-3 text-sm">
+    <div class="mb-2 space-y-2">
       {#if event.args}
-        <pre class="overflow-x-auto rounded-lg bg-[oklch(12%_0.01_250)] p-3 text-xs text-[oklch(94%_0.01_100)]">{JSON.stringify(event.args, null, 2)}</pre>
+        <pre class="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-code-bg)] p-3 text-xs text-[var(--color-code-text)]">{JSON.stringify(event.args, null, 2)}</pre>
       {/if}
       {#if event.text}
-        <pre class="whitespace-pre-wrap rounded-lg bg-[var(--color-surface)] p-3 text-xs text-[var(--color-text)]">{event.text}</pre>
+        <pre class="max-h-72 overflow-auto whitespace-pre-wrap rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-code-bg)] p-3 text-xs text-[var(--color-code-text)]">{event.text}</pre>
       {/if}
       {#if event.error}
-        <div class="flex flex-col gap-1">
-          {#if event.error.code}
-            <span class="self-start rounded-md bg-[var(--color-danger)]/15 px-1.5 py-0.5 text-[11px] font-mono text-[var(--color-danger)]">{event.error.code}</span>
-          {/if}
-          <p class="text-[var(--color-danger)]">{event.error.message}</p>
-        </div>
+        <p class="text-[var(--color-danger)]">
+          {#if event.error.code}<code class="mr-1.5 text-xs">{event.error.code}</code>{/if}{event.error.message}
+        </p>
       {/if}
     </div>
   {/if}

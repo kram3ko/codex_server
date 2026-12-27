@@ -4,7 +4,7 @@
 # stop timeout runs out.
 #
 # PYTHON_GIL=1 for the migration only: asyncpg's C extension hangs at
-# connection-pool teardown under free-threaded Python 3.14, and `timeout` ends
+# connection-pool teardown under free-threaded Python, and `timeout` ends
 # a migration that hangs there anyway. The server inherits PYTHON_GIL=0 from
 # the image.
 set -eu

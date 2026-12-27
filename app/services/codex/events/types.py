@@ -89,6 +89,56 @@ class ToolResultEvent(_Frame):
         return raw
 
 
+class ReasoningEvent(_Frame):
+    type_tag: ClassVar[str] = "reasoning"
+    delta: str = Field(description="Шматок підсумку міркувань моделі.")
+
+
+class PlanStepStatus(StrEnum):
+    PENDING = "pending"
+    IN_PROGRESS = "inProgress"
+    COMPLETED = "completed"
+
+
+class PlanStep(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    step: str
+    status: PlanStepStatus
+
+
+class PlanEvent(_Frame):
+    type_tag: ClassVar[str] = "plan"
+    steps: tuple[PlanStep, ...] = Field(description="План цілком; кожен event замінює попередній.")
+    explanation: str = Field(default="", description="Пояснення моделі до плану.")
+
+
+class OutputEvent(_Frame):
+    type_tag: ClassVar[str] = "output"
+    delta: str = Field(description="Шматок виводу shell-команди, що зараз виконується.")
+    command_id: str = Field(description="Codex item id команди; новий id — нова команда.")
+
+
+class DiffEvent(_Frame):
+    type_tag: ClassVar[str] = "diff"
+    diff: str = Field(description="Усі зміни файлів за turn одним unified diff.")
+    truncated: bool = Field(default=False, description="Diff обрізано до початку.")
+
+
+class AgentQuestion(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    title: str
+    options: tuple[str, ...] = ()
+
+
+class QuestionEvent(_Frame):
+    """The agent asked the user and waits; the answer joins the running turn."""
+
+    type_tag: ClassVar[str] = "question"
+    questions: tuple[AgentQuestion, ...]
+
+
 class DoneEvent(_Frame):
     type_tag: ClassVar[str] = "done"
     final_text: str = Field(description="Фінальний agentMessage після завершення турну.")
@@ -100,11 +150,34 @@ class ErrorEvent(_Frame):
     detail: str | None = Field(default=None, description="Людинозрозумілий опис помилки.")
 
 
-ChatEvent = TokenEvent | ToolCallEvent | ToolResultEvent | DoneEvent | ErrorEvent
+ChatEvent = (
+    TokenEvent
+    | ToolCallEvent
+    | ToolResultEvent
+    | ReasoningEvent
+    | PlanEvent
+    | OutputEvent
+    | DiffEvent
+    | QuestionEvent
+    | DoneEvent
+    | ErrorEvent
+)
 
 
 _TAG_TO_CLS: dict[str, type[_Frame]] = {
-    cls.type_tag: cls for cls in (TokenEvent, ToolCallEvent, ToolResultEvent, DoneEvent, ErrorEvent)
+    cls.type_tag: cls
+    for cls in (
+        TokenEvent,
+        ToolCallEvent,
+        ToolResultEvent,
+        ReasoningEvent,
+        PlanEvent,
+        OutputEvent,
+        DiffEvent,
+        QuestionEvent,
+        DoneEvent,
+        ErrorEvent,
+    )
 }
 
 

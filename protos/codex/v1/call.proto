@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package codex.v1;
+
+// A live voice conversation with Codex in a web chat. Audio flows between
+// the browser and the voice service over WebRTC; this service only carries
+// the connection setup and what the call reports while it lasts.
+
+message StartCallRequest {
+  int64 chat_id = 1;
+  // The browser's SDP offer: one audio track and the "oai-events" data channel.
+  string sdp = 2;
+}
+
+enum CallRole {
+  CALL_ROLE_UNSPECIFIED = 0;
+  CALL_ROLE_USER = 1;
+  CALL_ROLE_ASSISTANT = 2;
+}
+
+message EndCallRequest {
+  int64 chat_id = 1;
+}
+
+message EndCallResponse {}
+
+message ListCallVoicesRequest {}
+
+message CallVoice {
+  // Identifier to choose it by.
+  string voice = 1;
+  string name = 2;
+  optional string description = 3;
+  optional string accent = 4;
+  // A short sample of how it sounds.
+  optional string preview_url = 5;
+}
+
+message CallVoices {
+  string selected = 1;
+  repeated CallVoice voices = 2;
+}
+
+message SetCallVoiceRequest {
+  string voice = 1;
+}
+
+message SetCallVoiceResponse {}
+
+message CallAnswer {
+  string sdp = 1;
+}
+
+// A piece of what was said; `done` closes the utterance with its whole text.
+message CallTranscript {
+  CallRole role = 1;
+  string text = 2;
+  bool done = 3;
+}
+
+// Whether the coding agent is working on something the voice handed it.
+message CallAgent {
+  bool working = 1;
+}
+
+message CallEnded {
+  string reason = 1;
+}
+
+message CallEvent {
+  oneof kind {
+    CallAnswer answer = 1;
+    CallTranscript transcript = 2;
+    CallAgent agent = 3;
+    CallEnded ended = 4;
+  }
+}
+
+service CallService {
+  // Lasts as long as the call: closing the stream hangs up.
+  rpc StartCall(StartCallRequest) returns (stream CallEvent);
+  // Hangs up the chat's call; its stream then ends with what was said saved.
+  rpc EndCall(EndCallRequest) returns (EndCallResponse);
+  rpc ListCallVoices(ListCallVoicesRequest) returns (CallVoices);
+  // Applies from the caller's next call.
+  rpc SetCallVoice(SetCallVoiceRequest) returns (SetCallVoiceResponse);
+}

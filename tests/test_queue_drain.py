@@ -1,0 +1,150 @@
+"""`QueueDrain` — which queued message becomes a turn, and when it stays put."""
+
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, create_autospec
+
+import pytest
+
+from app.models import QueuedMessage, TurnStatus, User, UserRole
+from app.services import rate_limit
+from app.services.message_queue.drain import QueueDrain
+from app.services.message_queue.service import MessageQueueService
+from app.services.runtime_settings.schemas import UserKind
+from app.services.turns.attachments import UploadMissing
+from app.services.turns.launch import EnqueueFailed, TurnLauncher
+from app.services.turns.service import TurnService
+from app.services.users.service import UserService
+from app.services.voice_calls.lock import CallLock
+
+CHAT_ID = 7
+TURN_ID = 31
+
+
+class _Session:
+    def __init__(self) -> None:
+        self.commit = AsyncMock()
+
+    async def __aenter__(self) -> _Session:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+
+class _Parts:
+    def __init__(self, queued: QueuedMessage | None, *, active: bool = False) -> None:
+        self.session = _Session()
+        self.queue = create_autospec(MessageQueueService, instance=True)
+        self.queue.take_next.return_value = queued
+        self.launcher = create_autospec(TurnLauncher, instance=True)
+        self.launcher.create.return_value = SimpleNamespace(id=TURN_ID)
+        self.turns = create_autospec(TurnService, instance=True)
+        self.turns.get_active_for_chat.return_value = SimpleNamespace(id=1) if active else None
+        self.users = create_autospec(UserService, instance=True)
+        self.calls = create_autospec(CallLock, instance=True)
+        self.calls.held.return_value = False
+        self.users.get.return_value = User(id=3, role=UserRole.ADMIN, email="owner@example.com")
+        self.drain = QueueDrain(
+            self.queue, self.launcher, self.turns, self.users, lambda: self.session, self.calls
+        )
+
+    def ended_with(self, status: TurnStatus) -> None:
+        self.turns.get_by_id.return_value = SimpleNamespace(chat_id=CHAT_ID, status=status)
+
+
+def _queued(text: str = "next step", upload_ids: list[int] | None = None) -> QueuedMessage:
+    return QueuedMessage(id=5, chat_id=CHAT_ID, user_id=3, text=text, upload_ids=upload_ids or [])
+
+
+async def test_a_finished_reply_sends_the_next_queued_message() -> None:
+    parts = _Parts(_queued(upload_ids=[11]))
+    parts.ended_with(TurnStatus.COMPLETED)
+
+    await parts.drain.after_turn(TURN_ID)
+
+    prepare: dict[str, Any] = parts.launcher.prepare.await_args.kwargs
+    assert (prepare["chat_id"], prepare["text"], prepare["upload_ids"]) == (
+        CHAT_ID,
+        "next step",
+        [11],
+    )
+    parts.session.commit.assert_awaited_once()
+    parts.launcher.enqueue.assert_awaited_once_with(TURN_ID, parts.launcher.prepare.return_value)
+
+
+@pytest.mark.parametrize("status", [TurnStatus.CANCELLED, TurnStatus.FAILED])
+async def test_a_stopped_or_failed_reply_leaves_the_queue_waiting(status: TurnStatus) -> None:
+    parts = _Parts(_queued())
+    parts.ended_with(status)
+
+    await parts.drain.after_turn(TURN_ID)
+
+    parts.queue.take_next.assert_not_awaited()
+
+
+async def test_nothing_is_taken_while_the_chat_has_a_turn_running() -> None:
+    parts = _Parts(_queued(), active=True)
+
+    assert await parts.drain.send_next(CHAT_ID) is False
+    parts.queue.take_next.assert_not_awaited()
+
+
+async def test_nothing_is_taken_while_a_voice_call_is_on() -> None:
+    parts = _Parts(_queued())
+    parts.calls.held.return_value = True
+
+    assert await parts.drain.send_next(CHAT_ID) is False
+    parts.queue.take_next.assert_not_awaited()
+
+
+async def test_an_empty_queue_starts_nothing() -> None:
+    parts = _Parts(None)
+
+    assert await parts.drain.send_next(CHAT_ID) is False
+    parts.launcher.prepare.assert_not_awaited()
+
+
+async def test_the_message_stays_queued_when_another_turn_got_there_first() -> None:
+    parts = _Parts(_queued())
+    parts.launcher.create.return_value = None
+
+    assert await parts.drain.send_next(CHAT_ID) is False
+    parts.session.commit.assert_not_awaited()
+    parts.launcher.enqueue.assert_not_awaited()
+
+
+async def test_a_message_whose_file_is_gone_is_dropped() -> None:
+    parts = _Parts(_queued(upload_ids=[11]))
+    parts.launcher.prepare.side_effect = UploadMissing(11)
+
+    assert await parts.drain.send_next(CHAT_ID) is False
+    parts.session.commit.assert_awaited_once()
+    parts.launcher.create.assert_not_awaited()
+
+
+async def test_a_user_over_their_limit_keeps_the_message_queued(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parts = _Parts(_queued())
+    monkeypatch.setattr(
+        rate_limit,
+        "reserve_turn",
+        AsyncMock(side_effect=rate_limit.RateLimited(UserKind.WEB_USER, "active", 2)),
+    )
+
+    assert await parts.drain.send_next(CHAT_ID) is False
+    parts.launcher.prepare.assert_not_awaited()
+    parts.session.commit.assert_not_awaited()
+
+
+async def test_a_job_the_worker_refused_gives_the_turn_slot_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parts = _Parts(_queued())
+    parts.launcher.enqueue.side_effect = EnqueueFailed("redis is down")
+    release = AsyncMock()
+    monkeypatch.setattr(rate_limit, "release_bound_turn", release)
+
+    assert await parts.drain.send_next(CHAT_ID) is False
+    release.assert_awaited_once_with(TURN_ID)

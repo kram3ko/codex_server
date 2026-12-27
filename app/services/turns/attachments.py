@@ -11,12 +11,16 @@ Non-image, non-audio файли пишуться у workspace `uploads/chat-<id>
 import base64
 from io import BytesIO
 
-from connectrpc.code import Code
-from connectrpc.errors import ConnectError
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.base import SessionLocal
 from app.services.uploads.default import upload_service, workspace_uploads
+
+
+class UploadMissing(Exception):
+    def __init__(self, upload_id: int) -> None:
+        super().__init__(f"upload {upload_id} not found")
+        self.upload_id = upload_id
 
 
 class ResolvedUploads(BaseModel):
@@ -31,6 +35,9 @@ class ResolvedUploads(BaseModel):
     file_ids: tuple[int, ...] = Field(description="DB upload ids не-image файлів.")
 
 
+NO_UPLOADS = ResolvedUploads(image_urls=(), image_ids=(), audio_ids=(), file_paths=(), file_ids=())
+
+
 async def resolve_uploads(
     upload_ids: list[int],
     *,
@@ -38,9 +45,7 @@ async def resolve_uploads(
     chat_id: int,
 ) -> ResolvedUploads:
     if not upload_ids:
-        return ResolvedUploads(
-            image_urls=(), image_ids=(), audio_ids=(), file_paths=(), file_ids=()
-        )
+        return NO_UPLOADS
     urls: list[str] = []
     image_ids: list[int] = []
     audio_ids: list[int] = []
@@ -50,7 +55,7 @@ async def resolve_uploads(
         for uid in upload_ids:
             upload = await upload_service.get(db, uid, user_id=user_id)
             if upload is None:
-                raise ConnectError(Code.NOT_FOUND, f"upload {uid} not found")
+                raise UploadMissing(uid)
             if upload.mime.startswith("audio/"):
                 audio_ids.append(uid)
                 continue

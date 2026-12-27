@@ -7,6 +7,7 @@ Toggle через `TG_WEBHOOK_URL`: задано → webhook, інакше → p
 import asyncio
 import contextlib
 from typing import Any
+from urllib.parse import urlsplit
 
 import structlog
 from aiogram import Bot, Dispatcher, F
@@ -14,7 +15,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
-from aiogram.types import BotCommand, BotCommandScopeChat
+from aiogram.types import BotCommand, BotCommandScopeChat, MenuButtonWebApp, WebAppInfo
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
@@ -28,10 +29,13 @@ from app.tg.albums import AlbumCollector
 from app.tg.dedupe import UpdateDeduper
 from app.tg.handlers import TGHandlers
 from app.tg.polling import PollingMode
+from app.tg.registration import register_webhook
 from app.tg.registry import ChatRegistry, membership_changed
 from app.tg.sessions import ChatSessionStore
 from app.tg.turn import TurnRunner
 from app.utils.loop_scoped import LoopScoped
+
+WEB_APP_BUTTON = "Codex"
 
 log = structlog.get_logger(__name__)
 
@@ -157,6 +161,7 @@ class TGBotService:
         self._dispatcher = self._build_dispatcher()
         log.info("tg_bot_connected", username=me.username, id=me.id)
         await self._register_bot_commands()
+        await self._register_web_app_button()
 
         if settings.TG_WEBHOOK_URL and settings.TG_WEBHOOK_SECRET:
             await self._start_webhook()
@@ -199,11 +204,11 @@ class TGBotService:
     async def _start_webhook(self) -> None:
         assert self._bot is not None and self._dispatcher is not None
         try:
-            await self._bot.set_webhook(
-                url=settings.TG_WEBHOOK_URL,
-                secret_token=settings.TG_WEBHOOK_SECRET,
-                allowed_updates=self._dispatcher.resolve_used_update_types(),
-                drop_pending_updates=False,
+            await register_webhook(
+                self._bot,
+                settings.TG_WEBHOOK_URL,
+                settings.TG_WEBHOOK_SECRET,
+                self._dispatcher.resolve_used_update_types(),
             )
         except TelegramAPIError:
             log.exception("tg_webhook_register_failed", url=settings.TG_WEBHOOK_URL)
@@ -255,6 +260,20 @@ class TGBotService:
                     admin_commands,
                     scope=BotCommandScopeChat(chat_id=admin_id),
                 )
+
+    async def _register_web_app_button(self) -> None:
+        # The panel is served from the host the webhook points at.
+        assert self._bot is not None
+        webhook = urlsplit(settings.TG_WEBHOOK_URL)
+        if not webhook.scheme or not webhook.netloc:
+            return
+        url = f"{webhook.scheme}://{webhook.netloc}/"
+        try:
+            await self._bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(text=WEB_APP_BUTTON, web_app=WebAppInfo(url=url))
+            )
+        except TelegramAPIError as exc:
+            log.warning("tg_web_app_button_failed", error=str(exc))
 
     def _build_dispatcher(self) -> Dispatcher:
         dispatcher = Dispatcher()

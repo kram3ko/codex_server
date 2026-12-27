@@ -18,6 +18,8 @@ services:
       GIT_COMMITTER_NAME: ${GIT_AUTHOR_NAME:-Codex Agent}
       GIT_COMMITTER_EMAIL: ${GIT_AUTHOR_EMAIL:-codex@local}
       PLAYWRIGHT_MCP_URL: http://playwright-mcp:8931/mcp
+      PYCHARM_MCP_URL: http://host.docker.internal:64462/stream
+      PYCHARM_MCP_HOST: 127.0.0.1:64462
       CODEX_WS_SECRET: ${CODEX_WS_SECRET_ADMIN:?empty — start compose with --env-file .env}
       CODEX_WS_AUDIENCE: codex-cli-admin
     volumes:

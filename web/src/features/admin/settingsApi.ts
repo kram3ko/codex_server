@@ -44,8 +44,15 @@ export interface TurnLimits {
   active: number;
   hourly: number;
 }
+export interface Compaction {
+  token_limit: number;
+  after_reply_percent: number;
+  background: boolean;
+  background_percent: number;
+}
 export interface RuntimeLimits {
   web_user: TurnLimits;
   tg_guest: TurnLimits;
   tg_guest_max_upload_mb: number;
+  compaction: Compaction;
 }

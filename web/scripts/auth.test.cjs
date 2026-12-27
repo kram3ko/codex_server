@@ -18,8 +18,11 @@ globalThis.setTimeout = (fn, delay, ...args) => {
 };
 
 let scenario = 0;
-async function setup(t, handler) {
-  globalThis.window = new EventTarget();
+async function setup(t, handler, href = "https://panel.test/") {
+  globalThis.window = Object.assign(new EventTarget(), {
+    location: new URL(href),
+    history: { replaceState: (_state, _title, url) => { globalThis.window.location = new URL(url); } },
+  });
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url) => {
     const method = String(url).split("/").at(-1);
@@ -32,6 +35,17 @@ async function setup(t, handler) {
   const { auth } = await import(`${moduleUrl}?scenario=${++scenario}`);
   return { auth, calls };
 }
+
+test("opened from Telegram, the app signs in with the launch data and drops it from the URL", { timeout: 2000 }, async (t) => {
+  const signedInEvents = [];
+  const { calls } = await setup(t, async (method) => (method === "TelegramLogin" ? { expiresIn: "86400" } : null),
+    "https://panel.test/#tgWebAppData=user%3D1%26hash%3Dabc&tgWebAppVersion=8.0");
+  window.addEventListener("auth:login", () => signedInEvents.push(true));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(calls, ["TelegramLogin"]);
+  assert.equal(signedInEvents.length, 1);
+  assert.equal(window.location.hash, "#tgWebAppVersion=8.0");
+});
 
 test("missing session and wrong password return; subsequent login succeeds", { timeout: 2000 }, async (t) => {
   let allowLogin = false;

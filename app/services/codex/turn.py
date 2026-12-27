@@ -12,6 +12,7 @@ from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.events import ChatEvent, CodexNotif, DoneEvent, ErrorEvent, TokenEvent
 from app.services.codex.events import translate_notification as translate
 from app.services.codex.idle import IdleDecision, decide_idle
+from app.services.codex.review import ReviewTarget
 from app.services.codex.shared import (
     Method,
     RateLimitsUpdateCallback,
@@ -80,9 +81,22 @@ class CodexTurnSession:
         idle_s: float | None = None,
         on_idle: Callable[[], Awaitable[bool | None]] | None = None,
         on_rate_limits_update: RateLimitsUpdateCallback | None = None,
+        review: ReviewTarget | None = None,
     ) -> AsyncIterator[ChatEvent]:
-        input_payload = self._build_input(text, attachments)
-        result = await self._begin_turn_with_retry(input_payload)
+        if review is None:
+            input_payload = self._build_input(text, attachments)
+            result = await self._begin_with_retry(
+                lambda thread_id: self._transport.request(
+                    Method.TURN_START, self._build_turn_params(thread_id, input_payload)
+                )
+            )
+        else:
+            result = await self._begin_with_retry(
+                lambda thread_id: self._transport.request(
+                    Method.REVIEW_START,
+                    {"threadId": thread_id, "target": review.codex_target()},
+                )
+            )
         if isinstance(result, ErrorEvent):
             yield result
             return
@@ -255,16 +269,13 @@ class CodexTurnSession:
             self._idle_s = None
             self._idle_deadline = None
 
-    async def _begin_turn_with_retry(
+    async def _begin_with_retry(
         self,
-        input_payload: list[dict[str, Any]],
+        begin: Callable[[str], Awaitable[dict[str, Any]]],
     ) -> dict[str, Any] | ErrorEvent:
         thread_id = await self._threads.ensure_thread()
         try:
-            return await self._transport.request(
-                Method.TURN_START,
-                self._build_turn_params(thread_id, input_payload),
-            )
+            return await begin(thread_id)
         except AppServerError as exc:
             if not is_thread_not_found(exc):
                 return ErrorEvent(code=CodexErrorCode.CODEX_ERROR, detail=str(exc))
@@ -272,10 +283,7 @@ class CodexTurnSession:
         await self._threads.reset_thread()
         thread_id = await self._threads.ensure_thread()
         try:
-            return await self._transport.request(
-                Method.TURN_START,
-                self._build_turn_params(thread_id, input_payload),
-            )
+            return await begin(thread_id)
         except AppServerError as exc:
             return ErrorEvent(code=CodexErrorCode.CODEX_ERROR, detail=str(exc))
 

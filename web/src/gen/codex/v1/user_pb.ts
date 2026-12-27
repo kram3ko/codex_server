@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file codex/v1/user.proto.
  */
 export const file_codex_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2RleC92MS91c2VyLnByb3RvEghjb2RleC52MSLCAQoEVXNlchIKCgJpZBgBIAEoAxIXCgp0Z191c2VyX2lkGAIgASgDSACIAQESEgoFZW1haWwYAyABKAlIAYgBARIZCgxkaXNwbGF5X25hbWUYBCABKAlIAogBARIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRyb2xlGAYgASgJQg0KC190Z191c2VyX2lkQggKBl9lbWFpbEIPCg1fZGlzcGxheV9uYW1lIgsKCU1lUmVxdWVzdCInCg9VcGRhdGVNZVJlcXVlc3QSFAoMZGlzcGxheV9uYW1lGAEgASgJMm8KC1VzZXJTZXJ2aWNlEikKAk1lEhMuY29kZXgudjEuTWVSZXF1ZXN0Gg4uY29kZXgudjEuVXNlchI1CghVcGRhdGVNZRIZLmNvZGV4LnYxLlVwZGF0ZU1lUmVxdWVzdBoOLmNvZGV4LnYxLlVzZXJiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2RleC92MS91c2VyLnByb3RvEghjb2RleC52MSLUAQoEVXNlchIKCgJpZBgBIAEoAxIXCgp0Z191c2VyX2lkGAIgASgDSACIAQESEgoFZW1haWwYAyABKAlIAYgBARIZCgxkaXNwbGF5X25hbWUYBCABKAlIAogBARIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRyb2xlGAYgASgJEhAKCGNhbl9jYWxsGAcgASgIQg0KC190Z191c2VyX2lkQggKBl9lbWFpbEIPCg1fZGlzcGxheV9uYW1lIgsKCU1lUmVxdWVzdCInCg9VcGRhdGVNZVJlcXVlc3QSFAoMZGlzcGxheV9uYW1lGAEgASgJMm8KC1VzZXJTZXJ2aWNlEikKAk1lEhMuY29kZXgudjEuTWVSZXF1ZXN0Gg4uY29kZXgudjEuVXNlchI1CghVcGRhdGVNZRIZLmNvZGV4LnYxLlVwZGF0ZU1lUmVxdWVzdBoOLmNvZGV4LnYxLlVzZXJiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message codex.v1.User
@@ -49,6 +49,13 @@ export type User = Message<"codex.v1.User"> & {
    * @generated from field: string role = 6;
    */
   role: string;
+
+  /**
+   * May start a voice call: administrators always, others once granted.
+   *
+   * @generated from field: bool can_call = 7;
+   */
+  canCall: boolean;
 };
 
 /**

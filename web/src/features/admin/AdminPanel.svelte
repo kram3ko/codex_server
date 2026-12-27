@@ -5,6 +5,7 @@
   import { adminClient } from "../../shared/lib/clients";
   import type { AdminUser, Invite } from "../../gen/codex/v1/admin_pb";
   import { UserRolePb } from "../../gen/codex/v1/admin_pb";
+  import CodexPanel from "./CodexPanel.svelte";
   import Integrations from "./Integrations.svelte";
   import Limits from "./Limits.svelte";
   import { settingsApi, type UserProfile } from "./settingsApi";
@@ -18,7 +19,7 @@
   let copiedToken = $state<string | null>(null);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(copyTimer));
-  let tab = $state<"users" | "invites" | "integrations" | "ssh" | "limits">("integrations");
+  let tab = $state<"users" | "invites" | "integrations" | "ssh" | "limits" | "codex">("integrations");
   let usernames = $state<Record<string, string | null>>({});
   let lastActive = $state<Record<string, string | null>>({});
   let query = $state("");
@@ -102,6 +103,16 @@
     return value ? new Date(value).toLocaleString() : "—";
   }
 
+  async function setVoiceCalls(user: AdminUser, enabled: boolean) {
+    error = "";
+    try {
+      const updated = await adminClient.setUserVoiceCalls({ userId: user.id, enabled });
+      users = users.map((u) => (u.id === updated.id ? updated : u));
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to change voice calls";
+    }
+  }
+
   function roleLabel(role: UserRolePb): string {
     if (role === UserRolePb.USER_ROLE_ADMIN) return "admin";
     if (role === UserRolePb.USER_ROLE_USER) return "user";
@@ -121,7 +132,7 @@
     </div>
     <div class="flex items-center gap-2">
       {#if tab === "invites"}<button
-        class="flex h-9 items-center gap-2 rounded-lg bg-gradient-to-r from-[oklch(72%_0.18_175)] to-[oklch(70%_0.16_230)] px-3 text-sm font-medium text-[var(--color-bg)] shadow-lg shadow-[oklch(72%_0.18_175/0.25)] transition hover:brightness-110 disabled:opacity-50"
+        class="flex h-9 items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 text-sm font-medium text-[var(--color-on-accent)] transition hover:brightness-110 disabled:opacity-50"
         disabled={busy}
         onclick={createInvite}
         type="button"
@@ -134,22 +145,25 @@
   </header>
 
   {#if error}
-    <div class="mb-4 rounded-lg border border-[var(--color-danger)] bg-[oklch(40%_0.15_25/0.15)] px-3 py-2 text-sm text-[var(--color-danger)]">
+    <div class="mb-4 rounded-lg border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_10%,transparent)] px-3 py-2 text-sm text-[var(--color-danger)]">
       {error}
     </div>
   {/if}
 
   <nav class="mb-5 flex gap-2 border-b border-[var(--color-border)] pb-3" aria-label="Settings sections">
-    <button class="rounded-md px-3 py-2 text-sm" class:active={tab === "integrations"} onclick={() => tab = "integrations"}>Integrations</button>
-    <button class="rounded-md px-3 py-2 text-sm" class:active={tab === "ssh"} onclick={() => tab = "ssh"}>SSH keys</button>
-    <button class="rounded-md px-3 py-2 text-sm" class:active={tab === "limits"} onclick={() => tab = "limits"}>Limits</button>
-    <button class="rounded-md px-3 py-2 text-sm" class:active={tab === "users"} onclick={() => tab = "users"}>Users ({users.length})</button>
-    <button class="rounded-md px-3 py-2 text-sm" class:active={tab === "invites"} onclick={() => tab = "invites"}>Invitations ({invites.length})</button>
+    <button class={["rounded-md px-3 py-2 text-sm", { active: tab === "integrations" }]} onclick={() => tab = "integrations"}>Integrations</button>
+    <button class={["rounded-md px-3 py-2 text-sm", { active: tab === "ssh" }]} onclick={() => tab = "ssh"}>SSH keys</button>
+    <button class={["rounded-md px-3 py-2 text-sm", { active: tab === "limits" }]} onclick={() => tab = "limits"}>Limits</button>
+    <button class={["rounded-md px-3 py-2 text-sm", { active: tab === "codex" }]} onclick={() => tab = "codex"}>Codex</button>
+    <button class={["rounded-md px-3 py-2 text-sm", { active: tab === "users" }]} onclick={() => tab = "users"}>Users ({users.length})</button>
+    <button class={["rounded-md px-3 py-2 text-sm", { active: tab === "invites" }]} onclick={() => tab = "invites"}>Invitations ({invites.length})</button>
   </nav>
   {#if tab === "integrations" || tab === "ssh"}
     {#key tab}<Integrations sshOnly={tab === "ssh"} />{/key}
   {:else if tab === "limits"}
     <Limits />
+  {:else if tab === "codex"}
+    <CodexPanel />
   {:else if tab === "invites"}
   <section class="mb-6">
     <h2 class="mb-3 text-sm font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
@@ -169,7 +183,7 @@
             <td class="text-xs text-[var(--color-text-muted)]">{formatDate(invite.expiresAt?.seconds)}</td>
             <td><div class="flex items-center gap-2">
             {#if navigator.clipboard}<button
-              class="grid size-8 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[oklch(96%_0.01_100/0.06)] hover:text-[var(--color-accent)]"
+              class="grid size-8 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-accent)]"
               onclick={() => copyLink(invite.token)}
               title="Copy link"
               type="button"
@@ -177,7 +191,7 @@
               <Copy size={14} />
             </button>{/if}
             <button
-              class="grid size-8 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[oklch(96%_0.01_100/0.06)] hover:text-[var(--color-danger)]"
+              class="grid size-8 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-danger)]"
               onclick={() => revoke(invite.id)}
               title="Revoke"
               type="button"
@@ -207,7 +221,7 @@
       <p class="text-sm text-[var(--color-text-muted)]">No users yet.</p>
     {:else}
       <div class="overflow-x-auto"><table class="w-full text-left text-sm">
-        <thead><tr><th>Name</th><th>Telegram</th><th>Telegram ID</th><th>Registered</th><th>Last activity</th><th>Access</th></tr></thead>
+        <thead><tr><th>Name</th><th>Telegram</th><th>Telegram ID</th><th>Registered</th><th>Last activity</th><th>Access</th><th>Voice calls</th></tr></thead>
         <tbody>
         {#each visibleUsers as u (u.id)}
           <tr>
@@ -228,7 +242,7 @@
                 </span>
               {/if}
               {#if u.tgUserId}
-                <span class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[oklch(70%_0.16_230/0.4)] bg-[oklch(70%_0.16_230/0.12)] text-[oklch(70%_0.16_230)]" title="Telegram (id: {u.tgUserId})">
+                <span class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[var(--color-border)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]" title="Telegram (id: {u.tgUserId})">
                   <Send size={12} />
                 </span>
               {/if}
@@ -236,6 +250,13 @@
                 {roleLabel(u.role)}
               </span>
             </div>
+            </td>
+            <td>
+              {#if u.role === UserRolePb.USER_ROLE_ADMIN}
+                <span class="text-xs text-[var(--color-text-muted)]">always</span>
+              {:else}
+                <input type="checkbox" aria-label="Voice calls for {u.displayName || u.email || u.tgUserId}" checked={u.voiceCalls} onchange={(e) => void setVoiceCalls(u, e.currentTarget.checked)} />
+              {/if}
             </td>
           </tr>
         {/each}

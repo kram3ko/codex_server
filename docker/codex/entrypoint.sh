@@ -20,11 +20,11 @@ cat > "$HOME/.codex/config.toml" <<'EOF'
 # Container — наш sandbox boundary. Codex'у власний unshare-sandbox не
 # потрібен (і блокувався б Docker seccomp/apparmor без зайвих cap'ів).
 sandbox_mode = "danger-full-access"
+web_search = "live"
 
 # Усі native tools увімкнені — модель може вільно шукати в інтернеті,
 # виконувати shell-команди в /home/codex/workspace, працювати з файлами.
-[tools]
-web_search = true
+[features]
 browser_use = true
 computer_use = true
 in_app_browser = true
@@ -52,6 +52,21 @@ cat >> "$HOME/.codex/config.toml" <<EOF
 [mcp_servers.playwright]
 url = "${PLAYWRIGHT_MCP_URL}"
 EOF
+fi
+
+# PyCharm answers only requests addressed to localhost, so a URL that reaches
+# the host by another name carries the expected Host header with it.
+if [ -n "${PYCHARM_MCP_URL:-}" ]; then
+cat >> "$HOME/.codex/config.toml" <<EOF
+
+[mcp_servers.pycharm]
+url = "${PYCHARM_MCP_URL}"
+EOF
+if [ -n "${PYCHARM_MCP_HOST:-}" ]; then
+cat >> "$HOME/.codex/config.toml" <<EOF
+http_headers = { Host = "${PYCHARM_MCP_HOST}" }
+EOF
+fi
 fi
 
 # HTTPS git tokens живуть у vault volume (`~/.ssh/git-credentials`), куди їх

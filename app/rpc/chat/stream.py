@@ -16,6 +16,7 @@ from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2
 from app.models import EventKind, Message, MessageRole, Turn, TurnStatus
 from app.rpc._mappers import message_to_pb
+from app.rpc.chat.coalesce import DeltaCoalescer, DeltaKind
 from app.rpc.chat.mappers import (
     chat_event_to_pb,
     error_event,
@@ -31,9 +32,11 @@ from app.services.codex.events import (
     Attachment,
     DoneEvent,
     ErrorEvent,
+    ReasoningEvent,
     TokenEvent,
     ToolCallRecord,
 )
+from app.services.codex.review import ReviewTarget
 from app.services.codex.runner import quarantine_thread
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage import poller as usage_poller
@@ -50,6 +53,11 @@ from app.services.turns.schemas import TurnResult
 from app.services.uploads.default import upload_service
 
 log = structlog.get_logger(__name__)
+
+_DELTA_KINDS: dict[type, DeltaKind] = {
+    TokenEvent: DeltaKind.TOKEN,
+    ReasoningEvent: DeltaKind.REASONING,
+}
 
 # Strong refs до fire-and-forget background tasks (TTS attach після final
 # yield). Без цього GC може зібрати task посеред synth.
@@ -90,6 +98,7 @@ async def stream_turn(
     client_id: str | None = None,
     turn_id: int | None = None,
     sidecar: SidecarName | None = None,
+    review: ReviewTarget | None = None,
 ) -> AsyncIterator[chat_pb2.ChatEvent]:
     state = _StreamState(collector=StreamCollector(), turn_id=turn_id)
 
@@ -125,25 +134,13 @@ async def stream_turn(
         idle_s=settings.WEB_TURN_TIMEOUT_SECONDS,
         on_idle=_on_idle,
         on_rate_limits_update=_on_rate_limits_update,
+        review=review,
     )
 
-    # Coalesce TokenEvent deltas щоб зменшити кількість HTTP/2 DATA фреймів і
-    # тиск на upstream queue при concurrent гостях. Buffer flush'иться при:
-    # (1) size >= settings.CHAT_TOKEN_COALESCE_BYTES; (2) будь-який не-Token event;
-    # (3) DoneEvent/ErrorEvent. event_bus.publish + collector.absorb бачать
-    # кожен event індивідуально — coalesce впливає тільки на client-facing yield.
-    coalesce_bytes = settings.CHAT_TOKEN_COALESCE_BYTES
-    pending_text: list[str] = []
-    pending_size = 0
-
-    def _flush_token_buffer() -> chat_pb2.ChatEvent | None:
-        nonlocal pending_text, pending_size
-        if not pending_text:
-            return None
-        merged = "".join(pending_text)
-        pending_text = []
-        pending_size = 0
-        return chat_pb2.ChatEvent(token=chat_pb2.TokenEvent(delta=merged))
+    # Deltas of one kind (text, reasoning) travel together up
+    # to CHAT_TOKEN_COALESCE_BYTES; any other event sends what is held first.
+    # event_bus.publish + collector.absorb still see every event on its own.
+    coalescer = DeltaCoalescer(settings.CHAT_TOKEN_COALESCE_BYTES)
 
     try:
         async for ev in stream:
@@ -153,7 +150,7 @@ async def stream_turn(
             state.collector.absorb(ev)
             match ev:
                 case ErrorEvent():
-                    flushed = _flush_token_buffer()
+                    flushed = coalescer.flush()
                     if flushed is not None:
                         yield flushed
                     yield chat_event_to_pb(ev)
@@ -165,7 +162,7 @@ async def stream_turn(
                     )
                     return
                 case DoneEvent():
-                    flushed = _flush_token_buffer()
+                    flushed = coalescer.flush()
                     if flushed is not None:
                         yield flushed
                     # Якщо steer прилетів між останнім boundary-check і done
@@ -174,18 +171,16 @@ async def stream_turn(
                     # тут гарантує pre/post steer rows розділені.
                     await _check_steer_boundary()
                     break
-                case TokenEvent(delta=delta) if coalesce_bytes > 0:
-                    pending_text.append(delta)
-                    pending_size += len(delta.encode("utf-8"))
-                    if pending_size >= coalesce_bytes:
-                        flushed = _flush_token_buffer()
-                        if flushed is not None:
-                            yield flushed
-                        # Steer-boundary check на flush — амортизовано рідко
-                        # (раз на ~`coalesce_bytes` токенів), не на кожен token.
+                case TokenEvent(delta=delta) | ReasoningEvent(delta=delta):
+                    ready = coalescer.add(_DELTA_KINDS[type(ev)], delta)
+                    for event in ready:
+                        yield event
+                    # Steer-boundary check на flush — амортизовано рідко
+                    # (раз на ~CHAT_TOKEN_COALESCE_BYTES), не на кожен delta.
+                    if ready:
                         await _check_steer_boundary()
                 case _:
-                    flushed = _flush_token_buffer()
+                    flushed = coalescer.flush()
                     if flushed is not None:
                         yield flushed
                     yield chat_event_to_pb(ev)

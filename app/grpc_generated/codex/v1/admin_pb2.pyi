@@ -39,20 +39,22 @@ class Invite(_message.Message):
     def __init__(self, id: _Optional[int] = ..., token: _Optional[str] = ..., created_by_user_id: _Optional[int] = ..., used_by_user_id: _Optional[int] = ..., expires_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., used_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class AdminUser(_message.Message):
-    __slots__ = ("id", "email", "tg_user_id", "display_name", "role", "created_at")
+    __slots__ = ("id", "email", "tg_user_id", "display_name", "role", "created_at", "voice_calls")
     ID_FIELD_NUMBER: _ClassVar[int]
     EMAIL_FIELD_NUMBER: _ClassVar[int]
     TG_USER_ID_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_NAME_FIELD_NUMBER: _ClassVar[int]
     ROLE_FIELD_NUMBER: _ClassVar[int]
     CREATED_AT_FIELD_NUMBER: _ClassVar[int]
+    VOICE_CALLS_FIELD_NUMBER: _ClassVar[int]
     id: int
     email: str
     tg_user_id: int
     display_name: str
     role: UserRolePb
     created_at: _timestamp_pb2.Timestamp
-    def __init__(self, id: _Optional[int] = ..., email: _Optional[str] = ..., tg_user_id: _Optional[int] = ..., display_name: _Optional[str] = ..., role: _Optional[_Union[UserRolePb, str]] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    voice_calls: bool
+    def __init__(self, id: _Optional[int] = ..., email: _Optional[str] = ..., tg_user_id: _Optional[int] = ..., display_name: _Optional[str] = ..., role: _Optional[_Union[UserRolePb, str]] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., voice_calls: _Optional[bool] = ...) -> None: ...
 
 class CreateInviteRequest(_message.Message):
     __slots__ = ("ttl_days",)
@@ -99,6 +101,14 @@ class CreateUserRequest(_message.Message):
 class ListUsersRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
+
+class SetUserVoiceCallsRequest(_message.Message):
+    __slots__ = ("user_id", "enabled")
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    ENABLED_FIELD_NUMBER: _ClassVar[int]
+    user_id: int
+    enabled: bool
+    def __init__(self, user_id: _Optional[int] = ..., enabled: _Optional[bool] = ...) -> None: ...
 
 class ListUsersResponse(_message.Message):
     __slots__ = ("users",)

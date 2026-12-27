@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
@@ -90,8 +90,8 @@ async def test_invalid_ssh_key_is_rejected() -> None:
 async def test_settings_reject_unauthenticated_and_unverified_requests() -> None:
     app = FastAPI()
     app.include_router(router)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app), base_url="http://test"
     ) as client:
         assert (await client.get("/api/settings/integrations")).status_code == 401
         assert (await client.post("/api/settings/integrations", json={})).status_code == 403

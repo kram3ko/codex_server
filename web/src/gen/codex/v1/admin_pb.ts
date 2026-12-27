@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file codex/v1/admin.proto.
  */
 export const file_codex_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2RleC92MS9hZG1pbi5wcm90bxIIY29kZXgudjEijwIKBkludml0ZRIKCgJpZBgBIAEoAxINCgV0b2tlbhgCIAEoCRIaChJjcmVhdGVkX2J5X3VzZXJfaWQYAyABKAMSHAoPdXNlZF9ieV91c2VyX2lkGAQgASgDSACIAQESLgoKZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoHdXNlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAYgBARIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEISChBfdXNlZF9ieV91c2VyX2lkQgoKCF91c2VkX2F0It0BCglBZG1pblVzZXISCgoCaWQYASABKAMSEgoFZW1haWwYAiABKAlIAIgBARIXCgp0Z191c2VyX2lkGAMgASgDSAGIAQESGQoMZGlzcGxheV9uYW1lGAQgASgJSAKIAQESIgoEcm9sZRgFIAEoDjIULmNvZGV4LnYxLlVzZXJSb2xlUGISLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCCAoGX2VtYWlsQg0KC190Z191c2VyX2lkQg8KDV9kaXNwbGF5X25hbWUiJwoTQ3JlYXRlSW52aXRlUmVxdWVzdBIQCgh0dGxfZGF5cxgBIAEoBSI4ChRDcmVhdGVJbnZpdGVSZXNwb25zZRIgCgZpbnZpdGUYASABKAsyEC5jb2RleC52MS5JbnZpdGUiKgoSTGlzdEludml0ZXNSZXF1ZXN0EhQKDGluY2x1ZGVfdXNlZBgBIAEoCCI4ChNMaXN0SW52aXRlc1Jlc3BvbnNlEiEKB2ludml0ZXMYASADKAsyEC5jb2RleC52MS5JbnZpdGUiKAoTUmV2b2tlSW52aXRlUmVxdWVzdBIRCglpbnZpdGVfaWQYASABKAMibgoRQ3JlYXRlVXNlclJlcXVlc3QSDQoFZW1haWwYASABKAkSEAoIcGFzc3dvcmQYAiABKAkSFAoMZGlzcGxheV9uYW1lGAMgASgJEiIKBHJvbGUYBCABKA4yFC5jb2RleC52MS5Vc2VyUm9sZVBiIhIKEExpc3RVc2Vyc1JlcXVlc3QiNwoRTGlzdFVzZXJzUmVzcG9uc2USIgoFdXNlcnMYASADKAsyEy5jb2RleC52MS5BZG1pblVzZXIiYgoGU3NoS2V5EgwKBG5hbWUYASABKAkSDAoEaG9zdBgCIAEoCRIMCgR1c2VyGAMgASgJEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlEKEEFkZFNzaEtleVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIMCgRob3N0GAIgASgJEgwKBHVzZXIYAyABKAkSEwoLcHJpdmF0ZV9rZXkYBCABKAkiFAoSTGlzdFNzaEtleXNSZXF1ZXN0IjUKE0xpc3RTc2hLZXlzUmVzcG9uc2USHgoEa2V5cxgBIAMoCzIQLmNvZGV4LnYxLlNzaEtleSIjChNEZWxldGVTc2hLZXlSZXF1ZXN0EgwKBG5hbWUYASABKAkiZAoIQXBpVG9rZW4SDAoEbmFtZRgBIAEoCRIMCgRob3N0GAIgASgJEgwKBHVzZXIYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiTQoSQWRkQXBpVG9rZW5SZXF1ZXN0EgwKBG5hbWUYASABKAkSDAoEaG9zdBgCIAEoCRIMCgR1c2VyGAMgASgJEg0KBXRva2VuGAQgASgJIhYKFExpc3RBcGlUb2tlbnNSZXF1ZXN0IjsKFUxpc3RBcGlUb2tlbnNSZXNwb25zZRIiCgZ0b2tlbnMYASADKAsyEi5jb2RleC52MS5BcGlUb2tlbiIlChVEZWxldGVBcGlUb2tlblJlcXVlc3QSDAoEbmFtZRgBIAEoCSpQCgpVc2VyUm9sZVBiEhkKFVVTRVJfUk9MRV9VTlNQRUNJRklFRBAAEhIKDlVTRVJfUk9MRV9VU0VSEAESEwoPVVNFUl9ST0xFX0FETUlOEAIyjQYKDEFkbWluU2VydmljZRJNCgxDcmVhdGVJbnZpdGUSHS5jb2RleC52MS5DcmVhdGVJbnZpdGVSZXF1ZXN0Gh4uY29kZXgudjEuQ3JlYXRlSW52aXRlUmVzcG9uc2USSgoLTGlzdEludml0ZXMSHC5jb2RleC52MS5MaXN0SW52aXRlc1JlcXVlc3QaHS5jb2RleC52MS5MaXN0SW52aXRlc1Jlc3BvbnNlEj4KDFJldm9rZUludml0ZRIdLmNvZGV4LnYxLlJldm9rZUludml0ZVJlcXVlc3QaDy5jb2RleC52MS5FbXB0eRI+CgpDcmVhdGVVc2VyEhsuY29kZXgudjEuQ3JlYXRlVXNlclJlcXVlc3QaEy5jb2RleC52MS5BZG1pblVzZXISRAoJTGlzdFVzZXJzEhouY29kZXgudjEuTGlzdFVzZXJzUmVxdWVzdBobLmNvZGV4LnYxLkxpc3RVc2Vyc1Jlc3BvbnNlEjkKCUFkZFNzaEtleRIaLmNvZGV4LnYxLkFkZFNzaEtleVJlcXVlc3QaEC5jb2RleC52MS5Tc2hLZXkSSgoLTGlzdFNzaEtleXMSHC5jb2RleC52MS5MaXN0U3NoS2V5c1JlcXVlc3QaHS5jb2RleC52MS5MaXN0U3NoS2V5c1Jlc3BvbnNlEj4KDERlbGV0ZVNzaEtleRIdLmNvZGV4LnYxLkRlbGV0ZVNzaEtleVJlcXVlc3QaDy5jb2RleC52MS5FbXB0eRI/CgtBZGRBcGlUb2tlbhIcLmNvZGV4LnYxLkFkZEFwaVRva2VuUmVxdWVzdBoSLmNvZGV4LnYxLkFwaVRva2VuElAKDUxpc3RBcGlUb2tlbnMSHi5jb2RleC52MS5MaXN0QXBpVG9rZW5zUmVxdWVzdBofLmNvZGV4LnYxLkxpc3RBcGlUb2tlbnNSZXNwb25zZRJCCg5EZWxldGVBcGlUb2tlbhIfLmNvZGV4LnYxLkRlbGV0ZUFwaVRva2VuUmVxdWVzdBoPLmNvZGV4LnYxLkVtcHR5YgZwcm90bzM", [file_google_protobuf_timestamp, file_codex_v1_common]);
+  fileDesc("ChRjb2RleC92MS9hZG1pbi5wcm90bxIIY29kZXgudjEijwIKBkludml0ZRIKCgJpZBgBIAEoAxINCgV0b2tlbhgCIAEoCRIaChJjcmVhdGVkX2J5X3VzZXJfaWQYAyABKAMSHAoPdXNlZF9ieV91c2VyX2lkGAQgASgDSACIAQESLgoKZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoHdXNlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAYgBARIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEISChBfdXNlZF9ieV91c2VyX2lkQgoKCF91c2VkX2F0IvIBCglBZG1pblVzZXISCgoCaWQYASABKAMSEgoFZW1haWwYAiABKAlIAIgBARIXCgp0Z191c2VyX2lkGAMgASgDSAGIAQESGQoMZGlzcGxheV9uYW1lGAQgASgJSAKIAQESIgoEcm9sZRgFIAEoDjIULmNvZGV4LnYxLlVzZXJSb2xlUGISLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLdm9pY2VfY2FsbHMYByABKAhCCAoGX2VtYWlsQg0KC190Z191c2VyX2lkQg8KDV9kaXNwbGF5X25hbWUiJwoTQ3JlYXRlSW52aXRlUmVxdWVzdBIQCgh0dGxfZGF5cxgBIAEoBSI4ChRDcmVhdGVJbnZpdGVSZXNwb25zZRIgCgZpbnZpdGUYASABKAsyEC5jb2RleC52MS5JbnZpdGUiKgoSTGlzdEludml0ZXNSZXF1ZXN0EhQKDGluY2x1ZGVfdXNlZBgBIAEoCCI4ChNMaXN0SW52aXRlc1Jlc3BvbnNlEiEKB2ludml0ZXMYASADKAsyEC5jb2RleC52MS5JbnZpdGUiKAoTUmV2b2tlSW52aXRlUmVxdWVzdBIRCglpbnZpdGVfaWQYASABKAMibgoRQ3JlYXRlVXNlclJlcXVlc3QSDQoFZW1haWwYASABKAkSEAoIcGFzc3dvcmQYAiABKAkSFAoMZGlzcGxheV9uYW1lGAMgASgJEiIKBHJvbGUYBCABKA4yFC5jb2RleC52MS5Vc2VyUm9sZVBiIhIKEExpc3RVc2Vyc1JlcXVlc3QiPAoYU2V0VXNlclZvaWNlQ2FsbHNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAMSDwoHZW5hYmxlZBgCIAEoCCI3ChFMaXN0VXNlcnNSZXNwb25zZRIiCgV1c2VycxgBIAMoCzITLmNvZGV4LnYxLkFkbWluVXNlciJiCgZTc2hLZXkSDAoEbmFtZRgBIAEoCRIMCgRob3N0GAIgASgJEgwKBHVzZXIYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiUQoQQWRkU3NoS2V5UmVxdWVzdBIMCgRuYW1lGAEgASgJEgwKBGhvc3QYAiABKAkSDAoEdXNlchgDIAEoCRITCgtwcml2YXRlX2tleRgEIAEoCSIUChJMaXN0U3NoS2V5c1JlcXVlc3QiNQoTTGlzdFNzaEtleXNSZXNwb25zZRIeCgRrZXlzGAEgAygLMhAuY29kZXgudjEuU3NoS2V5IiMKE0RlbGV0ZVNzaEtleVJlcXVlc3QSDAoEbmFtZRgBIAEoCSJkCghBcGlUb2tlbhIMCgRuYW1lGAEgASgJEgwKBGhvc3QYAiABKAkSDAoEdXNlchgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJNChJBZGRBcGlUb2tlblJlcXVlc3QSDAoEbmFtZRgBIAEoCRIMCgRob3N0GAIgASgJEgwKBHVzZXIYAyABKAkSDQoFdG9rZW4YBCABKAkiFgoUTGlzdEFwaVRva2Vuc1JlcXVlc3QiOwoVTGlzdEFwaVRva2Vuc1Jlc3BvbnNlEiIKBnRva2VucxgBIAMoCzISLmNvZGV4LnYxLkFwaVRva2VuIiUKFURlbGV0ZUFwaVRva2VuUmVxdWVzdBIMCgRuYW1lGAEgASgJKlAKClVzZXJSb2xlUGISGQoVVVNFUl9ST0xFX1VOU1BFQ0lGSUVEEAASEgoOVVNFUl9ST0xFX1VTRVIQARITCg9VU0VSX1JPTEVfQURNSU4QAjLbBgoMQWRtaW5TZXJ2aWNlEk0KDENyZWF0ZUludml0ZRIdLmNvZGV4LnYxLkNyZWF0ZUludml0ZVJlcXVlc3QaHi5jb2RleC52MS5DcmVhdGVJbnZpdGVSZXNwb25zZRJKCgtMaXN0SW52aXRlcxIcLmNvZGV4LnYxLkxpc3RJbnZpdGVzUmVxdWVzdBodLmNvZGV4LnYxLkxpc3RJbnZpdGVzUmVzcG9uc2USPgoMUmV2b2tlSW52aXRlEh0uY29kZXgudjEuUmV2b2tlSW52aXRlUmVxdWVzdBoPLmNvZGV4LnYxLkVtcHR5Ej4KCkNyZWF0ZVVzZXISGy5jb2RleC52MS5DcmVhdGVVc2VyUmVxdWVzdBoTLmNvZGV4LnYxLkFkbWluVXNlchJECglMaXN0VXNlcnMSGi5jb2RleC52MS5MaXN0VXNlcnNSZXF1ZXN0GhsuY29kZXgudjEuTGlzdFVzZXJzUmVzcG9uc2USTAoRU2V0VXNlclZvaWNlQ2FsbHMSIi5jb2RleC52MS5TZXRVc2VyVm9pY2VDYWxsc1JlcXVlc3QaEy5jb2RleC52MS5BZG1pblVzZXISOQoJQWRkU3NoS2V5EhouY29kZXgudjEuQWRkU3NoS2V5UmVxdWVzdBoQLmNvZGV4LnYxLlNzaEtleRJKCgtMaXN0U3NoS2V5cxIcLmNvZGV4LnYxLkxpc3RTc2hLZXlzUmVxdWVzdBodLmNvZGV4LnYxLkxpc3RTc2hLZXlzUmVzcG9uc2USPgoMRGVsZXRlU3NoS2V5Eh0uY29kZXgudjEuRGVsZXRlU3NoS2V5UmVxdWVzdBoPLmNvZGV4LnYxLkVtcHR5Ej8KC0FkZEFwaVRva2VuEhwuY29kZXgudjEuQWRkQXBpVG9rZW5SZXF1ZXN0GhIuY29kZXgudjEuQXBpVG9rZW4SUAoNTGlzdEFwaVRva2VucxIeLmNvZGV4LnYxLkxpc3RBcGlUb2tlbnNSZXF1ZXN0Gh8uY29kZXgudjEuTGlzdEFwaVRva2Vuc1Jlc3BvbnNlEkIKDkRlbGV0ZUFwaVRva2VuEh8uY29kZXgudjEuRGVsZXRlQXBpVG9rZW5SZXF1ZXN0Gg8uY29kZXgudjEuRW1wdHliBnByb3RvMw", [file_google_protobuf_timestamp, file_codex_v1_common]);
 
 /**
  * @generated from message codex.v1.Invite
@@ -100,6 +100,13 @@ export type AdminUser = Message<"codex.v1.AdminUser"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 6;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * Granted voice calls; administrators may always call.
+   *
+   * @generated from field: bool voice_calls = 7;
+   */
+  voiceCalls: boolean;
 };
 
 /**
@@ -249,6 +256,28 @@ export const ListUsersRequestSchema: GenMessage<ListUsersRequest> = /*@__PURE__*
   messageDesc(file_codex_v1_admin, 8);
 
 /**
+ * @generated from message codex.v1.SetUserVoiceCallsRequest
+ */
+export type SetUserVoiceCallsRequest = Message<"codex.v1.SetUserVoiceCallsRequest"> & {
+  /**
+   * @generated from field: int64 user_id = 1;
+   */
+  userId: bigint;
+
+  /**
+   * @generated from field: bool enabled = 2;
+   */
+  enabled: boolean;
+};
+
+/**
+ * Describes the message codex.v1.SetUserVoiceCallsRequest.
+ * Use `create(SetUserVoiceCallsRequestSchema)` to create a new message.
+ */
+export const SetUserVoiceCallsRequestSchema: GenMessage<SetUserVoiceCallsRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_admin, 9);
+
+/**
  * @generated from message codex.v1.ListUsersResponse
  */
 export type ListUsersResponse = Message<"codex.v1.ListUsersResponse"> & {
@@ -263,7 +292,7 @@ export type ListUsersResponse = Message<"codex.v1.ListUsersResponse"> & {
  * Use `create(ListUsersResponseSchema)` to create a new message.
  */
 export const ListUsersResponseSchema: GenMessage<ListUsersResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 9);
+  messageDesc(file_codex_v1_admin, 10);
 
 /**
  * SSH-ключ для codex-агента (admin sidecar). `name` = мітка, ім'я файлу
@@ -302,7 +331,7 @@ export type SshKey = Message<"codex.v1.SshKey"> & {
  * Use `create(SshKeySchema)` to create a new message.
  */
 export const SshKeySchema: GenMessage<SshKey> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 10);
+  messageDesc(file_codex_v1_admin, 11);
 
 /**
  * @generated from message codex.v1.AddSshKeyRequest
@@ -336,7 +365,7 @@ export type AddSshKeyRequest = Message<"codex.v1.AddSshKeyRequest"> & {
  * Use `create(AddSshKeyRequestSchema)` to create a new message.
  */
 export const AddSshKeyRequestSchema: GenMessage<AddSshKeyRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 11);
+  messageDesc(file_codex_v1_admin, 12);
 
 /**
  * @generated from message codex.v1.ListSshKeysRequest
@@ -349,7 +378,7 @@ export type ListSshKeysRequest = Message<"codex.v1.ListSshKeysRequest"> & {
  * Use `create(ListSshKeysRequestSchema)` to create a new message.
  */
 export const ListSshKeysRequestSchema: GenMessage<ListSshKeysRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 12);
+  messageDesc(file_codex_v1_admin, 13);
 
 /**
  * @generated from message codex.v1.ListSshKeysResponse
@@ -366,7 +395,7 @@ export type ListSshKeysResponse = Message<"codex.v1.ListSshKeysResponse"> & {
  * Use `create(ListSshKeysResponseSchema)` to create a new message.
  */
 export const ListSshKeysResponseSchema: GenMessage<ListSshKeysResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 13);
+  messageDesc(file_codex_v1_admin, 14);
 
 /**
  * @generated from message codex.v1.DeleteSshKeyRequest
@@ -383,7 +412,7 @@ export type DeleteSshKeyRequest = Message<"codex.v1.DeleteSshKeyRequest"> & {
  * Use `create(DeleteSshKeyRequestSchema)` to create a new message.
  */
 export const DeleteSshKeyRequestSchema: GenMessage<DeleteSshKeyRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 14);
+  messageDesc(file_codex_v1_admin, 15);
 
 /**
  * API-токен для HTTPS git (github/gitlab/будь-який хост) — пишеться у
@@ -420,7 +449,7 @@ export type ApiToken = Message<"codex.v1.ApiToken"> & {
  * Use `create(ApiTokenSchema)` to create a new message.
  */
 export const ApiTokenSchema: GenMessage<ApiToken> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 15);
+  messageDesc(file_codex_v1_admin, 16);
 
 /**
  * @generated from message codex.v1.AddApiTokenRequest
@@ -452,7 +481,7 @@ export type AddApiTokenRequest = Message<"codex.v1.AddApiTokenRequest"> & {
  * Use `create(AddApiTokenRequestSchema)` to create a new message.
  */
 export const AddApiTokenRequestSchema: GenMessage<AddApiTokenRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 16);
+  messageDesc(file_codex_v1_admin, 17);
 
 /**
  * @generated from message codex.v1.ListApiTokensRequest
@@ -465,7 +494,7 @@ export type ListApiTokensRequest = Message<"codex.v1.ListApiTokensRequest"> & {
  * Use `create(ListApiTokensRequestSchema)` to create a new message.
  */
 export const ListApiTokensRequestSchema: GenMessage<ListApiTokensRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 17);
+  messageDesc(file_codex_v1_admin, 18);
 
 /**
  * @generated from message codex.v1.ListApiTokensResponse
@@ -482,7 +511,7 @@ export type ListApiTokensResponse = Message<"codex.v1.ListApiTokensResponse"> & 
  * Use `create(ListApiTokensResponseSchema)` to create a new message.
  */
 export const ListApiTokensResponseSchema: GenMessage<ListApiTokensResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 18);
+  messageDesc(file_codex_v1_admin, 19);
 
 /**
  * @generated from message codex.v1.DeleteApiTokenRequest
@@ -499,7 +528,7 @@ export type DeleteApiTokenRequest = Message<"codex.v1.DeleteApiTokenRequest"> & 
  * Use `create(DeleteApiTokenRequestSchema)` to create a new message.
  */
 export const DeleteApiTokenRequestSchema: GenMessage<DeleteApiTokenRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_admin, 19);
+  messageDesc(file_codex_v1_admin, 20);
 
 /**
  * @generated from enum codex.v1.UserRolePb
@@ -570,6 +599,14 @@ export const AdminService: GenService<{
     methodKind: "unary";
     input: typeof ListUsersRequestSchema;
     output: typeof ListUsersResponseSchema;
+  },
+  /**
+   * @generated from rpc codex.v1.AdminService.SetUserVoiceCalls
+   */
+  setUserVoiceCalls: {
+    methodKind: "unary";
+    input: typeof SetUserVoiceCallsRequestSchema;
+    output: typeof AdminUserSchema;
   },
   /**
    * @generated from rpc codex.v1.AdminService.AddSshKey

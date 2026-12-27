@@ -47,9 +47,9 @@
 </script>
 
 <main class="grid min-h-screen place-items-center px-4">
-  <section class="glass w-full max-w-sm rounded-2xl p-6 shadow-2xl shadow-[oklch(0%_0_0/0.4)]">
+  <section class="glass w-full max-w-sm rounded-2xl p-6">
     <div class="mb-6 flex items-center gap-3">
-      <div class="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-[oklch(72%_0.18_175)] to-[oklch(64%_0.16_320)] text-[var(--color-bg)] shadow-lg shadow-[oklch(72%_0.18_175/0.35)]">
+      <div class="grid size-11 place-items-center rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent)]">
         <Sparkles size={20} strokeWidth={2.5} />
       </div>
       <div>
@@ -105,7 +105,7 @@
         <p class="text-sm text-[var(--color-danger)]">{error}</p>
       {/if}
       <button
-        class="h-11 w-full rounded-lg bg-gradient-to-r from-[oklch(72%_0.18_175)] to-[oklch(70%_0.16_230)] px-4 font-medium text-[var(--color-bg)] shadow-lg shadow-[oklch(72%_0.18_175/0.25)] transition hover:brightness-110 disabled:opacity-50 disabled:hover:brightness-100"
+        class="h-11 w-full rounded-lg bg-[var(--color-accent)] px-4 font-medium text-[var(--color-on-accent)] transition hover:brightness-110 disabled:opacity-50 disabled:hover:brightness-100"
         disabled={busy}
         type="submit"
       >

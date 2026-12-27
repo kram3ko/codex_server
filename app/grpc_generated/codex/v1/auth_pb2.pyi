@@ -12,6 +12,12 @@ class LoginRequest(_message.Message):
     password: str
     def __init__(self, email: _Optional[str] = ..., password: _Optional[str] = ...) -> None: ...
 
+class TelegramLoginRequest(_message.Message):
+    __slots__ = ("init_data",)
+    INIT_DATA_FIELD_NUMBER: _ClassVar[int]
+    init_data: str
+    def __init__(self, init_data: _Optional[str] = ...) -> None: ...
+
 class LoginResponse(_message.Message):
     __slots__ = ("access_token", "token_type", "expires_in")
     ACCESS_TOKEN_FIELD_NUMBER: _ClassVar[int]

@@ -9,6 +9,7 @@
     web_user: { active: 2, hourly: 0 },
     tg_guest: { active: 3, hourly: 0 },
     tg_guest_max_upload_mb: TG_BOT_API_DOWNLOAD_LIMIT_MB,
+    compaction: { token_limit: 0, after_reply_percent: 0, background: false, background_percent: 65 },
   });
   let loading = $state(true);
   let busy = $state(false);

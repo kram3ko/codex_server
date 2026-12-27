@@ -1,42 +1,67 @@
-"""Speechmatics batch v2 STT backend."""
+"""Speechmatics batch v2 STT backend, over its REST API."""
 
 import asyncio
-import contextlib
-import tempfile
-from pathlib import Path
+from enum import StrEnum
 from typing import BinaryIO
 
+import httpx2
+import orjson
 import structlog
-from speechmatics.batch import (
-    AsyncClient,
-    AuthenticationError,
-    BatchError,
-    ConfigurationError,
-    FormatType,
-    JobError,
-    Model,
-    TranscriptionConfig,
-    TransportError,
-)
-from speechmatics.batch import (
-    ConnectionError as SpeechmaticsConnectionError,
-)
-from speechmatics.batch import (
-    TimeoutError as SpeechmaticsTimeoutError,
-)
+from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+from app.services.http.default import http_client
 from app.services.stt.base import AudioTranscriptionError
+from app.utils.loop_scoped import LoopScoped
 
 log = structlog.get_logger(__name__)
 
-# Speechmatics rejected job без мовлення → нам це не помилка, просто "транскрипту
-# нема". Підрядковий match по тексту exception, бо SDK не дає окремого type.
+_API_URL = "https://asr.api.speechmatics.com/v2"
+_UPLOAD_TIMEOUT_SECONDS = 120.0
+# The service works out the container itself; the part only has to be a file.
+_AUDIO_CONTENT_TYPE = "application/octet-stream"
+_TRANSCRIPT_FORMAT = "txt"
+_MAX_FAILED_POLLS = 3
+# A recording with nothing said in it is rejected with one of these; to us that
+# is an empty transcript, not a failure.
 _NO_SPEECH_MARKERS = ("no speech", "language identification")
 
 
+class _JobStatus(StrEnum):
+    CREATED = "created"
+    RUNNING = "running"
+    DONE = "done"
+    REJECTED = "rejected"
+    DELETED = "deleted"
+
+
+_ACTIVE = frozenset({_JobStatus.CREATED, _JobStatus.RUNNING})
+
+
+class _Submitted(BaseModel):
+    id: str
+
+
+class _JobError(BaseModel):
+    message: str
+
+
+class _Job(BaseModel):
+    status: _JobStatus
+    errors: list[_JobError] = []
+
+
+class _JobReply(BaseModel):
+    job: _Job
+
+
+class _JobFailed(Exception):
+    pass
+
+
 class SpeechmaticsSTT:
-    def __init__(self) -> None:
+    def __init__(self, http: LoopScoped[httpx2.AsyncClient] = http_client) -> None:
+        self._http = http
         self._api_key = settings.SPEECHMATICS_API_KEY.strip()
         self._language = settings.SPEECHMATICS_LANGUAGE.strip() or "auto"
         self._operating_point = settings.SPEECHMATICS_OPERATING_POINT.strip() or "enhanced"
@@ -48,65 +73,27 @@ class SpeechmaticsSTT:
     async def transcribe(self, audio: BinaryIO, filename: str) -> str:
         """Returns transcript text; empty on silence/no-speech (not an error).
 
-        Per Speechmatics docs the canonical "no SPEAKER prefix" path is the
-        two-step API: submit_job → wait_for_completion(format=TXT). The JSON
-        convenience field `transcript_text` always carries diarization labels
-        (UU for unidentified speaker), even with `diarization='none'`.
+        The transcript is asked for as plain text: the JSON one carries speaker
+        labels (UU for an unidentified speaker) even with diarization off.
         """
         if not self.enabled:
             return ""
 
         audio.seek(0)
-        data = audio.read()
-        # Speechmatics SDK accepts only a `str` path — materialize BytesIO
-        # into a tempfile inside the impl, public BinaryIO interface stays.
-        with tempfile.NamedTemporaryFile(
-            suffix=Path(filename).suffix or ".bin", delete=False
-        ) as tmp:
-            tmp_path = Path(tmp.name)
-        tmp_path.write_bytes(data)
-
-        config = TranscriptionConfig(
-            language=self._language,
-            model=Model(self._operating_point),
-        )
-        text = ""
         try:
-            async with AsyncClient(api_key=self._api_key) as client:
-                try:
-                    job = await client.submit_job(
-                        audio_file=str(tmp_path),
-                        transcription_config=config,
-                    )
-                    async with asyncio.timeout(settings.STT_TIMEOUT_SECONDS):
-                        text = await client.wait_for_completion(
-                            job.id,
-                            format_type=FormatType.TXT,
-                            polling_interval=settings.STT_POLL_INTERVAL_SECONDS,
-                        )
-                except JobError as exc:
-                    if _is_no_speech(str(exc)):
-                        log.info("speechmatics_no_speech", reason=str(exc)[:120])
-                        return ""
-                    raise AudioTranscriptionError(f"Speechmatics job failed: {exc}") from exc
-                except (
-                    BatchError,
-                    AuthenticationError,
-                    ConfigurationError,
-                    SpeechmaticsConnectionError,
-                    SpeechmaticsTimeoutError,
-                    TransportError,
-                    OSError,
-                    TimeoutError,
-                ) as exc:
-                    raise AudioTranscriptionError(
-                        f"Speechmatics transcription failed: {exc}"
-                    ) from exc
-        finally:
-            with contextlib.suppress(FileNotFoundError):
-                tmp_path.unlink()
+            job_id = await self._submit(audio.read(), filename)
+            async with asyncio.timeout(settings.STT_TIMEOUT_SECONDS):
+                await self._wait(job_id)
+            text = await self._transcript(job_id)
+        except _JobFailed as exc:
+            if _is_no_speech(str(exc)):
+                log.info("speechmatics_no_speech", reason=str(exc)[:120])
+                return ""
+            raise AudioTranscriptionError(f"Speechmatics job failed: {exc}") from exc
+        except (httpx2.HTTPError, ValidationError, TimeoutError) as exc:
+            raise AudioTranscriptionError(f"Speechmatics transcription failed: {exc}") from exc
 
-        clean = (text or "").strip() if isinstance(text, str) else ""
+        clean = text.strip()
         log.info(
             "speechmatics_transcribed",
             length=len(clean),
@@ -114,6 +101,64 @@ class SpeechmaticsSTT:
             empty=not clean,
         )
         return clean
+
+    @property
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self._api_key}"}
+
+    async def _submit(self, data: bytes, filename: str) -> str:
+        config = {
+            "type": "transcription",
+            "transcription_config": {
+                "language": self._language,
+                "model": self._operating_point,
+            },
+        }
+        response = await self._http.current().post(
+            f"{_API_URL}/jobs",
+            headers=self._headers,
+            data={"config": orjson.dumps(config).decode()},
+            files={"data_file": (filename, data, _AUDIO_CONTENT_TYPE)},
+            timeout=_UPLOAD_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        return _Submitted.model_validate_json(response.content).id
+
+    async def _wait(self, job_id: str) -> None:
+        """A status that could not be read is asked for again: the job runs on
+        whether or not one poll got through."""
+        failed_polls = 0
+        while True:
+            try:
+                job = await self._job(job_id)
+            except httpx2.TransportError:
+                failed_polls += 1
+                if failed_polls > _MAX_FAILED_POLLS:
+                    raise
+            else:
+                failed_polls = 0
+                if job.status is _JobStatus.DONE:
+                    return
+                if job.status not in _ACTIVE:
+                    reasons = "; ".join(error.message for error in job.errors)
+                    raise _JobFailed(reasons or f"job {job.status}")
+            await asyncio.sleep(settings.STT_POLL_INTERVAL_SECONDS)
+
+    async def _job(self, job_id: str) -> _Job:
+        response = await self._http.current().get(
+            f"{_API_URL}/jobs/{job_id}", headers=self._headers
+        )
+        response.raise_for_status()
+        return _JobReply.model_validate_json(response.content).job
+
+    async def _transcript(self, job_id: str) -> str:
+        response = await self._http.current().get(
+            f"{_API_URL}/jobs/{job_id}/transcript",
+            headers=self._headers,
+            params={"format": _TRANSCRIPT_FORMAT},
+        )
+        response.raise_for_status()
+        return response.text
 
 
 def _is_no_speech(msg: str) -> bool:

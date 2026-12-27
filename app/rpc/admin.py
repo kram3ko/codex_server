@@ -50,6 +50,7 @@ def _admin_user_to_pb(u: User) -> admin_pb2.AdminUser:
         id=u.id,
         role=_ROLE_TO_PB.get(u.role, admin_pb2.USER_ROLE_UNSPECIFIED),
         created_at=to_ts(u.created_at),
+        voice_calls=u.voice_calls,
     )
     if u.email is not None:
         msg.email = u.email
@@ -151,6 +152,22 @@ class AdminRPC(AdminProtocol):
         async with SessionLocal() as db:
             users = await user_service.list_all(db)
         return admin_pb2.ListUsersResponse(users=[_admin_user_to_pb(u) for u in users])
+
+    @override
+    async def set_user_voice_calls(
+        self,
+        request: admin_pb2.SetUserVoiceCallsRequest,
+        ctx: RequestContext,
+    ) -> admin_pb2.AdminUser:
+        await require_admin(ctx)
+        async with SessionLocal() as db:
+            user = await user_service.get(db, request.user_id)
+            if user is None:
+                raise ConnectError(Code.NOT_FOUND, f"user {request.user_id} not found")
+            user.voice_calls = request.enabled
+            await db.commit()
+            await db.refresh(user)
+        return _admin_user_to_pb(user)
 
     @override
     async def add_ssh_key(

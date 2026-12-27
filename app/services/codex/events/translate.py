@@ -15,11 +15,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.events.types import (
+    AgentQuestion,
     Attachment,
     AttachmentKind,
     ChatEvent,
+    DiffEvent,
     DoneEvent,
     ErrorEvent,
+    OutputEvent,
+    PlanEvent,
+    PlanStep,
+    QuestionEvent,
+    ReasoningEvent,
     TokenEvent,
     ToolCallEvent,
     ToolResultEvent,
@@ -33,6 +40,17 @@ class CodexNotif(StrEnum):
     AGENT_MSG_DELTA = "item/agentMessage/delta"
     ITEM_STARTED = "item/started"
     ITEM_COMPLETED = "item/completed"
+    REASONING_SUMMARY_DELTA = "item/reasoning/summaryTextDelta"
+    REASONING_SUMMARY_PART = "item/reasoning/summaryPartAdded"
+    COMMAND_OUTPUT_DELTA = "item/commandExecution/outputDelta"
+    PLAN_UPDATED = "turn/plan/updated"
+    DIFF_UPDATED = "turn/diff/updated"
+
+
+# A turn's diff is resent whole on every change; past this it stops being
+# readable on screen, and each copy goes through the turn stream.
+DIFF_MAX_CHARS = 200_000
+REASONING_PARAGRAPH = "\n\n"
 
 
 class CodexItem(StrEnum):
@@ -230,6 +248,24 @@ def translate_notification(note: Notification, accumulated: str) -> ChatEvent | 
         case CodexNotif.AGENT_MSG_DELTA:
             delta: str = note.params["delta"]
             return TokenEvent(delta=delta) if delta else None
+        case CodexNotif.REASONING_SUMMARY_DELTA:
+            delta = note.params["delta"]
+            return ReasoningEvent(delta=delta) if delta else None
+        case CodexNotif.REASONING_SUMMARY_PART:
+            # Parts after the first are new paragraphs of the same summary.
+            first = note.params["summaryIndex"] == 0
+            return None if first else ReasoningEvent(delta=REASONING_PARAGRAPH)
+        case CodexNotif.COMMAND_OUTPUT_DELTA:
+            delta = note.params["delta"]
+            return OutputEvent(delta=delta, command_id=note.params["itemId"]) if delta else None
+        case CodexNotif.PLAN_UPDATED:
+            return PlanEvent(
+                steps=tuple(PlanStep.model_validate(step) for step in note.params["plan"]),
+                explanation=note.params.get("explanation") or "",
+            )
+        case CodexNotif.DIFF_UPDATED:
+            diff: str = note.params["diff"]
+            return DiffEvent(diff=diff[:DIFF_MAX_CHARS], truncated=len(diff) > DIFF_MAX_CHARS)
         case CodexNotif.ITEM_STARTED:
             return _on_item_started(note.params["item"])
         case CodexNotif.ITEM_COMPLETED:
@@ -248,7 +284,9 @@ def translate_notification(note: Notification, accumulated: str) -> ChatEvent | 
 
 def _on_item_started(item: dict[str, Any]) -> ChatEvent | None:
     item_type: str = item["type"]
-    if item_type == CodexItem.AGENT_MESSAGE or item_type in _HIDDEN_ITEMS:
+    if item_type == CodexItem.AGENT_MESSAGE:
+        return _questions_of(item)
+    if item_type in _HIDDEN_ITEMS:
         return None
     spec = _BUILTINS.get(item_type)
     if spec is not None:
@@ -268,6 +306,15 @@ def _on_item_completed(item: dict[str, Any], accumulated: str) -> ChatEvent | No
     if spec is not None:
         return spec.to_completed(item)
     return _generic_tool_result(item)
+
+
+def _questions_of(item: dict[str, Any]) -> QuestionEvent | None:
+    """A question to the user arrives as an agent message carrying `questions`;
+    its text still reaches the reply through the message's completion."""
+    asked = item.get("questions")
+    if not asked:
+        return None
+    return QuestionEvent(questions=tuple(AgentQuestion.model_validate(q) for q in asked))
 
 
 def _dynamic_tool_call_to_event(item: dict[str, Any]) -> ToolResultEvent:

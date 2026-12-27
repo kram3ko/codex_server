@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import Turn, User, UserRole
+from app.services.auth.subject import telegram_id_of
 from app.services.users.schemas import UserProfile
 
 
@@ -54,6 +55,15 @@ class UserService:
             existing.display_name = display_name
             await session.flush()
         return existing
+
+    async def get_by_subject(self, session: AsyncSession, subject: str) -> User | None:
+        """The user a session token stands for."""
+        tg_user_id = telegram_id_of(subject)
+        if tg_user_id is None:
+            return await self.get_by_email(session, subject)
+        return (
+            await session.execute(select(User).where(User.tg_user_id == tg_user_id))
+        ).scalar_one_or_none()
 
     async def get_by_email(self, session: AsyncSession, email: str) -> User | None:
         return (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()

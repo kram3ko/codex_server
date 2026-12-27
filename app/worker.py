@@ -89,6 +89,7 @@ async def _stop_worker_heartbeat(_state: object) -> None:
             await task
         _runtime["heartbeat"] = None
     from app.services.cache.default import cache
+    from app.services.http.default import http_client
     from app.services.turns import lease
 
     # Graceful release всіх lease-ів цього процесу до того як SIGKILL прилетить
@@ -100,3 +101,7 @@ async def _stop_worker_heartbeat(_state: object) -> None:
 
     with contextlib.suppress(RedisError):
         await cache.current().delete(worker_heartbeat_key())
+
+    outbound = http_client.discard()
+    if outbound is not None:
+        await outbound.aclose()

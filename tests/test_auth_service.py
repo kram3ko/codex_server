@@ -69,7 +69,7 @@ def test_validate_token_rejects_bad_signature() -> None:
     # Підписаний іншим секретом.
     forged = jwt.encode(
         {"sub": "user@example.com", "exp": datetime.now(UTC) + timedelta(hours=1)},
-        "different-secret",
+        "a-different-secret-of-32-bytes-or-more",
         algorithm="HS256",
     )
     with pytest.raises(InvalidToken):

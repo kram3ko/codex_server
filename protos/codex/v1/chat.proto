@@ -30,10 +30,64 @@ message Chat {
   // Set коли в чаті STARTING/RUNNING turn — для sidebar-індикатора активності.
   // UI знімає індикатор сам по DoneEvent/ErrorEvent у його tail-стрімі.
   optional int64 active_turn_id = 9;
+  // Pinned chats are listed first, most recently pinned on top.
+  optional google.protobuf.Timestamp pinned_at = 10;
+  // An archived chat is listed only when archived chats are asked for.
+  optional google.protobuf.Timestamp archived_at = 11;
 }
 
 message ListChatsRequest {
   Pagination pagination = 1;
+  // List the archived chats instead of the active ones.
+  bool archived = 2;
+}
+
+message SetChatPinnedRequest {
+  int64 chat_id = 1;
+  bool pinned = 2;
+}
+
+message SetChatArchivedRequest {
+  int64 chat_id = 1;
+  bool archived = 2;
+}
+
+message SearchChatsRequest {
+  string query = 1;
+  Pagination pagination = 2;
+}
+
+message ChatSearchHit {
+  Chat chat = 1;
+  // The newest message that matched; 0 when only the title did.
+  int64 message_id = 2;
+  string snippet = 3;
+}
+
+message SearchChatsResponse {
+  repeated ChatSearchHit hits = 1;
+}
+
+// A new chat with the messages up to and including `message_id`; Codex
+// carries on from the same point.
+message ForkChatRequest {
+  int64 chat_id = 1;
+  int64 message_id = 2;
+}
+
+// Removes the user's message `message_id` and everything after it.
+message RevertChatRequest {
+  int64 chat_id = 1;
+  int64 message_id = 2;
+}
+
+// The removed message, to be edited and sent again.
+message RevertChatResponse {
+  string text = 1;
+  // Images and documents that were attached.
+  repeated int64 upload_ids = 2;
+  // Voice notes that were attached.
+  repeated int64 audio_upload_ids = 3;
 }
 
 message ListChatsResponse {
@@ -69,6 +123,28 @@ message RunTurnRequest {
   // meta and echoes back in DoneEvent so client can swap temp→real id
   // without remounting the DOM bubble.
   string client_id = 4;
+  // Codex reviews code instead of answering: `text` and `upload_ids` are
+  // left empty, and the chat shows the review's subject as the message.
+  optional ReviewTarget review = 5;
+}
+
+enum ReviewKind {
+  REVIEW_KIND_UNSPECIFIED = 0;
+  // Staged, unstaged and untracked files.
+  REVIEW_KIND_UNCOMMITTED = 1;
+  // The current branch against `branch`.
+  REVIEW_KIND_BASE_BRANCH = 2;
+  // What commit `sha` introduced.
+  REVIEW_KIND_COMMIT = 3;
+  // Whatever `instructions` ask for.
+  REVIEW_KIND_CUSTOM = 4;
+}
+
+message ReviewTarget {
+  ReviewKind kind = 1;
+  string branch = 2;
+  string sha = 3;
+  string instructions = 4;
 }
 
 message ChatEvent {
@@ -79,6 +155,11 @@ message ChatEvent {
     DoneEvent done = 4;
     ErrorEvent error = 5;
     TurnStartedEvent turn_started = 7;
+    ReasoningEvent reasoning = 8;
+    PlanEvent plan = 9;
+    OutputEvent output = 10;
+    DiffEvent diff = 11;
+    QuestionEvent question = 12;
   }
   // Redis Stream ID (`<ms>-<seq>`); client передає у `TailTurnRequest.after_id`
   // для resume-on-reconnect. Empty для in-process events що не пройшли через stream.
@@ -112,6 +193,55 @@ message ToolError {
   // Стабільний machine-readable код (напр. "user_rejected" з MCP) — опційний,
   // builtin-тулзи Codex його не виставляють.
   optional string code = 2;
+}
+
+// A piece of the reasoning summary, streamed while the model thinks.
+message ReasoningEvent {
+  string delta = 1;
+}
+
+enum PlanStepStatus {
+  PLAN_STEP_STATUS_UNSPECIFIED = 0;
+  PLAN_STEP_STATUS_PENDING = 1;
+  PLAN_STEP_STATUS_IN_PROGRESS = 2;
+  PLAN_STEP_STATUS_COMPLETED = 3;
+}
+
+message PlanStep {
+  string step = 1;
+  PlanStepStatus status = 2;
+}
+
+// The whole plan as it stands; each event replaces the previous one.
+message PlanEvent {
+  repeated PlanStep steps = 1;
+  string explanation = 2;
+}
+
+// Output of a running shell command as it is printed.
+message OutputEvent {
+  string delta = 1;
+  // Codex item id of the command; a new id means a new command.
+  string command_id = 2;
+}
+
+// Every file change of the turn so far, as one unified diff.
+message DiffEvent {
+  string diff = 1;
+  // The diff was cut to its start.
+  bool truncated = 2;
+}
+
+message AgentQuestion {
+  string title = 1;
+  // Suggested answers, recommended first; the user may also answer in words.
+  repeated string options = 2;
+}
+
+// The agent asked the user and waits: the answer is sent as a message,
+// which joins the running turn.
+message QuestionEvent {
+  repeated AgentQuestion questions = 1;
 }
 
 message ToolResultEvent {
@@ -214,6 +344,11 @@ service ChatService {
   rpc GetChat(GetChatRequest) returns (Chat);
   rpc RenameChat(RenameChatRequest) returns (Chat);
   rpc DeleteChat(DeleteChatRequest) returns (Empty);
+  rpc SetChatPinned(SetChatPinnedRequest) returns (Chat);
+  rpc SetChatArchived(SetChatArchivedRequest) returns (Chat);
+  rpc SearchChats(SearchChatsRequest) returns (SearchChatsResponse);
+  rpc ForkChat(ForkChatRequest) returns (Chat);
+  rpc RevertChat(RevertChatRequest) returns (RevertChatResponse);
   rpc RunTurn(RunTurnRequest) returns (stream ChatEvent);
   rpc TailTurn(TailTurnRequest) returns (stream ChatEvent);
   rpc InterruptTurn(InterruptTurnRequest) returns (InterruptTurnResponse);

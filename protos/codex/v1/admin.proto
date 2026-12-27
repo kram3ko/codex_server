@@ -31,6 +31,8 @@ message AdminUser {
   optional string display_name = 4;
   UserRolePb role = 5;
   google.protobuf.Timestamp created_at = 6;
+  // Granted voice calls; administrators may always call.
+  bool voice_calls = 7;
 }
 
 message CreateInviteRequest {
@@ -64,6 +66,11 @@ message CreateUserRequest {
 }
 
 message ListUsersRequest {}
+
+message SetUserVoiceCallsRequest {
+  int64 user_id = 1;
+  bool enabled = 2;
+}
 
 message ListUsersResponse {
   repeated AdminUser users = 1;
@@ -127,6 +134,7 @@ service AdminService {
   rpc RevokeInvite(RevokeInviteRequest) returns (Empty);
   rpc CreateUser(CreateUserRequest) returns (AdminUser);
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc SetUserVoiceCalls(SetUserVoiceCallsRequest) returns (AdminUser);
   rpc AddSshKey(AddSshKeyRequest) returns (SshKey);
   rpc ListSshKeys(ListSshKeysRequest) returns (ListSshKeysResponse);
   rpc DeleteSshKey(DeleteSshKeyRequest) returns (Empty);

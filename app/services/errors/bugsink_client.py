@@ -10,7 +10,9 @@ write API на issues станом на 2.1.3. Юзається MCP-тулами
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
+
+from app.services.http.client import build_http_client
 
 _BASE = "/api/canonical/0"
 
@@ -20,13 +22,13 @@ class BugsinkClient:
         self._base = base_url.rstrip("/")
         self._headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
         self._timeout = timeout_seconds
-        self._client: httpx.AsyncClient | None = None
+        self._client: httpx2.AsyncClient | None = None
 
     @property
-    def _http(self) -> httpx.AsyncClient:
+    def _http(self) -> httpx2.AsyncClient:
         if self._client is None:
-            self._client = httpx.AsyncClient(
-                base_url=self._base, headers=self._headers, timeout=self._timeout
+            self._client = build_http_client(
+                base_url=self._base, headers=self._headers, timeout_seconds=self._timeout
             )
         return self._client
 

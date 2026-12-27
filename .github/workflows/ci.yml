@@ -20,16 +20,16 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
         with:
-          version: "0.13.12"
+          version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      - name: Install Python 3.14t (free-threaded)
-        run: uv python install 3.14t
+      - name: Install Python 3.15.3t (free-threaded)
+        run: uv python install 3.15.3t
 
       - name: Sync lint deps
         env:
-          UV_PYTHON: 3.14t
+          UV_PYTHON: 3.15.3t
           ORJSON_BUILD_FREETHREADED: "1"
         run: uv sync --frozen --group lint
 
@@ -77,16 +77,16 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
         with:
-          version: "0.13.12"
+          version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      - name: Install Python 3.14t (free-threaded)
-        run: uv python install 3.14t
+      - name: Install Python 3.15.3t (free-threaded)
+        run: uv python install 3.15.3t
 
       - name: Sync test deps
         env:
-          UV_PYTHON: 3.14t
+          UV_PYTHON: 3.15.3t
           ORJSON_BUILD_FREETHREADED: "1"
         run: uv sync --frozen --group test
 
@@ -94,7 +94,7 @@ jobs:
         run: uv run pytest -q
 
   web-lint:
-    name: Web lint (svelte-check + tsc)
+    name: Web lint and tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -114,6 +114,9 @@ jobs:
 
       - name: svelte-check + tsc
         run: npm run check
+
+      - name: Unit tests
+        run: npm run test:auth && npm run test:chat
 
   docker-build:
     name: Docker build verify

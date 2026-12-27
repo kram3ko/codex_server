@@ -10,7 +10,7 @@ Reply in whatever language the user wrote in. Don't switch.
 
 ## Runtime
 
-- Python **3.14 free-threaded** (no-GIL); deps must be nogil-compatible.
+- Python **3.15 free-threaded** (no-GIL); deps must be nogil-compatible.
 - Migrations: `alembic upgrade head`.
 - Service layout: `app/services/<resource>/{service.py, default.py, __init__.py}`.
 

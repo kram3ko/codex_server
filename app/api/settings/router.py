@@ -1,11 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 
+from app.api.session import signed_in_user
 from app.db.base import SessionLocal
 from app.models import Integration, TelegramChat, User, UserRole
-from app.services.auth.cookie import read_jwt
-from app.services.auth.default import auth_service
-from app.services.auth.service import InvalidToken
 from app.services.integrations.default import integration_service
 from app.services.integrations.schemas import ChatUpdate, IntegrationInput, IntegrationView
 from app.services.runtime_settings.default import runtime_settings_service
@@ -17,16 +15,8 @@ from app.services.users.schemas import UserProfile
 async def admin_session(request: Request) -> User:
     if request.method != "GET" and request.headers.get("x-settings-request") != "1":
         raise HTTPException(403, "Missing request verification header")
-    token = read_jwt(request.headers.get("cookie"))
-    if token is None:
-        raise HTTPException(401, "Sign in required")
-    try:
-        email = auth_service.validate_token(token)
-    except InvalidToken as exc:
-        raise HTTPException(401, "Session expired") from exc
-    async with SessionLocal() as db:
-        user = await user_service.get_by_email(db, email)
-    if user is None or user.role != UserRole.ADMIN:
+    user = await signed_in_user(request)
+    if user.role != UserRole.ADMIN:
         raise HTTPException(403, "Administrator access required")
     return user
 

@@ -6,6 +6,7 @@
   import type { Note } from "../../gen/codex/v1/notes_pb";
   import { notesClient } from "../../shared/lib/clients";
   import { formatTime } from "../../shared/lib/time";
+  import { codeCopy } from "../chat/codeCopy";
   import { renderMarkdown } from "../chat/markdown";
 
   let notes = $state<Note[]>([]);
@@ -141,7 +142,7 @@
 </script>
 
 <svelte:window onbeforeunload={beforeUnload} />
-<main class="notes-shell grid h-full min-h-0 grid-cols-[240px_minmax(0,1fr)]" class:showing-note={showingNote}>
+<main class={["notes-shell grid h-full min-h-0 grid-cols-[240px_minmax(0,1fr)]", { "showing-note": showingNote }]}>
   <aside class="notes-sidebar min-h-0">
     <div class="notes-toolbar flex h-12 items-center gap-2 px-3">
       <div class="relative flex-1">
@@ -167,8 +168,7 @@
       {#if !notes.length}<p class="p-3 text-sm text-[var(--notes-muted)]">{busy ? "Loading..." : "No notes found"}</p>{/if}
       {#each notes as note (note.id.toString())}
         <button
-          class="note-row mb-1 w-full rounded-md px-3 py-2 text-left transition"
-          class:selected={selected?.id === note.id}
+          class={["note-row mb-1 w-full rounded-md px-3 py-2 text-left transition", { selected: selected?.id === note.id }]}
           type="button"
           onclick={() => edit(note)}
         >
@@ -215,7 +215,7 @@
         <div class="mx-auto max-w-3xl">
           <h1 class="mb-3 break-words text-2xl font-semibold">{title || "Untitled"}</h1>
           <div class="mb-6 flex flex-wrap gap-2">{#each tagList as tag}<span class="note-tag">{tag}</span>{/each}</div>
-          <div class="markdown note-document break-words">{@html renderMarkdown(body)}</div>
+          <div class="markdown note-document break-words" {@attach codeCopy}>{@html renderMarkdown(body)}</div>
         </div>
       </article>
     {:else}

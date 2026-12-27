@@ -46,7 +46,6 @@ export default defineConfig(({ mode }) => {
         "/api": apiTarget,
         "/health": apiTarget,
         "/mcp": apiTarget,
-        "/generated": apiTarget,
         "/minio": {
           target: env.VITE_MINIO_TARGET ?? "http://minio:9000",
           changeOrigin: true,

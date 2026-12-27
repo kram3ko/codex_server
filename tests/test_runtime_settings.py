@@ -8,6 +8,7 @@ import pytest
 from app.models import RuntimeSetting, User, UserRole
 from app.services.runtime_settings.schemas import (
     MB,
+    Compaction,
     RuntimeSettings,
     TurnLimits,
     UserKind,
@@ -68,6 +69,30 @@ def test_row_roundtrip() -> None:
     assert RuntimeSettings.from_row(row) == RuntimeSettings(
         web_user=TurnLimits(active=4, hourly=50), tg_guest_max_upload_mb=7
     )
+
+
+def test_compaction_settings_survive_the_row() -> None:
+    chosen = Compaction(
+        token_limit=90_000, after_reply_percent=70, background=True, background_percent=50
+    )
+    row = RuntimeSetting(id=1)
+    RuntimeSettings(compaction=chosen).apply_to(row)
+    assert RuntimeSettings.from_row(row).compaction == chosen
+
+
+def test_compaction_left_at_its_defaults_keeps_codex_own_token_limit() -> None:
+    config = Compaction().thread_config()
+    assert "model_auto_compact_token_limit" not in config
+    assert config["model_post_turn_compact_threshold_percent"] == 0
+    assert config["features.async_compaction"] == {
+        "enabled": False,
+        "model_async_compact_threshold_percent": 65,
+    }
+
+
+def test_compaction_share_above_the_whole_context_is_refused() -> None:
+    with pytest.raises(ValueError):
+        Compaction(after_reply_percent=101)
 
 
 def test_rejects_upload_above_bot_api_ceiling() -> None:

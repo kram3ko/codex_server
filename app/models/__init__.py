@@ -16,6 +16,7 @@ from app.models.integration import Integration, TelegramChat
 from app.models.invite import Invite
 from app.models.message import Message
 from app.models.note import Note, Notebook
+from app.models.queued_message import QueuedMessage
 from app.models.runtime_setting import RuntimeSetting
 from app.models.turn import Turn
 from app.models.upload import Upload
@@ -35,6 +36,7 @@ __all__ = [
     "Note",
     "Notebook",
     "NotebookKind",
+    "QueuedMessage",
     "RuntimeSetting",
     "TelegramChat",
     "Turn",

@@ -36,11 +36,7 @@
   );
   const effortIsDefault = $derived(effortPref === DEFAULT);
   const shownEffort = $derived(effortIsDefault ? defaultEffort : effortPref);
-  const sliderIndex = $derived(Math.max(0, efforts.findIndex((e) => e.value === shownEffort)));
-  const sliderPercent = $derived(
-    efforts.length > 1 ? (sliderIndex / (efforts.length - 1)) * 100 : 0
-  );
-  const shownDescription = $derived(efforts[sliderIndex]?.description ?? "");
+  const shownDescription = $derived(efforts.find((e) => e.value === shownEffort)?.description ?? "");
 
   onMount(async () => {
     try {
@@ -92,11 +88,8 @@
     scheduleSave();
   }
 
-  function onSlider(event: Event) {
-    const idx = Number((event.currentTarget as HTMLInputElement).value);
-    const picked = efforts[idx];
-    if (!picked) return;
-    effortPref = picked.value;
+  function pickEffort(value: string) {
+    effortPref = value;
     scheduleSave();
   }
 
@@ -169,28 +162,19 @@
               {/if}
             </span>
           </div>
-          <input
-            class="slider w-full"
-            type="range"
-            min="0"
-            max={efforts.length - 1}
-            step="1"
-            value={sliderIndex}
-            style="--fill: {sliderPercent}%"
-            oninput={onSlider}
+          <select
+            class="picker-select w-full rounded-md px-2 py-1.5 text-[12px]"
             aria-label="Reasoning effort"
-          />
-          <div class="flex justify-between text-[9.5px] uppercase tracking-[0.06em] text-[var(--picker-muted)]">
+            value={shownEffort}
+            onchange={(e) => pickEffort(e.currentTarget.value)}
+          >
             {#each efforts as e (e.value)}
-              <span class:active={e.value === shownEffort} class="tick">
-                {e.value}{e.value === defaultEffort ? "*" : ""}
-              </span>
+              <option value={e.value}>{e.value}{e.value === defaultEffort ? " · default" : ""}</option>
             {/each}
-          </div>
+          </select>
           {#if shownDescription}
             <div class="text-[10px] leading-snug text-[var(--picker-muted)]">{shownDescription}</div>
           {/if}
-          <div class="text-[10px] text-[var(--picker-muted)]">* default for this model</div>
         </div>
       {/if}
     {/if}
@@ -255,52 +239,6 @@
   }
   .chip-off:hover {
     color: var(--color-accent);
-  }
-
-  .slider {
-    -webkit-appearance: none;
-    appearance: none;
-    height: 6px;
-    border-radius: 999px;
-    background: linear-gradient(
-      90deg,
-      var(--color-accent) 0%,
-      var(--color-accent) var(--fill),
-      var(--picker-track-bg) var(--fill),
-      var(--picker-track-bg) 100%
-    );
-    outline: none;
-    cursor: pointer;
-  }
-  .slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--color-surface);
-    border: 2px solid var(--color-accent);
-    box-shadow: 0 0 8px oklch(72% 0.18 175 / 0.45);
-    transition: transform 0.15s ease;
-  }
-  .slider::-webkit-slider-thumb:hover {
-    transform: scale(1.15);
-  }
-  .slider::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--color-surface);
-    border: 2px solid var(--color-accent);
-    box-shadow: 0 0 8px oklch(72% 0.18 175 / 0.45);
-  }
-
-  .tick {
-    transition: color 0.2s ease;
-  }
-  .tick.active {
-    color: var(--color-accent);
-    font-weight: 600;
   }
 
   .status {

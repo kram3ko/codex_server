@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     CODEX_APPROVAL_POLICY: str = "never"
     CODEX_SANDBOX: str = "danger-full-access"
     CODEX_REQUEST_TIMEOUT_SECONDS: float = 600.0
+    CODEX_BRIDGE_MAX_ANSWER_BYTES: int = 4 * 1024 * 1024
+    MESSAGE_QUEUE_MAX_PER_CHAT: int = Field(default=20, ge=1)
+    VOICE_CALL_MAX_SECONDS: int = Field(default=1800, ge=60)
     API_WORKERS: int = Field(default=2, ge=1)
     API_LOOP_STALL_SECONDS: float = Field(default=30.0, ge=0)
     CODEX_THREAD_REUSE_ENABLED: bool = True
@@ -113,6 +116,7 @@ class Settings(BaseSettings):
     TURN_STREAM_TTL_S: int = 86_400
     TURN_STREAM_TAIL_BLOCK_MS: int = 2000
     TG_WEBHOOK_URL: str = ""
+    TG_WEB_APP_MAX_AGE_SECONDS: int = Field(default=86400, ge=60)
     TG_WEBHOOK_SECRET: str = ""
 
     # --- Auth (email + password → JWT) ---

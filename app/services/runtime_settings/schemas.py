@@ -1,9 +1,15 @@
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import User, UserRole
-from app.models.runtime_setting import TG_BOT_API_DOWNLOAD_LIMIT_MB, RuntimeSetting
+from app.models.runtime_setting import (
+    ASYNC_COMPACT_PERCENT_DEFAULT,
+    COMPACT_PERCENT_MAX,
+    TG_BOT_API_DOWNLOAD_LIMIT_MB,
+    RuntimeSetting,
+)
 
 MB = 1024 * 1024
 
@@ -32,6 +38,44 @@ class TurnLimits(BaseModel):
 UNLIMITED = TurnLimits(active=0, hourly=0)
 
 
+class Compaction(BaseModel):
+    """When Codex shortens a thread's history by itself."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    token_limit: int = Field(
+        default=0, ge=0, description="Context tokens that trigger compaction; 0 — Codex default."
+    )
+    after_reply_percent: int = Field(
+        default=0,
+        ge=0,
+        le=COMPACT_PERCENT_MAX,
+        description="Compact after a reply once this share of the context is used; 0 — off.",
+    )
+    background: bool = Field(
+        default=False, description="Compact in the background while the turn goes on."
+    )
+    background_percent: int = Field(
+        default=ASYNC_COMPACT_PERCENT_DEFAULT,
+        ge=1,
+        le=COMPACT_PERCENT_MAX,
+        description="Share of the context that starts background compaction.",
+    )
+
+    def thread_config(self) -> dict[str, Any]:
+        """Dotted keys, deep-merged by Codex over its config.toml."""
+        config: dict[str, Any] = {
+            "features.async_compaction": {
+                "enabled": self.background,
+                "model_async_compact_threshold_percent": self.background_percent,
+            },
+            "model_post_turn_compact_threshold_percent": self.after_reply_percent,
+        }
+        if self.token_limit:
+            config["model_auto_compact_token_limit"] = self.token_limit
+        return config
+
+
 class RuntimeSettings(BaseModel):
     """Boundary DTO адмін-API ↔ строка `runtime_settings`."""
 
@@ -45,6 +89,7 @@ class RuntimeSettings(BaseModel):
         le=TG_BOT_API_DOWNLOAD_LIMIT_MB,
         description="Макс. розмір вкладення TG-гостя у MB; 0 — без ліміту (стеля Bot API 20).",
     )
+    compaction: Compaction = Compaction()
 
     @classmethod
     def from_row(cls, row: RuntimeSetting) -> RuntimeSettings:
@@ -52,6 +97,12 @@ class RuntimeSettings(BaseModel):
             web_user=TurnLimits(active=row.web_user_active, hourly=row.web_user_hourly),
             tg_guest=TurnLimits(active=row.tg_guest_active, hourly=row.tg_guest_hourly),
             tg_guest_max_upload_mb=row.tg_guest_max_upload_mb,
+            compaction=Compaction(
+                token_limit=row.auto_compact_token_limit,
+                after_reply_percent=row.post_turn_compact_percent,
+                background=row.async_compact_enabled,
+                background_percent=row.async_compact_percent,
+            ),
         )
 
     def apply_to(self, row: RuntimeSetting) -> None:
@@ -60,6 +111,10 @@ class RuntimeSettings(BaseModel):
         row.tg_guest_active = self.tg_guest.active
         row.tg_guest_hourly = self.tg_guest.hourly
         row.tg_guest_max_upload_mb = self.tg_guest_max_upload_mb
+        row.auto_compact_token_limit = self.compaction.token_limit
+        row.post_turn_compact_percent = self.compaction.after_reply_percent
+        row.async_compact_enabled = self.compaction.background
+        row.async_compact_percent = self.compaction.background_percent
 
     def turn_limits(self, kind: UserKind) -> TurnLimits:
         match kind:

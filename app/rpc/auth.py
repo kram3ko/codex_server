@@ -20,7 +20,9 @@ from app.models import UserRole
 from app.rpc._auth import jwt_subject
 from app.services.auth import throttle
 from app.services.auth.cookie import build_clear_cookie, build_set_cookie
-from app.services.auth.default import auth_service
+from app.services.auth.default import auth_service, telegram_web_app_auth
+from app.services.auth.subject import telegram_subject
+from app.services.auth.telegram_web_app import InvalidLaunchData
 from app.services.invites.default import invite_service
 from app.services.invites.service import InviteExpired, InviteNotFound, InviteUsed
 from app.services.users.default import user_service
@@ -77,6 +79,36 @@ class AuthRPC(AuthProtocol):
 
         await throttle.clear(ip)
         access_token, expires_in = auth_service.issue_token(email)
+        _set_jwt_cookie(ctx, access_token, expires_in)
+        return auth_pb2.LoginResponse(
+            access_token=access_token,
+            token_type="Bearer",
+            expires_in=expires_in,
+        )
+
+    @override
+    async def telegram_login(
+        self,
+        request: auth_pb2.TelegramLoginRequest,
+        ctx: RequestContext,
+    ) -> auth_pb2.LoginResponse:
+        ip = _client_ip(ctx)
+        try:
+            await throttle.check(ip)
+        except throttle.LoginThrottled as exc:
+            raise ConnectError(Code.RESOURCE_EXHAUSTED, str(exc)) from exc
+        try:
+            tg_user_id = telegram_web_app_auth.user_id(request.init_data)
+        except InvalidLaunchData as exc:
+            await throttle.register_failure(ip)
+            raise ConnectError(Code.UNAUTHENTICATED, str(exc)) from exc
+        subject = telegram_subject(tg_user_id)
+        async with SessionLocal() as db:
+            # Only people the bot already knows; the Mini App adds no one.
+            if await user_service.get_by_subject(db, subject) is None:
+                raise ConnectError(Code.PERMISSION_DENIED, "write to the bot first")
+        await throttle.clear(ip)
+        access_token, expires_in = auth_service.issue_token(subject)
         _set_jwt_cookie(ctx, access_token, expires_in)
         return auth_pb2.LoginResponse(
             access_token=access_token,

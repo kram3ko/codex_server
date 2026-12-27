@@ -15,6 +15,8 @@ message User {
   google.protobuf.Timestamp created_at = 5;
   // StrEnum value: "USER" або "ADMIN" — frontend conditionally renders Admin tab.
   string role = 6;
+  // May start a voice call: administrators always, others once granted.
+  bool can_call = 7;
 }
 
 message MeRequest {}

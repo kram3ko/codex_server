@@ -4,7 +4,7 @@ import hashlib
 import secrets
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -18,6 +18,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Integration
+from app.services.http.default import http_client
 from app.services.integrations.crypto import SecretCipher
 from app.services.integrations.schemas import (
     IntegrationInput,
@@ -155,10 +156,9 @@ class IntegrationService:
             path = "/api/v4/user"
             headers = {"PRIVATE-TOKEN": value}
         try:
-            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-                response = await client.get(f"https://{host}{path}", headers=headers)
-                response.raise_for_status()
-        except httpx.HTTPError as exc:
+            response = await http_client.current().get(f"https://{host}{path}", headers=headers)
+            response.raise_for_status()
+        except httpx2.HTTPError as exc:
             raise ValueError(
                 "Provider connection failed; check host, token and permissions"
             ) from exc

@@ -11,15 +11,28 @@ from app.rpc._mappers import to_struct, to_ts
 from app.services.codex.events import (
     Attachment,
     ChatEvent,
+    DiffEvent,
     DoneEvent,
     ErrorEvent,
+    OutputEvent,
+    PlanEvent,
+    PlanStepStatus,
+    QuestionEvent,
+    ReasoningEvent,
     TokenEvent,
     ToolCallEvent,
     ToolResultEvent,
 )
 from app.services.codex_usage.service import CodexUsage, UsageWindow
+from app.utils.paths import GENERATED_IMAGES_DIR
 
 log = structlog.get_logger(__name__)
+
+_PLAN_STATUS_TO_PB: dict[PlanStepStatus, chat_pb2.PlanStepStatus] = {
+    PlanStepStatus.PENDING: chat_pb2.PLAN_STEP_STATUS_PENDING,
+    PlanStepStatus.IN_PROGRESS: chat_pb2.PLAN_STEP_STATUS_IN_PROGRESS,
+    PlanStepStatus.COMPLETED: chat_pb2.PLAN_STEP_STATUS_COMPLETED,
+}
 
 # Presigned S3/MinIO URLs leak access key + signature + path в error-стрінгах.
 # Token-replace перед видачею клієнту; raw — у structlog для debugging.
@@ -28,7 +41,8 @@ _REDACTED_URL = "[link expired or unavailable]"
 
 # Image generation file path → public web URL (рендериться під час stream'у
 # без чекання S3 persist).
-_GENERATED_PREFIX = "/home/codex/.codex/generated_images/"
+_GENERATED_PREFIX = f"{GENERATED_IMAGES_DIR}/"
+_GENERATED_URL_PREFIX = "/api/generated/"
 
 
 def redact_for_user(text: str, *, source: str) -> str:
@@ -43,7 +57,7 @@ def redact_for_user(text: str, *, source: str) -> str:
 def attachment_to_pb(attachment: Attachment) -> chat_pb2.Attachment:
     source = attachment.source
     if source.startswith(_GENERATED_PREFIX):
-        source = "/generated/" + source[len(_GENERATED_PREFIX) :]
+        source = _GENERATED_URL_PREFIX + source[len(_GENERATED_PREFIX) :]
     return chat_pb2.Attachment(
         kind=attachment.kind.value,
         source=source,
@@ -80,6 +94,32 @@ def chat_event_to_pb(event: ChatEvent) -> chat_pb2.ChatEvent:
                 if error.code is not None:
                     pb.error.code = error.code
             return chat_pb2.ChatEvent(tool_result=pb)
+        case ReasoningEvent(delta=delta):
+            return chat_pb2.ChatEvent(reasoning=chat_pb2.ReasoningEvent(delta=delta))
+        case PlanEvent(steps=steps, explanation=explanation):
+            return chat_pb2.ChatEvent(
+                plan=chat_pb2.PlanEvent(
+                    steps=[
+                        chat_pb2.PlanStep(step=s.step, status=_PLAN_STATUS_TO_PB[s.status])
+                        for s in steps
+                    ],
+                    explanation=explanation,
+                )
+            )
+        case OutputEvent(delta=delta, command_id=command_id):
+            return chat_pb2.ChatEvent(
+                output=chat_pb2.OutputEvent(delta=delta, command_id=command_id)
+            )
+        case DiffEvent(diff=diff, truncated=truncated):
+            return chat_pb2.ChatEvent(diff=chat_pb2.DiffEvent(diff=diff, truncated=truncated))
+        case QuestionEvent(questions=questions):
+            return chat_pb2.ChatEvent(
+                question=chat_pb2.QuestionEvent(
+                    questions=[
+                        chat_pb2.AgentQuestion(title=q.title, options=q.options) for q in questions
+                    ]
+                )
+            )
         case ErrorEvent(code=code, detail=detail):
             redacted = redact_for_user(detail, source="error_event") if detail else detail
             return error_event(code, redacted)

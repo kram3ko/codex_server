@@ -1,11 +1,10 @@
-/* Base reset + page background layers (image + mesh) + scrollbar. */
+/* Base reset, page backdrop and scrollbar. */
 
 :root {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: 16.5px;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "kern";
+  font-size: 16px;
   font-optical-sizing: auto;
   font-kerning: normal;
   -webkit-font-smoothing: antialiased;
@@ -19,52 +18,39 @@ body,
   min-height: 100%;
 }
 
-html {
-  background: var(--color-bg);
-}
-
 body {
   margin: 0;
-  position: relative;
-  background: transparent;
-  line-height: 1.58;
-  letter-spacing: 0;
+  line-height: 1.5;
 }
 
-/* Hero image backdrop (з /public/bg.jpg). z-index -2 — под mesh-gradient. */
+/* Dimmed far enough that message text set straight on the page stays readable. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  z-index: -2;
-  background: var(--bg-image, none) center/cover no-repeat;
-  filter: blur(3px) saturate(115%) brightness(0.5);
-  opacity: 0.65;
-  pointer-events: none;
-}
-
-/* Mesh gradient — 3 кольорові blobs над image, під контентом. */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
   z-index: -1;
+  background: var(--backdrop-image) center / cover no-repeat;
+  filter: blur(var(--backdrop-blur)) brightness(var(--backdrop-brightness));
+  opacity: var(--backdrop-opacity);
   pointer-events: none;
-  background:
-    radial-gradient(900px 700px at 12% 18%, oklch(70% 0.18 175 / 0.18), transparent 60%),
-    radial-gradient(800px 600px at 88% 72%, oklch(64% 0.16 230 / 0.14), transparent 60%),
-    radial-gradient(950px 750px at 60% 110%, oklch(60% 0.16 320 / 0.10), transparent 60%);
 }
 
-:root[data-theme="light"] body::before {
-  filter: blur(3px) saturate(110%) brightness(1.05);
-  opacity: 0.4;
-}
+/* In the base layer, so utilities on a control (text size, outline) still apply. */
+@layer base {
+  button,
+  textarea,
+  input {
+    font: inherit;
+  }
 
-button,
-textarea,
-input {
-  font: inherit;
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 code,
@@ -73,7 +59,6 @@ samp,
 pre {
   font-family: var(--font-mono);
   font-feature-settings: "liga" 0, "calt" 0;
-  font-size-adjust: 0.52;
 }
 
 * {
@@ -91,7 +76,7 @@ pre {
   background-clip: padding-box;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: var(--color-accent);
+  background: var(--color-text-muted);
   background-clip: padding-box;
   border: 2px solid transparent;
 }

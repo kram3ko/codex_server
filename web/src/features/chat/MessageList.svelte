@@ -1,15 +1,22 @@
 <script lang="ts">
-  import { Sparkles, UserRound } from "lucide-svelte";
+  import { ArrowDown, Sparkles } from "lucide-svelte";
   import { tick } from "svelte";
 
   import type { Attachment as ChatAttachment } from "../../gen/codex/v1/chat_pb";
   import type { Message as ChatMessage } from "../../gen/codex/v1/message_pb";
+  import Activity from "./Activity.svelte";
   import Attachment from "./Attachment.svelte";
-  import CompletedTools from "./CompletedTools.svelte";
-  import { clientIdOf, type ScrollIntent, type ScrollTarget } from "./liveTurn";
+  import { hasProgress, type LiveProgress } from "./liveProgress";
+  import LiveProgressView from "./LiveProgress.svelte";
+  import { clientIdOf, ROLE_USER, type ScrollIntent, type ScrollTarget } from "./liveTurn";
   import Message from "./Message.svelte";
+  import QuestionCard from "./QuestionCard.svelte";
+  import { isReviewRequest } from "./reviewReport";
   import type { ToolEvent } from "./toolEvent";
-  import ToolCall from "./ToolCall.svelte";
+
+  const JUMP_BUTTON_DISTANCE_PX = 240;
+  // Rows not stored yet carry negative ids.
+  const NO_ID = 0n;
 
   let {
     chatId,
@@ -18,25 +25,38 @@
     streamingClientId,
     tools,
     attachments,
+    progress,
     draftStartedAt,
     lastActivityAt,
     idleTimeoutMs,
+    loading = false,
     loadingOlder = false,
     hasMoreOlder = false,
-    onloadolder
+    onloadolder,
+    onbranch,
+    onrevert,
+    onanswer
   }: {
+    /** The first page of the chat is still on its way. */
+    loading?: boolean;
     chatId: bigint | null;
     messages: ChatMessage[];
     scrollIntent: ScrollIntent;
     streamingClientId: string | null;
     tools: ToolEvent[];
     attachments: ChatAttachment[];
+    progress: LiveProgress;
     draftStartedAt?: number;
     lastActivityAt?: number;
     idleTimeoutMs?: number;
     loadingOlder?: boolean;
     hasMoreOlder?: boolean;
     onloadolder?: () => void;
+    /** Absent while a turn runs: a chat is cut only between turns. */
+    onbranch?: (message: ChatMessage) => void;
+    onrevert?: (message: ChatMessage) => void;
+    /** Sends the user's answer to what the agent asked. */
+    onanswer?: (text: string) => void;
   } = $props();
 
   function messageKey(message: ChatMessage): string {
@@ -46,10 +66,9 @@
   let container = $state<HTMLDivElement | null>(null);
   let topSentinel = $state<HTMLDivElement | null>(null);
   let stickToBottom = $state(true);
+  let farFromBottom = $state(false);
 
-  const runningTools = $derived(tools.filter((t) => t.status === "running"));
-  const completedTools = $derived(tools.filter((t) => t.status !== "running"));
-  const currentToolName = $derived(runningTools[0]?.name);
+  const currentToolName = $derived(tools.find((t) => t.status === "running")?.name);
 
   let lastScrollTop = 0;
   let lastMessagesLen = 0;
@@ -68,6 +87,7 @@
   function onscroll() {
     if (!container) return;
     const { scrollTop, scrollHeight, clientHeight } = container;
+    farFromBottom = scrollHeight - scrollTop - clientHeight > JUMP_BUTTON_DISTANCE_PX;
     if (scrollTop < lastScrollTop) {
       stickToBottom = false;
     } else if (scrollHeight - scrollTop - clientHeight < 50) {
@@ -79,6 +99,11 @@
   function scrollToBottom() {
     if (!container) return;
     container.scrollTop = container.scrollHeight;
+  }
+
+  function jumpToLatest() {
+    stickToBottom = true;
+    scrollToBottom();
   }
 
   function scrollToStream() {
@@ -150,6 +175,7 @@
     void messages;
     void tools;
     void attachments;
+    void progress;
     void scrollIntent;
     if (scrollAnchor && container) {
       const anchor = scrollAnchor;
@@ -172,64 +198,70 @@
   });
 </script>
 
-<div
-  bind:this={container}
-  {onscroll}
-  class="min-h-0 flex-1 overflow-y-auto px-5 py-4"
->
-  <div class="mx-auto flex max-w-5xl flex-col gap-4">
-    <!-- Sentinel for IntersectionObserver — triggers loadOlder when visible. -->
+<div class="relative min-h-0 flex-1">
+{#if messages.length === 0 && !loading}
+  <div class="pointer-events-none absolute inset-0 grid place-items-center px-6">
+    <div class="text-center">
+      <div class="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-[var(--color-accent)] text-[var(--color-on-accent)]"><Sparkles size={22} /></div>
+      <h2 class="text-2xl font-semibold tracking-tight">What are we working on?</h2>
+      <p class="mt-2 text-sm text-[var(--color-text-muted)]">Ask a question, attach a file or record a voice message.</p>
+    </div>
+  </div>
+{/if}
+<div bind:this={container} {onscroll} class="h-full overflow-y-auto px-4 py-6 md:px-6">
+  <div class="mx-auto flex max-w-reading flex-col gap-3">
     <div bind:this={topSentinel} aria-hidden="true"></div>
     {#if loadingOlder}
-      <div class="grid place-items-center py-2 text-[11px] text-[var(--color-text-muted)]">
-        loading older…
-      </div>
+      <div class="grid place-items-center text-xs text-[var(--color-text-muted)]">Loading earlier messages…</div>
     {/if}
-    {#each messages as message (messageKey(message))}
-      {@const streaming = clientIdOf(message) === streamingClientId}
-      {@const isUser = message.role === 1}
+    {#each messages as message, index (messageKey(message))}
+      {const streaming = $derived(clientIdOf(message) === streamingClientId)}
+      {const isUser = $derived(message.role === ROLE_USER)}
+      {const stored = $derived(message.id > NO_ID)}
+      {const answersReview = $derived(!isUser && isReviewRequest(messages[index - 1]?.meta))}
       <article
         data-streaming={streaming ? "true" : undefined}
-        class="msg-in flex gap-3 {isUser ? 'justify-end' : 'justify-start'}"
+        class="msg-in flex min-w-0 flex-col gap-2 {isUser ? 'items-end' : 'items-stretch'}"
       >
-        {#if !isUser}
-          <div
-            class="mt-1 grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[oklch(72%_0.18_175)] to-[oklch(64%_0.16_320)] text-[var(--color-bg)] shadow-md shadow-[oklch(72%_0.18_175/0.25)] {streaming ? 'animate-pulse-glow' : ''}"
-          >
-            <Sparkles size={15} strokeWidth={2.5} />
+        {#if streaming && hasProgress(progress)}
+          <LiveProgressView {progress} />
+        {/if}
+        {#if streaming && tools.length}
+          <Activity {tools} />
+        {/if}
+        <Message
+          {message}
+          {streaming}
+          startedAt={streaming ? draftStartedAt : undefined}
+          lastActivityAt={streaming ? lastActivityAt : undefined}
+          idleTimeoutMs={streaming ? idleTimeoutMs : undefined}
+          currentToolName={streaming ? currentToolName : undefined}
+          onbranch={stored && onbranch ? () => onbranch(message) : undefined}
+          onrevert={stored && isUser && onrevert ? () => onrevert(message) : undefined}
+          {answersReview}
+        />
+        {#if streaming && attachments.length}
+          <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+            {#each attachments as attachment (`${attachment.kind}:${attachment.source}`)}
+              <Attachment {attachment} />
+            {/each}
           </div>
         {/if}
-        <div class="flex min-w-0 max-w-bubble flex-col gap-2">
-          <Message
-            {message}
-            {streaming}
-            startedAt={streaming ? draftStartedAt : undefined}
-            lastActivityAt={streaming ? lastActivityAt : undefined}
-            idleTimeoutMs={streaming ? idleTimeoutMs : undefined}
-            currentToolName={streaming ? currentToolName : undefined}
-          />
-          {#if streaming && tools.length}
-            <div class="space-y-2">
-              {#each runningTools as tool (tool.id)}
-                <ToolCall event={tool} />
-              {/each}
-              <CompletedTools tools={completedTools} />
-            </div>
-          {/if}
-          {#if streaming && attachments.length}
-            <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {#each attachments as attachment (`${attachment.kind}:${attachment.source}`)}
-                <Attachment {attachment} />
-              {/each}
-            </div>
-          {/if}
-        </div>
-        {#if isUser}
-          <div class="mt-1 grid size-8 shrink-0 place-items-center rounded-lg border border-[oklch(70%_0.16_230/0.35)] bg-[var(--color-user-soft)] text-[var(--color-user)]">
-            <UserRound size={15} />
-          </div>
+        {#if streaming && progress.questions.length && onanswer}
+          <QuestionCard questions={progress.questions} {onanswer} />
         {/if}
       </article>
     {/each}
   </div>
+</div>
+  {#if farFromBottom}
+    <button
+      class="glass absolute bottom-3 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full shadow-[var(--shadow-popover)]"
+      title="Jump to the latest message"
+      type="button"
+      onclick={jumpToLatest}
+    >
+      <ArrowDown size={16} />
+    </button>
+  {/if}
 </div>

@@ -15,7 +15,6 @@ from contextlib import asynccontextmanager
 import sentry_sdk
 import structlog
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.asyncio import AsyncioIntegration
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
@@ -24,6 +23,7 @@ from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 
 from app.api.files import router as files_router
+from app.api.generated import router as generated_router
 from app.api.health import router as health_router
 from app.api.settings import router as settings_router
 from app.api.tg_webhook import router as tg_webhook_router
@@ -53,12 +53,14 @@ if settings.SENTRY_DSN:
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1.admin_connect import AdminServiceASGIApplication
 from app.grpc_generated.codex.v1.auth_connect import AuthServiceASGIApplication
+from app.grpc_generated.codex.v1.call_connect import CallServiceASGIApplication
 from app.grpc_generated.codex.v1.chat_connect import ChatServiceASGIApplication
 from app.grpc_generated.codex.v1.codex_connect import CodexServiceASGIApplication
 from app.grpc_generated.codex.v1.common_connect import HealthServiceASGIApplication
 from app.grpc_generated.codex.v1.event_connect import EventServiceASGIApplication
 from app.grpc_generated.codex.v1.message_connect import MessageServiceASGIApplication
 from app.grpc_generated.codex.v1.notes_connect import NotesServiceASGIApplication
+from app.grpc_generated.codex.v1.queue_connect import QueueServiceASGIApplication
 from app.grpc_generated.codex.v1.uploads_connect import UploadsServiceASGIApplication
 from app.grpc_generated.codex.v1.user_connect import UserServiceASGIApplication
 from app.http_runtime import worker_lifecycle
@@ -66,12 +68,14 @@ from app.mcp import mcp_endpoint, mcp_http_app
 from app.models import UserRole
 from app.rpc.admin import AdminRPC
 from app.rpc.auth import AuthRPC
+from app.rpc.call import CallRPC
 from app.rpc.chat import ChatRPC
 from app.rpc.codex import CodexRPC
 from app.rpc.event import EventRPC
 from app.rpc.health import HealthRPC
 from app.rpc.message import MessageRPC
 from app.rpc.notes import NotesRPC
+from app.rpc.queue import QueueRPC
 from app.rpc.router import ConnectRouter
 from app.rpc.uploads import UploadsRPC
 from app.rpc.user import UserRPC
@@ -79,6 +83,7 @@ from app.services.auth.default import auth_service
 from app.services.cache.default import binary_cache, cache
 from app.services.codex_usage.poller import bootstrap_usage
 from app.services.errors.default import bugsink_client
+from app.services.http.default import http_client
 from app.services.integrations.default import integration_service
 from app.services.turns.recovery import lease_expired_listener, reconcile_stale_turns
 from app.services.users.default import user_service
@@ -124,7 +129,7 @@ async def lifespan(_app: FastAPI):
             await bot_service.stop()
             tg_bot_service.discard()
             mcp_http_app.discard()
-            for scoped in (bugsink_client, cache, binary_cache):
+            for scoped in (bugsink_client, http_client, cache, binary_cache):
                 client = scoped.discard()
                 if client is not None:
                     await client.aclose()
@@ -187,21 +192,16 @@ connect_router = ConnectRouter(
         MessageServiceASGIApplication(MessageRPC()),
         EventServiceASGIApplication(EventRPC()),
         NotesServiceASGIApplication(NotesRPC()),
+        QueueServiceASGIApplication(QueueRPC()),
+        CallServiceASGIApplication(CallRPC()),
         UploadsServiceASGIApplication(
             UploadsRPC(), read_max_bytes=settings.UPLOAD_MESSAGE_MAX_BYTES
         ),
     ]
 )
 app.include_router(settings_router)
+app.include_router(generated_router)
 app.mount("/api", connect_router)
-
-# Codex image_generation outputs — read-only mount від sidecar'а; web
-# рендерить картинки одразу під час streaming'у, без чекання S3 persist.
-app.mount(
-    "/generated",
-    StaticFiles(directory="/home/codex/.codex/generated_images"),
-    name="generated",
-)
 
 # FastMCP streamable-HTTP — URL: /mcp/streamable.
 app.mount("/mcp", mcp_endpoint)

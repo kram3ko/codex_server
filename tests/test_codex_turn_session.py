@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from app.services.codex.review import ReviewKind, ReviewTarget
 from app.services.codex.shared import Method
 from app.services.codex.thread import CodexThreadSession
 from app.services.codex.transport import AppServerClient, AppServerError
@@ -135,3 +136,22 @@ async def test_thread_params_omit_config_when_unset() -> None:
     transport = _ScriptedTransport(lambda _m, _p: {"thread": {"id": "t-new"}})
     await _thread_session(transport, initial_thread_id=None).ensure_thread()
     assert "config" not in transport.calls[0][1]
+
+
+async def test_a_review_turn_starts_codex_review_instead_of_a_turn() -> None:
+    def script(method: str, _params: dict[str, Any]) -> Any:
+        if method != Method.REVIEW_START:
+            return {"thread": {"id": "t1"}}
+        raise AppServerError(-32603, "stop after the start request")
+
+    transport = _ScriptedTransport(script)
+    review = ReviewTarget(kind=ReviewKind.BASE_BRANCH, branch="main")
+
+    events = [event async for event in _session(transport).run_turn("ignored", review=review)]
+
+    assert transport.calls[-1] == (
+        Method.REVIEW_START,
+        {"threadId": "t1", "target": {"type": "baseBranch", "branch": "main"}},
+    )
+    assert all(method != Method.TURN_START for method, _ in transport.calls)
+    assert len(events) == 1

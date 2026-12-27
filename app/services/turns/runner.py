@@ -13,9 +13,10 @@ import structlog
 
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2
-from app.models import TurnStatus
+from app.models import Message, TurnStatus
 from app.services import rate_limit
 from app.services.codex.error_codes import CodexErrorCode
+from app.services.codex.review import ReviewTarget
 from app.services.codex.runner import open_codex_turn
 from app.services.codex.sidecar import SidecarName
 from app.services.turns import lease, locks
@@ -94,6 +95,8 @@ async def execute_turn_inner(
             await rate_limit.release_bound_turn(turn_id)
             return
         rl_user = await user_service.get(db, turn.user_id)
+        asked = await db.get(Message, turn.user_message_id)
+        review = ReviewTarget.from_meta(asked.meta if asked else None)
     if rl_user is None:
         log.error("turn_runner_user_missing", turn_id=turn_id, user_id=turn.user_id)
         return
@@ -160,6 +163,7 @@ async def execute_turn_inner(
                     client_id=client_id,
                     turn_id=turn_id,
                     sidecar=sidecar,
+                    review=review,
                 ):
                     kind = event.WhichOneof("kind")
                     if ownership_lost.is_set() and kind != "done":

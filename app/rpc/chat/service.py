@@ -3,7 +3,6 @@
 
 import contextlib
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
 from typing import Any, override
 
 import structlog
@@ -11,10 +10,10 @@ import websockets
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
+from pydantic import ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from taskiq.exceptions import TaskiqError
 
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2, common_pb2
@@ -23,7 +22,6 @@ from app.http_runtime import draining
 from app.models import (
     TURN_TERMINAL_STATUSES,
     ChatSource,
-    EventKind,
     Message,
     MessageRole,
     Turn,
@@ -33,28 +31,29 @@ from app.models import (
 )
 from app.rpc._auth import require_user
 from app.rpc._mappers import chat_to_pb, message_to_pb
+from app.rpc.chat import manage
 from app.rpc.chat.guards import load_chat_owned, resolve_limit
 from app.rpc.chat.mappers import codex_usage_to_pb, error_event
-from app.rpc.chat.uploads import ResolvedUploads, resolve_uploads
 from app.services import chat_activity, rate_limit
 from app.services.cache.default import cache
 from app.services.chats.default import chat_service
 from app.services.codex import codex_remote
 from app.services.codex.client import StaleSidecarTurnError
 from app.services.codex.error_codes import CodexErrorCode
+from app.services.codex.review import ReviewKind, ReviewTarget
 from app.services.codex.runner import quarantine_thread
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
 from app.services.codex_usage import poller as usage_poller
-from app.services.events.default import event_service
 from app.services.messages.default import message_service
 from app.services.turns import lease as turn_lease
+from app.services.turns.attachments import UploadMissing
 from app.services.turns.default import turn_service, turn_stream
+from app.services.turns.launch import EnqueueFailed, PreparedTurn
 from app.services.turns.recovery import reconcile_if_stale, recover_turn
-from app.services.turns.schemas import TurnCreate, TurnRow
-from app.services.turns.tasks import execute_turn
-from app.services.uploads.default import workspace_uploads
-from app.worker import enqueue_broker
+from app.services.turns.schemas import TurnRow
+from app.services.turns.tasks import turn_launcher
+from app.services.voice_calls.default import call_lock
 
 # OS / WS / JSON-RPC / connect-timeout — типовий network-помилковий пакет.
 # How often an idle stream looks at the drain flag, so a stop is not left
@@ -68,19 +67,14 @@ _CONTROL_RPC_ERRORS = (
     TimeoutError,
 )
 
+_REVIEW_KIND_FROM_PB = {
+    chat_pb2.REVIEW_KIND_UNCOMMITTED: ReviewKind.UNCOMMITTED,
+    chat_pb2.REVIEW_KIND_BASE_BRANCH: ReviewKind.BASE_BRANCH,
+    chat_pb2.REVIEW_KIND_COMMIT: ReviewKind.COMMIT,
+    chat_pb2.REVIEW_KIND_CUSTOM: ReviewKind.CUSTOM,
+}
+
 log = structlog.get_logger(__name__)
-
-
-@dataclass(frozen=True)
-class _PreparedRunTurn:
-    chat_id: int
-    user_id: int
-    text: str
-    uploads: ResolvedUploads
-    voice_reply: bool
-    has_uploads: bool
-    sidecar: SidecarName
-    client_id: str | None
 
 
 class ChatRPC(ChatProtocol):
@@ -94,12 +88,42 @@ class ChatRPC(ChatProtocol):
         limit = resolve_limit(request.pagination)
         async with SessionLocal() as db:
             chats = await chat_service.list_for_user(
-                db, user.id, limit=limit, source=ChatSource.WEB
+                db, user.id, limit=limit, source=ChatSource.WEB, archived=request.archived
             )
             active_by_chat = await turn_service.active_ids_by_chat_for_user(db, user.id)
         return chat_pb2.ListChatsResponse(
             chats=[chat_to_pb(c, active_turn_id=active_by_chat.get(c.id)) for c in chats]
         )
+
+    @override
+    async def set_chat_pinned(
+        self, request: chat_pb2.SetChatPinnedRequest, ctx: RequestContext
+    ) -> chat_pb2.Chat:
+        return await manage.set_pinned(await require_user(ctx), request.chat_id, request.pinned)
+
+    @override
+    async def set_chat_archived(
+        self, request: chat_pb2.SetChatArchivedRequest, ctx: RequestContext
+    ) -> chat_pb2.Chat:
+        return await manage.set_archived(await require_user(ctx), request.chat_id, request.archived)
+
+    @override
+    async def search_chats(
+        self, request: chat_pb2.SearchChatsRequest, ctx: RequestContext
+    ) -> chat_pb2.SearchChatsResponse:
+        return await manage.search(await require_user(ctx), request)
+
+    @override
+    async def fork_chat(
+        self, request: chat_pb2.ForkChatRequest, ctx: RequestContext
+    ) -> chat_pb2.Chat:
+        return await manage.fork(await require_user(ctx), request.chat_id, request.message_id)
+
+    @override
+    async def revert_chat(
+        self, request: chat_pb2.RevertChatRequest, ctx: RequestContext
+    ) -> chat_pb2.RevertChatResponse:
+        return await manage.revert(await require_user(ctx), request.chat_id, request.message_id)
 
     @override
     async def create_chat(
@@ -184,7 +208,11 @@ class ChatRPC(ChatProtocol):
     ) -> AsyncIterator[chat_pb2.ChatEvent]:
         user = await require_user(ctx)
         text = request.text.strip()
-        if not text and not request.upload_ids:
+        try:
+            review = _review_of(request)
+        except ValidationError as exc:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(exc)) from exc
+        if not text and not request.upload_ids and review is None:
             yield error_event(CodexErrorCode.EMPTY_TEXT, "text is required")
             return
 
@@ -197,25 +225,27 @@ class ChatRPC(ChatProtocol):
         worker_owns_rate_limit = False
         bound_turn_id: int | None = None
         try:
-            prepared = await _prepare_run_turn(request, text, user)
+            prepared = await _prepare_run_turn(request, text, user, review)
 
             active_event = await _handle_active_turn(prepared)
             if active_event is not None:
                 yield active_event
                 return
 
-            turn, create_error = await _create_web_turn(prepared)
-            if create_error is not None:
-                yield create_error
+            turn = await _create_web_turn(prepared)
+            if turn is None:
+                yield error_event(
+                    CodexErrorCode.TURN_BUSY, "another turn is starting for this chat"
+                )
                 return
-            assert turn is not None  # narrowed by union discriminator вище
 
             await rate_limit.bind_turn(user, turn.id)
             bound_turn_id = turn.id
 
-            enqueue_error = await _enqueue_turn(turn, prepared)
-            if enqueue_error is not None:
-                yield enqueue_error
+            try:
+                await turn_launcher.enqueue(turn.id, prepared)
+            except EnqueueFailed as exc:
+                yield error_event(CodexErrorCode.CODEX_ERROR, f"enqueue failed: {exc}")
                 return
             worker_owns_rate_limit = True
 
@@ -460,26 +490,20 @@ async def _prepare_run_turn(
     request: chat_pb2.RunTurnRequest,
     text: str,
     user: User,
-) -> _PreparedRunTurn:
+    review: ReviewTarget | None,
+) -> PreparedTurn:
     chat_id = await _resolve_web_chat(request, user.id)
-    sidecar = SidecarName.ADMIN if user.role is UserRole.ADMIN else SidecarName.GUEST
-
-    uploads = await resolve_uploads(list(request.upload_ids), user_id=user.id, chat_id=chat_id)
-    if not text and (uploads.image_urls or uploads.file_paths):
-        text = "Open the attached files and answer based on them."
-    mentions = workspace_uploads.format_mentions(uploads.file_paths)
-    if mentions:
-        text = f"{text}\n\n{mentions}" if text else mentions
-    return _PreparedRunTurn(
-        chat_id=chat_id,
-        user_id=user.id,
-        text=text,
-        uploads=uploads,
-        voice_reply=bool(uploads.audio_ids),
-        has_uploads=bool(uploads.image_urls or uploads.file_paths or uploads.audio_ids),
-        sidecar=sidecar,
-        client_id=request.client_id or None,
-    )
+    try:
+        return await turn_launcher.prepare(
+            chat_id=chat_id,
+            user=user,
+            text=text,
+            upload_ids=list(request.upload_ids),
+            client_id=request.client_id or None,
+            review=review,
+        )
+    except UploadMissing as exc:
+        raise ConnectError(Code.NOT_FOUND, str(exc)) from exc
 
 
 def _chat_activity_to_pb(payload: dict[str, Any]) -> chat_pb2.ChatActivityEvent | None:
@@ -501,7 +525,9 @@ def _chat_activity_to_pb(payload: dict[str, Any]) -> chat_pb2.ChatActivityEvent 
     )
 
 
-async def _handle_active_turn(prepared: _PreparedRunTurn) -> chat_pb2.ChatEvent | None:
+async def _handle_active_turn(prepared: PreparedTurn) -> chat_pb2.ChatEvent | None:
+    if await call_lock.held(prepared.chat_id):
+        return error_event(CodexErrorCode.TURN_BUSY, "a voice call is on in this chat")
     async with SessionLocal() as db:
         active = await turn_service.get_active_for_chat(db, prepared.chat_id)
     if active is not None and await reconcile_if_stale(active):
@@ -524,8 +550,8 @@ async def _handle_active_turn(prepared: _PreparedRunTurn) -> chat_pb2.ChatEvent 
             CodexErrorCode.TURN_BUSY,
             "another turn is starting for this chat",
         )
-    if prepared.has_uploads:
-        log.warning("turn_active_with_uploads", chat_id=prepared.chat_id)
+    if not prepared.steerable:
+        log.warning("turn_active_not_steerable", chat_id=prepared.chat_id)
         return error_event(
             CodexErrorCode.TURN_BUSY,
             "previous turn still finishing — retry shortly",
@@ -547,7 +573,7 @@ async def _handle_active_turn(prepared: _PreparedRunTurn) -> chat_pb2.ChatEvent 
 
 
 async def _try_steer_active_turn(
-    prepared: _PreparedRunTurn,
+    prepared: PreparedTurn,
     active: TurnRow,
 ) -> chat_pb2.ChatEvent | None:
     # Caller `_handle_active_turn` гарантує що codex_turn_id вже set.
@@ -627,89 +653,12 @@ async def _try_interrupt_active_turn(
         return False, None
 
 
-async def _create_web_turn(
-    prepared: _PreparedRunTurn,
-) -> tuple[TurnRow, None] | tuple[None, chat_pb2.ChatEvent]:
-    user_meta = _user_message_meta(prepared)
+async def _create_web_turn(prepared: PreparedTurn) -> TurnRow | None:
     async with SessionLocal() as db:
-        user_message = await message_service.append(
-            db,
-            prepared.chat_id,
-            MessageRole.USER,
-            prepared.text,
-            meta=user_meta,
-        )
-        turn = await turn_service.try_create_starting(
-            db,
-            TurnCreate(
-                chat_id=prepared.chat_id,
-                user_id=prepared.user_id,
-                user_message_id=user_message.id,
-                sidecar=prepared.sidecar,
-            ),
-        )
-        if turn is None:
-            log.warning("turn_create_race_lost", chat_id=prepared.chat_id)
-            return None, error_event(
-                CodexErrorCode.TURN_BUSY,
-                "another turn is starting for this chat",
-            )
-        await event_service.emit(
-            db,
-            EventKind.TURN_STARTED,
-            chat_id=prepared.chat_id,
-            user_id=prepared.user_id,
-            payload={
-                "turn_id": turn.id,
-                "text_len": len(prepared.text),
-                "attachments": len(prepared.uploads.image_urls),
-                "files": len(prepared.uploads.file_paths),
-            },
-        )
-        await db.commit()
-        return turn, None
-
-
-def _user_message_meta(prepared: _PreparedRunTurn) -> dict[str, Any] | None:
-    meta: dict[str, Any] = {}
-    if prepared.uploads.image_ids:
-        meta["upload_ids"] = list(prepared.uploads.image_ids)
-    if prepared.uploads.audio_ids:
-        meta["audio_upload_ids"] = list(prepared.uploads.audio_ids)
-    if prepared.uploads.file_ids:
-        meta["file_upload_ids"] = list(prepared.uploads.file_ids)
-    return meta or None
-
-
-async def _enqueue_turn(
-    turn: TurnRow,
-    prepared: _PreparedRunTurn,
-) -> chat_pb2.ChatEvent | None:
-    try:
-        await (
-            execute_turn.kicker()
-            .with_broker(enqueue_broker.current())
-            .kiq(
-                turn.id,
-                text=prepared.text,
-                image_urls=list(prepared.uploads.image_urls),
-                voice_reply=prepared.voice_reply,
-                client_id=prepared.client_id,
-            )
-        )
-    except (TaskiqError, RedisError, OSError, ValueError) as exc:
-        log.exception("turn_enqueue_failed", turn_id=turn.id)
-        async with SessionLocal() as db:
-            await turn_service.finalize_once(
-                db,
-                turn.id,
-                TurnStatus.FAILED,
-                error_code="enqueue_failed",
-                error_detail=str(exc),
-            )
+        turn = await turn_launcher.create(db, prepared)
+        if turn is not None:
             await db.commit()
-        return error_event(CodexErrorCode.CODEX_ERROR, f"enqueue failed: {exc}")
-    return None
+        return turn
 
 
 async def _terminal_for_turn_id(turn_id: int) -> chat_pb2.ChatEvent | None:
@@ -779,3 +728,20 @@ async def _latest_turn_for_chat(db: AsyncSession, chat_id: int) -> TurnRow | Non
     )
     turn = row.scalar_one_or_none()
     return TurnRow.model_validate(turn) if turn is not None else None
+
+
+def _review_of(request: chat_pb2.RunTurnRequest) -> ReviewTarget | None:
+    if not request.HasField("review"):
+        return None
+    if request.text.strip() or request.upload_ids:
+        raise ConnectError(Code.INVALID_ARGUMENT, "a review takes no text or attachments")
+    wanted = request.review
+    kind = _REVIEW_KIND_FROM_PB.get(wanted.kind)
+    if kind is None:
+        raise ConnectError(Code.INVALID_ARGUMENT, "review kind is required")
+    return ReviewTarget(
+        kind=kind,
+        branch=wanted.branch.strip(),
+        sha=wanted.sha.strip(),
+        instructions=wanted.instructions.strip(),
+    )

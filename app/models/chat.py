@@ -61,3 +61,5 @@ class Chat(Base):
         server_default=func.now(),
         nullable=False,
     )
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

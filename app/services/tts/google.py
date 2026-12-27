@@ -3,10 +3,11 @@
 import base64
 from pathlib import Path
 
-import httpx
+import httpx2
 import structlog
 
 from app.config import settings
+from app.services.http.default import http_client
 from app.services.tts.base import SpeechSynthesisError
 from app.services.tts.lang import detect_language_code, voice_for_language
 
@@ -51,13 +52,13 @@ class GoogleTTS:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=_TIMEOUT_S) as client:
-                resp = await client.post(
-                    _ENDPOINT,
-                    params={"key": self._api_key},
-                    json=payload,
-                )
-        except httpx.HTTPError as exc:
+            resp = await http_client.current().post(
+                _ENDPOINT,
+                params={"key": self._api_key},
+                json=payload,
+                timeout=_TIMEOUT_S,
+            )
+        except httpx2.HTTPError as exc:
             raise SpeechSynthesisError(f"Google TTS request failed: {exc}") from exc
 
         if resp.status_code != 200:
@@ -82,7 +83,7 @@ class GoogleTTS:
         return out_path
 
 
-def _extract_error(resp: httpx.Response) -> str:
+def _extract_error(resp: httpx2.Response) -> str:
     try:
         body = resp.json()
         err = body.get("error") or {}

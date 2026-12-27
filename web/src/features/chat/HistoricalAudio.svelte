@@ -3,7 +3,7 @@
 
   import { uploadsClient } from "../../shared/lib/clients";
 
-  let { uploadId, autoplay = false }: { uploadId: number; autoplay?: boolean } = $props();
+  let { uploadId }: { uploadId: number } = $props();
 
   let url = $state("");
   let failed = $state(false);
@@ -32,7 +32,6 @@
     class="w-full"
     src={url}
     controls
-    {autoplay}
     preload="metadata"
   ></audio>
 {/if}

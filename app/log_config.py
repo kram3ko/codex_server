@@ -2,7 +2,7 @@
 
 Single entry point: `configure_logging()`. Called once on app import so
 both our `structlog.get_logger()` calls and stdlib loggers (Granian,
-sqlalchemy, aiogram, httpx, websockets) render through the same pipeline.
+sqlalchemy, aiogram, httpx2, websockets) render through the same pipeline.
 
 Renderer:
 - TTY  → ConsoleRenderer (colors, key=value)
@@ -18,8 +18,8 @@ from logging.config import dictConfig
 import structlog
 
 _NOISY_LOGGERS = {
-    "httpx": logging.WARNING,
-    "httpcore": logging.WARNING,
+    "httpx2": logging.WARNING,
+    "httpcore2": logging.WARNING,
     "websockets": logging.WARNING,
     "sqlalchemy.engine": logging.WARNING,
     "aiogram.event": logging.WARNING,

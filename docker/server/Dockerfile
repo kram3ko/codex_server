@@ -1,5 +1,5 @@
-# Free-threaded Python 3.14 (PEP 703, no GIL).
-# Офіційного python:3.14t-* image нема — uv ставить freethreaded build
+# Free-threaded Python 3.15 (PEP 703, no GIL).
+# Офіційного python:3.15t-* image нема — uv ставить freethreaded build
 # через python-build-standalone. Multistage: build-essential лишається тільки
 # у builder, runtime отримує чистий venv + інтерпретатор.
 
@@ -9,17 +9,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
-# orjson 3.11.x офіційно дозволяє build на free-threaded Python тільки за
-# explicit opt-in (PEP 703 ще experimental у 3.14). Ми свідомо це вмикаємо.
+# orjson дозволяє build на free-threaded Python тільки за explicit opt-in.
+# Ми свідомо це вмикаємо.
 ENV UV_PYTHON_PREFERENCE=only-managed \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_PYTHON=3.14t \
+    UV_PYTHON=3.15.3t \
     ORJSON_BUILD_FREETHREADED=1
 
-RUN uv python install 3.14t
+RUN uv python install 3.15.3t
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./

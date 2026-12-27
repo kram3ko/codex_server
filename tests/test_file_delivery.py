@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI
 
@@ -46,7 +46,7 @@ async def test_download_and_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(files.storage_service, "stream", stream)
     url = "https://example.org/files/" + "a" * 43
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as client:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as client:
         assert (await client.head(url)).headers["content-length"] == "4"
         response = await client.get(url)
         assert response.content == b"%PDF"

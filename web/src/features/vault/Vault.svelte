@@ -154,7 +154,7 @@
   </header>
 
   {#if error}
-    <div class="mb-4 rounded-lg border border-[var(--color-danger)] bg-[oklch(40%_0.15_25/0.15)] px-3 py-2 text-sm text-[var(--color-danger)]">
+    <div class="mb-4 rounded-lg border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_10%,transparent)] px-3 py-2 text-sm text-[var(--color-danger)]">
       {error}
     </div>
   {/if}
@@ -179,7 +179,7 @@
             <span class="text-xs text-[var(--color-text-muted)]">{k.user}@{k.host}</span>
             <code class="ml-auto truncate font-mono text-xs text-[var(--color-text-muted)]">git@{k.name}:org/repo.git</code>
             <button
-              class="grid size-8 shrink-0 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[oklch(96%_0.01_100/0.06)] hover:text-[var(--color-danger)]"
+              class="grid size-8 shrink-0 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-danger)]"
               onclick={() => deleteSshKey(k.name)}
               title="Delete key"
               type="button"
@@ -250,7 +250,7 @@
             <span class="text-xs text-[var(--color-text-muted)]">{t.user}@{t.host}</span>
             <code class="ml-auto truncate font-mono text-xs text-[var(--color-text-muted)]">https://{t.host}/org/repo.git</code>
             <button
-              class="grid size-8 shrink-0 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[oklch(96%_0.01_100/0.06)] hover:text-[var(--color-danger)]"
+              class="grid size-8 shrink-0 place-items-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-danger)]"
               onclick={() => deleteApiToken(t.name)}
               title="Delete token"
               type="button"

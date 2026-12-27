@@ -18,12 +18,36 @@ class ChatSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CHAT_SOURCE_UNSPECIFIED: _ClassVar[ChatSource]
     CHAT_SOURCE_WEB: _ClassVar[ChatSource]
     CHAT_SOURCE_TELEGRAM: _ClassVar[ChatSource]
+
+class ReviewKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    REVIEW_KIND_UNSPECIFIED: _ClassVar[ReviewKind]
+    REVIEW_KIND_UNCOMMITTED: _ClassVar[ReviewKind]
+    REVIEW_KIND_BASE_BRANCH: _ClassVar[ReviewKind]
+    REVIEW_KIND_COMMIT: _ClassVar[ReviewKind]
+    REVIEW_KIND_CUSTOM: _ClassVar[ReviewKind]
+
+class PlanStepStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    PLAN_STEP_STATUS_UNSPECIFIED: _ClassVar[PlanStepStatus]
+    PLAN_STEP_STATUS_PENDING: _ClassVar[PlanStepStatus]
+    PLAN_STEP_STATUS_IN_PROGRESS: _ClassVar[PlanStepStatus]
+    PLAN_STEP_STATUS_COMPLETED: _ClassVar[PlanStepStatus]
 CHAT_SOURCE_UNSPECIFIED: ChatSource
 CHAT_SOURCE_WEB: ChatSource
 CHAT_SOURCE_TELEGRAM: ChatSource
+REVIEW_KIND_UNSPECIFIED: ReviewKind
+REVIEW_KIND_UNCOMMITTED: ReviewKind
+REVIEW_KIND_BASE_BRANCH: ReviewKind
+REVIEW_KIND_COMMIT: ReviewKind
+REVIEW_KIND_CUSTOM: ReviewKind
+PLAN_STEP_STATUS_UNSPECIFIED: PlanStepStatus
+PLAN_STEP_STATUS_PENDING: PlanStepStatus
+PLAN_STEP_STATUS_IN_PROGRESS: PlanStepStatus
+PLAN_STEP_STATUS_COMPLETED: PlanStepStatus
 
 class Chat(_message.Message):
-    __slots__ = ("id", "user_id", "source", "tg_chat_id", "codex_thread_id", "title", "created_at", "last_msg_at", "active_turn_id")
+    __slots__ = ("id", "user_id", "source", "tg_chat_id", "codex_thread_id", "title", "created_at", "last_msg_at", "active_turn_id", "pinned_at", "archived_at")
     ID_FIELD_NUMBER: _ClassVar[int]
     USER_ID_FIELD_NUMBER: _ClassVar[int]
     SOURCE_FIELD_NUMBER: _ClassVar[int]
@@ -33,6 +57,8 @@ class Chat(_message.Message):
     CREATED_AT_FIELD_NUMBER: _ClassVar[int]
     LAST_MSG_AT_FIELD_NUMBER: _ClassVar[int]
     ACTIVE_TURN_ID_FIELD_NUMBER: _ClassVar[int]
+    PINNED_AT_FIELD_NUMBER: _ClassVar[int]
+    ARCHIVED_AT_FIELD_NUMBER: _ClassVar[int]
     id: int
     user_id: int
     source: ChatSource
@@ -42,13 +68,83 @@ class Chat(_message.Message):
     created_at: _timestamp_pb2.Timestamp
     last_msg_at: _timestamp_pb2.Timestamp
     active_turn_id: int
-    def __init__(self, id: _Optional[int] = ..., user_id: _Optional[int] = ..., source: _Optional[_Union[ChatSource, str]] = ..., tg_chat_id: _Optional[int] = ..., codex_thread_id: _Optional[str] = ..., title: _Optional[str] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_msg_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., active_turn_id: _Optional[int] = ...) -> None: ...
+    pinned_at: _timestamp_pb2.Timestamp
+    archived_at: _timestamp_pb2.Timestamp
+    def __init__(self, id: _Optional[int] = ..., user_id: _Optional[int] = ..., source: _Optional[_Union[ChatSource, str]] = ..., tg_chat_id: _Optional[int] = ..., codex_thread_id: _Optional[str] = ..., title: _Optional[str] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_msg_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., active_turn_id: _Optional[int] = ..., pinned_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., archived_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class ListChatsRequest(_message.Message):
-    __slots__ = ("pagination",)
+    __slots__ = ("pagination", "archived")
     PAGINATION_FIELD_NUMBER: _ClassVar[int]
+    ARCHIVED_FIELD_NUMBER: _ClassVar[int]
     pagination: _common_pb2.Pagination
-    def __init__(self, pagination: _Optional[_Union[_common_pb2.Pagination, _Mapping]] = ...) -> None: ...
+    archived: bool
+    def __init__(self, pagination: _Optional[_Union[_common_pb2.Pagination, _Mapping]] = ..., archived: _Optional[bool] = ...) -> None: ...
+
+class SetChatPinnedRequest(_message.Message):
+    __slots__ = ("chat_id", "pinned")
+    CHAT_ID_FIELD_NUMBER: _ClassVar[int]
+    PINNED_FIELD_NUMBER: _ClassVar[int]
+    chat_id: int
+    pinned: bool
+    def __init__(self, chat_id: _Optional[int] = ..., pinned: _Optional[bool] = ...) -> None: ...
+
+class SetChatArchivedRequest(_message.Message):
+    __slots__ = ("chat_id", "archived")
+    CHAT_ID_FIELD_NUMBER: _ClassVar[int]
+    ARCHIVED_FIELD_NUMBER: _ClassVar[int]
+    chat_id: int
+    archived: bool
+    def __init__(self, chat_id: _Optional[int] = ..., archived: _Optional[bool] = ...) -> None: ...
+
+class SearchChatsRequest(_message.Message):
+    __slots__ = ("query", "pagination")
+    QUERY_FIELD_NUMBER: _ClassVar[int]
+    PAGINATION_FIELD_NUMBER: _ClassVar[int]
+    query: str
+    pagination: _common_pb2.Pagination
+    def __init__(self, query: _Optional[str] = ..., pagination: _Optional[_Union[_common_pb2.Pagination, _Mapping]] = ...) -> None: ...
+
+class ChatSearchHit(_message.Message):
+    __slots__ = ("chat", "message_id", "snippet")
+    CHAT_FIELD_NUMBER: _ClassVar[int]
+    MESSAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    SNIPPET_FIELD_NUMBER: _ClassVar[int]
+    chat: Chat
+    message_id: int
+    snippet: str
+    def __init__(self, chat: _Optional[_Union[Chat, _Mapping]] = ..., message_id: _Optional[int] = ..., snippet: _Optional[str] = ...) -> None: ...
+
+class SearchChatsResponse(_message.Message):
+    __slots__ = ("hits",)
+    HITS_FIELD_NUMBER: _ClassVar[int]
+    hits: _containers.RepeatedCompositeFieldContainer[ChatSearchHit]
+    def __init__(self, hits: _Optional[_Iterable[_Union[ChatSearchHit, _Mapping]]] = ...) -> None: ...
+
+class ForkChatRequest(_message.Message):
+    __slots__ = ("chat_id", "message_id")
+    CHAT_ID_FIELD_NUMBER: _ClassVar[int]
+    MESSAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    chat_id: int
+    message_id: int
+    def __init__(self, chat_id: _Optional[int] = ..., message_id: _Optional[int] = ...) -> None: ...
+
+class RevertChatRequest(_message.Message):
+    __slots__ = ("chat_id", "message_id")
+    CHAT_ID_FIELD_NUMBER: _ClassVar[int]
+    MESSAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    chat_id: int
+    message_id: int
+    def __init__(self, chat_id: _Optional[int] = ..., message_id: _Optional[int] = ...) -> None: ...
+
+class RevertChatResponse(_message.Message):
+    __slots__ = ("text", "upload_ids", "audio_upload_ids")
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    UPLOAD_IDS_FIELD_NUMBER: _ClassVar[int]
+    AUDIO_UPLOAD_IDS_FIELD_NUMBER: _ClassVar[int]
+    text: str
+    upload_ids: _containers.RepeatedScalarFieldContainer[int]
+    audio_upload_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, text: _Optional[str] = ..., upload_ids: _Optional[_Iterable[int]] = ..., audio_upload_ids: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class ListChatsResponse(_message.Message):
     __slots__ = ("chats",)
@@ -83,25 +179,44 @@ class DeleteChatRequest(_message.Message):
     def __init__(self, chat_id: _Optional[int] = ...) -> None: ...
 
 class RunTurnRequest(_message.Message):
-    __slots__ = ("chat_id", "text", "upload_ids", "client_id")
+    __slots__ = ("chat_id", "text", "upload_ids", "client_id", "review")
     CHAT_ID_FIELD_NUMBER: _ClassVar[int]
     TEXT_FIELD_NUMBER: _ClassVar[int]
     UPLOAD_IDS_FIELD_NUMBER: _ClassVar[int]
     CLIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    REVIEW_FIELD_NUMBER: _ClassVar[int]
     chat_id: int
     text: str
     upload_ids: _containers.RepeatedScalarFieldContainer[int]
     client_id: str
-    def __init__(self, chat_id: _Optional[int] = ..., text: _Optional[str] = ..., upload_ids: _Optional[_Iterable[int]] = ..., client_id: _Optional[str] = ...) -> None: ...
+    review: ReviewTarget
+    def __init__(self, chat_id: _Optional[int] = ..., text: _Optional[str] = ..., upload_ids: _Optional[_Iterable[int]] = ..., client_id: _Optional[str] = ..., review: _Optional[_Union[ReviewTarget, _Mapping]] = ...) -> None: ...
+
+class ReviewTarget(_message.Message):
+    __slots__ = ("kind", "branch", "sha", "instructions")
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    BRANCH_FIELD_NUMBER: _ClassVar[int]
+    SHA_FIELD_NUMBER: _ClassVar[int]
+    INSTRUCTIONS_FIELD_NUMBER: _ClassVar[int]
+    kind: ReviewKind
+    branch: str
+    sha: str
+    instructions: str
+    def __init__(self, kind: _Optional[_Union[ReviewKind, str]] = ..., branch: _Optional[str] = ..., sha: _Optional[str] = ..., instructions: _Optional[str] = ...) -> None: ...
 
 class ChatEvent(_message.Message):
-    __slots__ = ("token", "tool_call", "tool_result", "done", "error", "turn_started", "event_id")
+    __slots__ = ("token", "tool_call", "tool_result", "done", "error", "turn_started", "reasoning", "plan", "output", "diff", "question", "event_id")
     TOKEN_FIELD_NUMBER: _ClassVar[int]
     TOOL_CALL_FIELD_NUMBER: _ClassVar[int]
     TOOL_RESULT_FIELD_NUMBER: _ClassVar[int]
     DONE_FIELD_NUMBER: _ClassVar[int]
     ERROR_FIELD_NUMBER: _ClassVar[int]
     TURN_STARTED_FIELD_NUMBER: _ClassVar[int]
+    REASONING_FIELD_NUMBER: _ClassVar[int]
+    PLAN_FIELD_NUMBER: _ClassVar[int]
+    OUTPUT_FIELD_NUMBER: _ClassVar[int]
+    DIFF_FIELD_NUMBER: _ClassVar[int]
+    QUESTION_FIELD_NUMBER: _ClassVar[int]
     EVENT_ID_FIELD_NUMBER: _ClassVar[int]
     token: TokenEvent
     tool_call: ToolCallEvent
@@ -109,8 +224,13 @@ class ChatEvent(_message.Message):
     done: DoneEvent
     error: ErrorEvent
     turn_started: TurnStartedEvent
+    reasoning: ReasoningEvent
+    plan: PlanEvent
+    output: OutputEvent
+    diff: DiffEvent
+    question: QuestionEvent
     event_id: str
-    def __init__(self, token: _Optional[_Union[TokenEvent, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallEvent, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResultEvent, _Mapping]] = ..., done: _Optional[_Union[DoneEvent, _Mapping]] = ..., error: _Optional[_Union[ErrorEvent, _Mapping]] = ..., turn_started: _Optional[_Union[TurnStartedEvent, _Mapping]] = ..., event_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, token: _Optional[_Union[TokenEvent, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallEvent, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResultEvent, _Mapping]] = ..., done: _Optional[_Union[DoneEvent, _Mapping]] = ..., error: _Optional[_Union[ErrorEvent, _Mapping]] = ..., turn_started: _Optional[_Union[TurnStartedEvent, _Mapping]] = ..., reasoning: _Optional[_Union[ReasoningEvent, _Mapping]] = ..., plan: _Optional[_Union[PlanEvent, _Mapping]] = ..., output: _Optional[_Union[OutputEvent, _Mapping]] = ..., diff: _Optional[_Union[DiffEvent, _Mapping]] = ..., question: _Optional[_Union[QuestionEvent, _Mapping]] = ..., event_id: _Optional[str] = ...) -> None: ...
 
 class TurnStartedEvent(_message.Message):
     __slots__ = ("turn_id",)
@@ -149,6 +269,58 @@ class ToolError(_message.Message):
     message: str
     code: str
     def __init__(self, message: _Optional[str] = ..., code: _Optional[str] = ...) -> None: ...
+
+class ReasoningEvent(_message.Message):
+    __slots__ = ("delta",)
+    DELTA_FIELD_NUMBER: _ClassVar[int]
+    delta: str
+    def __init__(self, delta: _Optional[str] = ...) -> None: ...
+
+class PlanStep(_message.Message):
+    __slots__ = ("step", "status")
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    step: str
+    status: PlanStepStatus
+    def __init__(self, step: _Optional[str] = ..., status: _Optional[_Union[PlanStepStatus, str]] = ...) -> None: ...
+
+class PlanEvent(_message.Message):
+    __slots__ = ("steps", "explanation")
+    STEPS_FIELD_NUMBER: _ClassVar[int]
+    EXPLANATION_FIELD_NUMBER: _ClassVar[int]
+    steps: _containers.RepeatedCompositeFieldContainer[PlanStep]
+    explanation: str
+    def __init__(self, steps: _Optional[_Iterable[_Union[PlanStep, _Mapping]]] = ..., explanation: _Optional[str] = ...) -> None: ...
+
+class OutputEvent(_message.Message):
+    __slots__ = ("delta", "command_id")
+    DELTA_FIELD_NUMBER: _ClassVar[int]
+    COMMAND_ID_FIELD_NUMBER: _ClassVar[int]
+    delta: str
+    command_id: str
+    def __init__(self, delta: _Optional[str] = ..., command_id: _Optional[str] = ...) -> None: ...
+
+class DiffEvent(_message.Message):
+    __slots__ = ("diff", "truncated")
+    DIFF_FIELD_NUMBER: _ClassVar[int]
+    TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    diff: str
+    truncated: bool
+    def __init__(self, diff: _Optional[str] = ..., truncated: _Optional[bool] = ...) -> None: ...
+
+class AgentQuestion(_message.Message):
+    __slots__ = ("title", "options")
+    TITLE_FIELD_NUMBER: _ClassVar[int]
+    OPTIONS_FIELD_NUMBER: _ClassVar[int]
+    title: str
+    options: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, title: _Optional[str] = ..., options: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class QuestionEvent(_message.Message):
+    __slots__ = ("questions",)
+    QUESTIONS_FIELD_NUMBER: _ClassVar[int]
+    questions: _containers.RepeatedCompositeFieldContainer[AgentQuestion]
+    def __init__(self, questions: _Optional[_Iterable[_Union[AgentQuestion, _Mapping]]] = ...) -> None: ...
 
 class ToolResultEvent(_message.Message):
     __slots__ = ("name", "text", "attachments", "error")

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file codex/v1/auth.proto.
  */
 export const file_codex_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2RleC92MS9hdXRoLnByb3RvEghjb2RleC52MSIvCgxMb2dpblJlcXVlc3QSDQoFZW1haWwYASABKAkSEAoIcGFzc3dvcmQYAiABKAkiTQoNTG9naW5SZXNwb25zZRIUCgxhY2Nlc3NfdG9rZW4YASABKAkSEgoKdG9rZW5fdHlwZRgCIAEoCRISCgpleHBpcmVzX2luGAMgASgDIhAKDlJlZnJlc2hSZXF1ZXN0Il4KD1JlZ2lzdGVyUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSFAoMaW52aXRlX3Rva2VuGAQgASgJIg8KDUxvZ291dFJlcXVlc3QiEAoOTG9nb3V0UmVzcG9uc2UyggIKC0F1dGhTZXJ2aWNlEjgKBUxvZ2luEhYuY29kZXgudjEuTG9naW5SZXF1ZXN0GhcuY29kZXgudjEuTG9naW5SZXNwb25zZRI+CghSZWdpc3RlchIZLmNvZGV4LnYxLlJlZ2lzdGVyUmVxdWVzdBoXLmNvZGV4LnYxLkxvZ2luUmVzcG9uc2USPAoHUmVmcmVzaBIYLmNvZGV4LnYxLlJlZnJlc2hSZXF1ZXN0GhcuY29kZXgudjEuTG9naW5SZXNwb25zZRI7CgZMb2dvdXQSFy5jb2RleC52MS5Mb2dvdXRSZXF1ZXN0GhguY29kZXgudjEuTG9nb3V0UmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("ChNjb2RleC92MS9hdXRoLnByb3RvEghjb2RleC52MSIvCgxMb2dpblJlcXVlc3QSDQoFZW1haWwYASABKAkSEAoIcGFzc3dvcmQYAiABKAkiKQoUVGVsZWdyYW1Mb2dpblJlcXVlc3QSEQoJaW5pdF9kYXRhGAEgASgJIk0KDUxvZ2luUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJEhIKCnRva2VuX3R5cGUYAiABKAkSEgoKZXhwaXJlc19pbhgDIAEoAyIQCg5SZWZyZXNoUmVxdWVzdCJeCg9SZWdpc3RlclJlcXVlc3QSDQoFZW1haWwYASABKAkSEAoIcGFzc3dvcmQYAiABKAkSFAoMZGlzcGxheV9uYW1lGAMgASgJEhQKDGludml0ZV90b2tlbhgEIAEoCSIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlMswCCgtBdXRoU2VydmljZRI4CgVMb2dpbhIWLmNvZGV4LnYxLkxvZ2luUmVxdWVzdBoXLmNvZGV4LnYxLkxvZ2luUmVzcG9uc2USSAoNVGVsZWdyYW1Mb2dpbhIeLmNvZGV4LnYxLlRlbGVncmFtTG9naW5SZXF1ZXN0GhcuY29kZXgudjEuTG9naW5SZXNwb25zZRI+CghSZWdpc3RlchIZLmNvZGV4LnYxLlJlZ2lzdGVyUmVxdWVzdBoXLmNvZGV4LnYxLkxvZ2luUmVzcG9uc2USPAoHUmVmcmVzaBIYLmNvZGV4LnYxLlJlZnJlc2hSZXF1ZXN0GhcuY29kZXgudjEuTG9naW5SZXNwb25zZRI7CgZMb2dvdXQSFy5jb2RleC52MS5Mb2dvdXRSZXF1ZXN0GhguY29kZXgudjEuTG9nb3V0UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message codex.v1.LoginRequest
@@ -33,6 +33,27 @@ export type LoginRequest = Message<"codex.v1.LoginRequest"> & {
  */
 export const LoginRequestSchema: GenMessage<LoginRequest> = /*@__PURE__*/
   messageDesc(file_codex_v1_auth, 0);
+
+/**
+ * Signs in from the Telegram Mini App.
+ *
+ * @generated from message codex.v1.TelegramLoginRequest
+ */
+export type TelegramLoginRequest = Message<"codex.v1.TelegramLoginRequest"> & {
+  /**
+   * Telegram.WebApp.initData exactly as Telegram passed it to the app.
+   *
+   * @generated from field: string init_data = 1;
+   */
+  initData: string;
+};
+
+/**
+ * Describes the message codex.v1.TelegramLoginRequest.
+ * Use `create(TelegramLoginRequestSchema)` to create a new message.
+ */
+export const TelegramLoginRequestSchema: GenMessage<TelegramLoginRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_auth, 1);
 
 /**
  * @generated from message codex.v1.LoginResponse
@@ -67,7 +88,7 @@ export type LoginResponse = Message<"codex.v1.LoginResponse"> & {
  * Use `create(LoginResponseSchema)` to create a new message.
  */
 export const LoginResponseSchema: GenMessage<LoginResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_auth, 1);
+  messageDesc(file_codex_v1_auth, 2);
 
 /**
  * @generated from message codex.v1.RefreshRequest
@@ -80,7 +101,7 @@ export type RefreshRequest = Message<"codex.v1.RefreshRequest"> & {
  * Use `create(RefreshRequestSchema)` to create a new message.
  */
 export const RefreshRequestSchema: GenMessage<RefreshRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_auth, 2);
+  messageDesc(file_codex_v1_auth, 3);
 
 /**
  * Self-signup via invite token (admin issues invites via AdminService).
@@ -120,7 +141,7 @@ export type RegisterRequest = Message<"codex.v1.RegisterRequest"> & {
  * Use `create(RegisterRequestSchema)` to create a new message.
  */
 export const RegisterRequestSchema: GenMessage<RegisterRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_auth, 3);
+  messageDesc(file_codex_v1_auth, 4);
 
 /**
  * @generated from message codex.v1.LogoutRequest
@@ -133,7 +154,7 @@ export type LogoutRequest = Message<"codex.v1.LogoutRequest"> & {
  * Use `create(LogoutRequestSchema)` to create a new message.
  */
 export const LogoutRequestSchema: GenMessage<LogoutRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_auth, 4);
+  messageDesc(file_codex_v1_auth, 5);
 
 /**
  * @generated from message codex.v1.LogoutResponse
@@ -146,7 +167,7 @@ export type LogoutResponse = Message<"codex.v1.LogoutResponse"> & {
  * Use `create(LogoutResponseSchema)` to create a new message.
  */
 export const LogoutResponseSchema: GenMessage<LogoutResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_auth, 5);
+  messageDesc(file_codex_v1_auth, 6);
 
 /**
  * @generated from service codex.v1.AuthService
@@ -158,6 +179,14 @@ export const AuthService: GenService<{
   login: {
     methodKind: "unary";
     input: typeof LoginRequestSchema;
+    output: typeof LoginResponseSchema;
+  },
+  /**
+   * @generated from rpc codex.v1.AuthService.TelegramLogin
+   */
+  telegramLogin: {
+    methodKind: "unary";
+    input: typeof TelegramLoginRequestSchema;
     output: typeof LoginResponseSchema;
   },
   /**

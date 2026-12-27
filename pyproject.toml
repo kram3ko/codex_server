@@ -2,45 +2,45 @@
 name = "codex-server"
 version = "0.1.0"
 description = "Personal Codex server: FastAPI + Telegram bot + web chat"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
-    "cryptography>=51.0.0",
-    "fastapi>=0.165.0",
+    "cryptography>=51.0.1",
+    "fastapi>=0.168.5",
     "granian[uvloop]>=2.8.9,<3",
-    "httpx>=0.29.0",
+    "httpx2>=2.18.2",
+    "certifi>=2026.11.20",
     "websockets>=17.4",
-    "sqlalchemy[asyncio]>=2.1.9",
+    "sqlalchemy[asyncio]>=2.1.10",
     "asyncpg>=0.32.0",
-    "redis>=8.2.0",
+    "redis>=8.2.1",
     "aiobotocore>=3.10.0",
     "aiogram>=3.34.0",
     "structlog>=26.1.0",
-    "python-dotenv>=1.2.4",
-    "speechmatics-batch>=1.2.0",
-    "pydantic-settings>=2.16.3",
+    "python-dotenv>=1.2.5",
+    "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
     "argon2-cffi>=25.1.0",
     "alembic>=1.20.1",
-    "connectrpc>=0.13.0",
+    "connectrpc>=0.14.0",
     "orjson>=3.13.0",
-    "fastmcp>=4.2.6",
-    "markdown-it-py>=4.3.0",
+    "fastmcp>=4.2.11",
+    "markdown-it-py>=4.4.0",
     "langid>=1.1.6",
-    "uv>=0.13.12",
-    "sentry-sdk>=3.0.2",
+    "uv>=0.14.0",
+    "sentry-sdk>=3.1.0",
     "taskiq>=0.13.0",
     "taskiq-redis>=1.2.4",
-    "protobuf>=7.36.2",
+    "protobuf>=7.37.1",
 ]
 
 [dependency-groups]
 # Тільки для генерації stubs з .proto і lint — у production image не їдуть.
 proto = [
-    "grpcio-tools>=1.86.0",
-    "protoc-gen-connectrpc>=0.13.0",
+    "grpcio-tools>=1.86.1",
+    "protoc-gen-connectrpc>=0.14.0",
 ]
 lint = [
-    "ruff>=0.17.6",
+    "ruff>=0.17.8",
     "pyright>=1.1.414",
     "types-aiobotocore-s3>=3.10.0",
     "pre-commit>=4.7.0",
@@ -58,7 +58,7 @@ default-groups = []
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py315"
 extend-exclude = ["app/grpc_generated", "migrations"]
 
 [tool.ruff.lint]
@@ -108,5 +108,5 @@ markers = ["integration: needs real Redis/Postgres (TEST_REDIS_URL / TEST_DATABA
 [tool.pyright]
 include = ["app"]
 exclude = ["app/grpc_generated", ".venv", "**/__pycache__"]
-pythonVersion = "3.14"
+pythonVersion = "3.15"
 reportMissingTypeStubs = false

@@ -4,10 +4,14 @@
 як initial_thread_id, але **тільки якщо** Redis не помітив його як broken.
 """
 
+from unittest.mock import AsyncMock, create_autospec
+
 import pytest
 
 from app.services.codex import runner
 from app.services.codex_prefs.schemas import TurnOptions
+from app.services.runtime_settings.schemas import Compaction, RuntimeSettings
+from app.services.runtime_settings.service import RuntimeSettingsService
 from app.utils.loop_scoped import LoopScoped
 
 
@@ -57,6 +61,13 @@ def patch_runner(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(runner, "_load_turn_options", _fake_options)
     monkeypatch.setattr(runner, "CodexClient", _RecordingClient)
     monkeypatch.setattr(runner.settings, "CODEX_THREAD_REUSE_ENABLED", True)
+    monkeypatch.setattr(runner, "runtime_settings_service", _runtime_settings(RuntimeSettings()))
+
+
+def _runtime_settings(value: RuntimeSettings) -> RuntimeSettingsService:
+    service = create_autospec(RuntimeSettingsService, instance=True)
+    service.get = AsyncMock(return_value=value)
+    return service
 
 
 @pytest.mark.asyncio
@@ -99,3 +110,22 @@ async def test_open_codex_turn_skips_thread_when_reuse_disabled(
 
     assert _RecordingClient.last_kwargs is not None
     assert _RecordingClient.last_kwargs["initial_thread_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_turn_carries_the_compaction_settings_to_codex(
+    monkeypatch: pytest.MonkeyPatch, patch_runner: None
+) -> None:
+    monkeypatch.setattr(runner, "cache", LoopScoped(lambda: _RecordingCache(quarantined=set())))
+    chosen = RuntimeSettings(compaction=Compaction(token_limit=120_000, after_reply_percent=80))
+    monkeypatch.setattr(runner, "runtime_settings_service", _runtime_settings(chosen))
+
+    async with runner.open_codex_turn(1, user_id=1, is_admin=True, seed_history=False):
+        pass
+
+    assert _RecordingClient.last_kwargs is not None
+    config = _RecordingClient.last_kwargs["thread_config"]
+    assert config["model_auto_compact_token_limit"] == 120_000
+    assert config["model_post_turn_compact_threshold_percent"] == 80
+    assert config["features.async_compaction"]["enabled"] is False
+    assert any(key.startswith("mcp_servers.") for key in config)

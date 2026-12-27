@@ -4,13 +4,15 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Message } from "@bufbuild/protobuf";
+import type { Value } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file codex/v1/codex.proto.
  */
 export const file_codex_v1_codex: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2RleC92MS9jb2RleC5wcm90bxIIY29kZXgudjEiOwoVUmVhc29uaW5nRWZmb3J0T3B0aW9uEg0KBXZhbHVlGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIr8BCgpDb2RleE1vZGVsEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRISCgppc19kZWZhdWx0GAQgASgIEiAKGGRlZmF1bHRfcmVhc29uaW5nX2VmZm9ydBgFIAEoCRJEChtzdXBwb3J0ZWRfcmVhc29uaW5nX2VmZm9ydHMYBiADKAsyHy5jb2RleC52MS5SZWFzb25pbmdFZmZvcnRPcHRpb24iEwoRTGlzdE1vZGVsc1JlcXVlc3QiXQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiQKBm1vZGVscxgBIAMoCzIULmNvZGV4LnYxLkNvZGV4TW9kZWwSIQoZZmFsbGJhY2tfcmVhc29uaW5nX2VmZm9ydBgCIAEoCSJkChBDb2RleFByZWZlcmVuY2VzEhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QibAoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydDL7AQoMQ29kZXhTZXJ2aWNlEkcKCkxpc3RNb2RlbHMSGy5jb2RleC52MS5MaXN0TW9kZWxzUmVxdWVzdBocLmNvZGV4LnYxLkxpc3RNb2RlbHNSZXNwb25zZRJNCg5HZXRQcmVmZXJlbmNlcxIfLmNvZGV4LnYxLkdldFByZWZlcmVuY2VzUmVxdWVzdBoaLmNvZGV4LnYxLkNvZGV4UHJlZmVyZW5jZXMSUwoRVXBkYXRlUHJlZmVyZW5jZXMSIi5jb2RleC52MS5VcGRhdGVQcmVmZXJlbmNlc1JlcXVlc3QaGi5jb2RleC52MS5Db2RleFByZWZlcmVuY2VzYgZwcm90bzM");
+  fileDesc("ChRjb2RleC92MS9jb2RleC5wcm90bxIIY29kZXgudjEiOwoVUmVhc29uaW5nRWZmb3J0T3B0aW9uEg0KBXZhbHVlGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIr8BCgpDb2RleE1vZGVsEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRISCgppc19kZWZhdWx0GAQgASgIEiAKGGRlZmF1bHRfcmVhc29uaW5nX2VmZm9ydBgFIAEoCRJEChtzdXBwb3J0ZWRfcmVhc29uaW5nX2VmZm9ydHMYBiADKAsyHy5jb2RleC52MS5SZWFzb25pbmdFZmZvcnRPcHRpb24iEwoRTGlzdE1vZGVsc1JlcXVlc3QiXQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiQKBm1vZGVscxgBIAMoCzIULmNvZGV4LnYxLkNvZGV4TW9kZWwSIQoZZmFsbGJhY2tfcmVhc29uaW5nX2VmZm9ydBgCIAEoCSJkChBDb2RleFByZWZlcmVuY2VzEhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QibAoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCJoCgtDYWxsUmVxdWVzdBIOCgZtZXRob2QYASABKAkSJwoGcGFyYW1zGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIUCgdjaGF0X2lkGAMgASgDSACIAQFCCgoIX2NoYXRfaWQiNgoMQ2FsbFJlc3BvbnNlEiYKBnJlc3VsdBgBIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZTKyAgoMQ29kZXhTZXJ2aWNlEkcKCkxpc3RNb2RlbHMSGy5jb2RleC52MS5MaXN0TW9kZWxzUmVxdWVzdBocLmNvZGV4LnYxLkxpc3RNb2RlbHNSZXNwb25zZRJNCg5HZXRQcmVmZXJlbmNlcxIfLmNvZGV4LnYxLkdldFByZWZlcmVuY2VzUmVxdWVzdBoaLmNvZGV4LnYxLkNvZGV4UHJlZmVyZW5jZXMSUwoRVXBkYXRlUHJlZmVyZW5jZXMSIi5jb2RleC52MS5VcGRhdGVQcmVmZXJlbmNlc1JlcXVlc3QaGi5jb2RleC52MS5Db2RleFByZWZlcmVuY2VzEjUKBENhbGwSFS5jb2RleC52MS5DYWxsUmVxdWVzdBoWLmNvZGV4LnYxLkNhbGxSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct]);
 
 /**
  * @generated from message codex.v1.ReasoningEffortOption
@@ -172,6 +174,53 @@ export const UpdatePreferencesRequestSchema: GenMessage<UpdatePreferencesRequest
   messageDesc(file_codex_v1_codex, 6);
 
 /**
+ * A call passed through to the Codex app-server. `method` is one of the
+ * methods the server allows; a thread method takes its thread from `chat_id`.
+ *
+ * @generated from message codex.v1.CallRequest
+ */
+export type CallRequest = Message<"codex.v1.CallRequest"> & {
+  /**
+   * @generated from field: string method = 1;
+   */
+  method: string;
+
+  /**
+   * @generated from field: google.protobuf.Struct params = 2;
+   */
+  params?: JsonObject | undefined;
+
+  /**
+   * @generated from field: optional int64 chat_id = 3;
+   */
+  chatId?: bigint | undefined;
+};
+
+/**
+ * Describes the message codex.v1.CallRequest.
+ * Use `create(CallRequestSchema)` to create a new message.
+ */
+export const CallRequestSchema: GenMessage<CallRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 7);
+
+/**
+ * @generated from message codex.v1.CallResponse
+ */
+export type CallResponse = Message<"codex.v1.CallResponse"> & {
+  /**
+   * @generated from field: google.protobuf.Value result = 1;
+   */
+  result?: Value | undefined;
+};
+
+/**
+ * Describes the message codex.v1.CallResponse.
+ * Use `create(CallResponseSchema)` to create a new message.
+ */
+export const CallResponseSchema: GenMessage<CallResponse> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 8);
+
+/**
  * @generated from service codex.v1.CodexService
  */
 export const CodexService: GenService<{
@@ -198,6 +247,14 @@ export const CodexService: GenService<{
     methodKind: "unary";
     input: typeof UpdatePreferencesRequestSchema;
     output: typeof CodexPreferencesSchema;
+  },
+  /**
+   * @generated from rpc codex.v1.CodexService.Call
+   */
+  call: {
+    methodKind: "unary";
+    input: typeof CallRequestSchema;
+    output: typeof CallResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_codex_v1_codex, 0);

@@ -11,6 +11,7 @@ from typing import Any
 import structlog
 
 from app.services.codex.events import ChatEvent
+from app.services.codex.review import ReviewTarget
 from app.services.codex.shared import (
     Method,
     RateLimitsUpdateCallback,
@@ -20,12 +21,15 @@ from app.services.codex.shared import (
 )
 from app.services.codex.snapshot import CodexTurnSnapshot
 from app.services.codex.thread import CodexThreadSession
-from app.services.codex.transport import AppServerClient
+from app.services.codex.transport import AppServerClient, Notification
 from app.services.codex.turn import CodexTurnSession
 
 log = structlog.get_logger(__name__)
 
 _CLIENT_INFO = {"name": "codex-api", "version": "0.1.0"}
+# Goals, the queue, sections and much of the thread API answer only to a client
+# that asked for the experimental surface.
+_CAPABILITIES = {"experimentalApi": True}
 
 
 class CodexClient:
@@ -119,7 +123,9 @@ class CodexClient:
         idle_s: float | None = None,
         on_idle: Callable[[], Awaitable[bool | None]] | None = None,
         on_rate_limits_update: RateLimitsUpdateCallback | None = None,
+        review: ReviewTarget | None = None,
     ) -> AsyncIterator[ChatEvent]:
+        """With `review`, Codex reviews code instead of answering `text`."""
         async for event in self._turns.run_turn(
             text,
             attachments,
@@ -127,6 +133,7 @@ class CodexClient:
             idle_s=idle_s,
             on_idle=on_idle,
             on_rate_limits_update=on_rate_limits_update,
+            review=review,
         ):
             yield event
 
@@ -148,6 +155,20 @@ class CodexClient:
     ) -> bool:
         return await self._turns.steer(text, turn_id=turn_id, thread_id=thread_id)
 
+    async def call(self, method: str, params: dict[str, Any]) -> Any:
+        """A request the facade has no method of its own for."""
+        return await self._transport.request(method, params)
+
+    def notifications(self) -> AsyncIterator[Notification]:
+        """Everything Codex announces on this connection, for callers that are not a turn."""
+        return self._transport.notifications()
+
+    async def load_thread(self, thread_id: str) -> None:
+        """Most thread calls answer only for a thread the sidecar holds in memory."""
+        loaded = await self.call(Method.THREAD_LOADED_LIST, {})
+        if thread_id not in loaded.get("data", ()):
+            await self.call(Method.THREAD_RESUME, {"threadId": thread_id})
+
     async def read_rate_limits(self) -> dict[str, Any] | None:
         return await self._turns.read_rate_limits()
 
@@ -163,7 +184,7 @@ class CodexClient:
     async def _handshake(self) -> None:
         result = await self._transport.request(
             Method.INITIALIZE,
-            {"clientInfo": _CLIENT_INFO, "capabilities": {}},
+            {"clientInfo": _CLIENT_INFO, "capabilities": _CAPABILITIES},
         )
         await self._transport.notify(Method.INITIALIZED, {})
         self._initialized = True

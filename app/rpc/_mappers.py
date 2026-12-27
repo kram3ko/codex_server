@@ -53,7 +53,9 @@ def to_struct(payload: dict[str, Any] | None) -> Struct | None:
 
 
 def user_to_pb(u: User) -> user_pb2.User:
-    msg = user_pb2.User(id=u.id, role=u.role.value, created_at=to_ts(u.created_at))
+    msg = user_pb2.User(
+        id=u.id, role=u.role.value, created_at=to_ts(u.created_at), can_call=u.can_call
+    )
     if u.tg_user_id is not None:
         msg.tg_user_id = u.tg_user_id
     if u.email is not None:
@@ -79,6 +81,10 @@ def chat_to_pb(c: Chat, *, active_turn_id: int | None = None) -> chat_pb2.Chat:
         msg.title = c.title
     if active_turn_id is not None:
         msg.active_turn_id = active_turn_id
+    if c.pinned_at is not None:
+        msg.pinned_at.CopyFrom(to_ts(c.pinned_at))
+    if c.archived_at is not None:
+        msg.archived_at.CopyFrom(to_ts(c.archived_at))
     return msg
 
 

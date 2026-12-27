@@ -31,10 +31,10 @@ def jwt_subject(ctx: RequestContext) -> str:
 
 
 async def require_user(ctx: RequestContext) -> User:
-    """Validate JWT + return DB User by email-from-subject."""
-    email = jwt_subject(ctx)
+    """Validate JWT + return the DB User it stands for."""
+    subject = jwt_subject(ctx)
     async with SessionLocal() as db:
-        user = await user_service.get_by_email(db, email)
+        user = await user_service.get_by_subject(db, subject)
         if user is None:
             raise ConnectError(Code.UNAUTHENTICATED, "user not found")
         return user

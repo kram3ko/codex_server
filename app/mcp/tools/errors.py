@@ -10,7 +10,7 @@ Empty `BUGSINK_AUTH_TOKEN` → tool кидає зрозумілу ToolError за
 
 from typing import Annotated
 
-import httpx
+import httpx2
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
@@ -48,7 +48,7 @@ async def list_errors(
         body = await bugsink_client.current().list_issues(
             project=project_id, sort="last_seen", order="desc"
         )
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise ToolError(f"bugsink_api_error: {exc!s}") from exc
 
     return [IssueSummary.model_validate(i) for i in body.get("results", [])[:limit]]
@@ -68,7 +68,7 @@ async def get_error(
     await _require_admin()
     try:
         events = await bugsink_client.current().list_events(issue=issue_id, order="desc")
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise ToolError(f"bugsink_api_error: {exc!s}") from exc
 
     results = events.get("results", [])
@@ -105,7 +105,7 @@ async def _resolve_project_id(slug: str | None) -> int:
 
     try:
         body = await bugsink_client.current().list_projects()
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise ToolError(f"bugsink_api_error: {exc!s}") from exc
 
     projects = body.get("results", [])

@@ -6,6 +6,8 @@ import websockets
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
+from google.protobuf import json_format
+from google.protobuf.struct_pb2 import Value
 
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import codex_pb2
@@ -14,6 +16,14 @@ from app.models import UserRole
 from app.rpc._auth import require_user
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
+from app.services.codex_bridge.catalog import BridgeMethod
+from app.services.codex_bridge.default import codex_bridge
+from app.services.codex_bridge.service import (
+    BridgeAnswerTooLarge,
+    BridgeBusy,
+    BridgeChatMissing,
+    BridgeDenied,
+)
 from app.services.codex_prefs.default import codex_prefs_service
 from app.services.codex_prefs.schemas import CodexModel, CodexPreferences
 from app.services.codex_prefs.service import (
@@ -107,3 +117,37 @@ class CodexRPC(CodexProtocol):
         except _SIDECAR_ERRORS as exc:
             raise ConnectError(Code.UNAVAILABLE, f"sidecar unavailable: {exc}") from exc
         return _prefs_to_pb(saved)
+
+    @override
+    async def call(
+        self,
+        request: codex_pb2.CallRequest,
+        ctx: RequestContext,
+    ) -> codex_pb2.CallResponse:
+        user = await require_user(ctx)
+        try:
+            method = BridgeMethod(request.method)
+        except ValueError as exc:
+            raise ConnectError(Code.INVALID_ARGUMENT, "unknown Codex method") from exc
+        try:
+            answer = await codex_bridge.call(
+                user,
+                method,
+                json_format.MessageToDict(request.params),
+                request.chat_id if request.HasField("chat_id") else None,
+            )
+        except BridgeDenied as exc:
+            raise ConnectError(Code.PERMISSION_DENIED, str(exc)) from exc
+        except BridgeChatMissing as exc:
+            raise ConnectError(Code.NOT_FOUND, str(exc)) from exc
+        except BridgeBusy as exc:
+            raise ConnectError(Code.FAILED_PRECONDITION, str(exc)) from exc
+        except BridgeAnswerTooLarge as exc:
+            raise ConnectError(Code.RESOURCE_EXHAUSTED, str(exc)) from exc
+        except AppServerError as exc:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(exc)) from exc
+        except _SIDECAR_ERRORS as exc:
+            raise ConnectError(Code.UNAVAILABLE, f"sidecar unavailable: {exc}") from exc
+        result = Value()
+        json_format.ParseDict(answer, result)
+        return codex_pb2.CallResponse(result=result)

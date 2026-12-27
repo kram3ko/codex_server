@@ -108,7 +108,7 @@
     <tbody>{#each shown as row (row.id)}
       <tr><td><button class="name" onclick={() => open(row)}>{row.name}</button></td><td>{labels[row.kind]}<small>{row.host || "Telegram Bot API"}</small></td><td>{row.bot_username ? `@${row.bot_username}` : row.username || "—"}</td>
         <td><span class="secret"><LockKeyhole size={13} />{row.has_secret ? "************" : "Not set"}</span><small>{row.has_secret ? "Encrypted" : ""}</small></td>
-        <td><span class="badge" class:enabled={row.enabled}>{row.enabled ? "Enabled" : "Disabled"}</span></td><td>{date(row.updated_at)}</td>
+        <td><span class={["badge", { enabled: row.enabled }]}>{row.enabled ? "Enabled" : "Disabled"}</span></td><td>{date(row.updated_at)}</td>
         <td><div class="actions"><button class="icon" title="Edit details" disabled={busy} onclick={() => open(row)}><Pencil size={15} /></button><button class="icon" title="Check connection" disabled={busy} onclick={() => check(row)}><Check size={15} /></button><button class="icon danger" title="Delete" disabled={busy} onclick={() => remove(row)}><Trash2 size={15} /></button></div></td></tr>
     {:else}<tr><td colspan="7" class="empty">{loading ? "Loading..." : "No connections"}</td></tr>{/each}</tbody>
   </table></div>

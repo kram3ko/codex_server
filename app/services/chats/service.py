@@ -1,10 +1,37 @@
 """Chat CRUD + Codex thread persistence."""
 
+from dataclasses import dataclass
+
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import func
 
-from app.models import Chat, ChatSource
+from app.models import Chat, ChatSource, Message
+
+# Characters of a message shown around the first match.
+SNIPPET_CONTEXT_CHARS = 60
+_LIKE_ESCAPE = "\\"
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    chat: Chat
+    message_id: int
+    snippet: str
+
+
+def snippet_around(text: str, query: str) -> str:
+    at = text.lower().find(query.lower())
+    if at < 0:
+        return text[: SNIPPET_CONTEXT_CHARS * 2]
+    start = max(at - SNIPPET_CONTEXT_CHARS, 0)
+    end = at + len(query) + SNIPPET_CONTEXT_CHARS
+    return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
+
+
+def _like_pattern(query: str) -> str:
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
 
 
 class ChatService:
@@ -102,10 +129,65 @@ class ChatService:
         user_id: int,
         limit: int = 50,
         source: ChatSource | None = None,
+        archived: bool = False,
     ) -> list[Chat]:
+        """Pinned chats first, then the most recently active."""
         stmt = select(Chat).where(Chat.user_id == user_id)
         if source is not None:
             stmt = stmt.where(Chat.source == source)
-        stmt = stmt.order_by(Chat.last_msg_at.desc()).limit(limit)
+        stmt = stmt.where(Chat.archived_at.is_not(None) if archived else Chat.archived_at.is_(None))
+        stmt = stmt.order_by(Chat.pinned_at.desc().nulls_last(), Chat.last_msg_at.desc()).limit(
+            limit
+        )
         rows = await session.execute(stmt)
         return list(rows.scalars())
+
+    async def search(
+        self,
+        session: AsyncSession,
+        user_id: int,
+        query: str,
+        *,
+        source: ChatSource,
+        limit: int,
+    ) -> list[SearchHit]:
+        """Chats whose title or messages contain `query`, newest message first,
+        one hit per chat."""
+        pattern = _like_pattern(query)
+        newest = (
+            select(Message.chat_id, func.max(Message.id).label("message_id"))
+            .join(Chat, Chat.id == Message.chat_id)
+            .where(
+                Chat.user_id == user_id,
+                Chat.source == source,
+                Message.text.ilike(pattern, escape=_LIKE_ESCAPE),
+            )
+            .group_by(Message.chat_id)
+            .subquery()
+        )
+        rows = await session.execute(
+            select(Chat, Message)
+            .join(newest, newest.c.chat_id == Chat.id)
+            .join(Message, Message.id == newest.c.message_id)
+            .order_by(Message.id.desc())
+            .limit(limit)
+        )
+        hits = [
+            SearchHit(chat=chat, message_id=message.id, snippet=snippet_around(message.text, query))
+            for chat, message in rows
+        ]
+        found = {hit.chat.id for hit in hits}
+        if len(hits) < limit:
+            titled = await session.scalars(
+                select(Chat)
+                .where(
+                    Chat.user_id == user_id,
+                    Chat.source == source,
+                    Chat.title.ilike(pattern, escape=_LIKE_ESCAPE),
+                    Chat.id.not_in(found) if found else Chat.id.is_not(None),
+                )
+                .order_by(Chat.last_msg_at.desc())
+                .limit(limit - len(hits))
+            )
+            hits += [SearchHit(chat=chat, message_id=0, snippet="") for chat in titled]
+        return hits

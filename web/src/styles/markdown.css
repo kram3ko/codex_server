@@ -1,7 +1,7 @@
 /* Markdown rendering inside chat bubbles. Tuned for both dark and light surfaces. */
 
 .markdown {
-  line-height: 1.7;
+  line-height: 1.65;
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
@@ -21,66 +21,146 @@
 }
 .markdown :where(li::marker) {
   color: var(--color-text-muted);
-  font-weight: 650;
-}
-.markdown :where(p, li) {
-  max-width: 74ch;
 }
 .markdown :where(strong) {
-  font-weight: 650;
+  font-weight: 600;
 }
 .markdown :where(a) {
-  color: oklch(80% 0.16 175);
-  font-weight: 500;
+  color: var(--color-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-thickness: 1.5px;
-  text-decoration-color: oklch(80% 0.16 175 / 0.7);
-  transition: color 150ms;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  transition: text-decoration-color 120ms;
 }
 .markdown :where(a:hover) {
-  color: oklch(88% 0.14 175);
-  text-decoration-color: oklch(88% 0.14 175);
+  text-decoration-color: var(--color-accent);
 }
-
-:root[data-theme="light"] .markdown :where(a) {
-  color: oklch(48% 0.16 175);
-  text-decoration-color: oklch(48% 0.16 175 / 0.6);
+.markdown :where(h1, h2, h3, h4) {
+  margin: 1.2em 0 0.4em;
+  font-weight: 600;
+  line-height: 1.3;
 }
-:root[data-theme="light"] .markdown :where(a:hover) {
-  color: oklch(38% 0.16 175);
-  text-decoration-color: oklch(38% 0.16 175);
+.markdown :where(h1) { font-size: 1.35rem; }
+.markdown :where(h2) { font-size: 1.2rem; }
+.markdown :where(h3) { font-size: 1.05rem; }
+.markdown :where(blockquote) {
+  margin: 0.75rem 0;
+  padding-left: 0.9rem;
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+.markdown :where(table) {
+  display: block;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.markdown :where(th, td) {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--color-border);
+  text-align: left;
+}
+.markdown :where(th) {
+  background: var(--color-surface-2);
+  font-weight: 600;
+}
+.markdown :where(hr) {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
 }
 .markdown :where(pre) {
   overflow-x: auto;
-  border-radius: 12px;
-  background: oklch(12% 0.01 250);
-  color: oklch(94% 0.01 100);
-  padding: 1rem 1.1rem;
-  font-size: 0.89rem;
-  line-height: 1.62;
+  border-radius: var(--radius-card);
+  background: var(--color-code-bg);
+  color: var(--color-code-text);
+  padding: 0.85rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
   border: 1px solid var(--color-border);
 }
-.markdown :where(:not(pre) > code) {
-  border-radius: 6px;
-  background: oklch(96% 0.01 100 / 0.12);
-  color: oklch(86% 0.14 175);
-  padding: 0.12rem 0.4rem;
-  font-size: 0.92em;
-  font-weight: 500;
-  border: 1px solid oklch(86% 0.14 175 / 0.18);
+.markdown .code-block {
+  margin: 0.75rem 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-code-bg);
 }
-
-:root[data-theme="light"] .markdown :where(:not(pre) > code) {
-  background: oklch(48% 0.16 175 / 0.12);
-  color: oklch(38% 0.16 175);
-  border-color: oklch(48% 0.16 175 / 0.25);
+.markdown .code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.markdown .code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2rem;
+  padding: 0 0.5rem 0 1rem;
+  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.markdown .code-copy {
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  transition: background-color 120ms, color 120ms;
+}
+.markdown .code-copy:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--color-syntax-comment);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-built_in,
+.hljs-type {
+  color: var(--color-syntax-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attr {
+  color: var(--color-syntax-string);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--color-syntax-number);
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--color-syntax-title);
+}
+.hljs-deletion {
+  color: var(--color-danger);
+}
+.markdown :where(:not(pre) > code) {
+  border-radius: 5px;
+  background: var(--color-surface-2);
+  padding: 0.1rem 0.35rem;
+  font-size: 0.9em;
 }
 .markdown :where(pre code) {
   background: transparent;
   padding: 0;
   color: inherit;
 }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
 
 .note-document {
   font-size: 16px;

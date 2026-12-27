@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x13\x63odex/v1/auth.proto\x12\x08\x63odex.v1\"/\n\x0cLoginRequest\x12\r\n\x05\x65mail\x18\x01 \x01(\t\x12\x10\n\x08password\x18\x02 \x01(\t\"M\n\rLoginResponse\x12\x14\n\x0c\x61\x63\x63\x65ss_token\x18\x01 \x01(\t\x12\x12\n\ntoken_type\x18\x02 \x01(\t\x12\x12\n\nexpires_in\x18\x03 \x01(\x03\"\x10\n\x0eRefreshRequest\"^\n\x0fRegisterRequest\x12\r\n\x05\x65mail\x18\x01 \x01(\t\x12\x10\n\x08password\x18\x02 \x01(\t\x12\x14\n\x0c\x64isplay_name\x18\x03 \x01(\t\x12\x14\n\x0cinvite_token\x18\x04 \x01(\t\"\x0f\n\rLogoutRequest\"\x10\n\x0eLogoutResponse2\x82\x02\n\x0b\x41uthService\x12\x38\n\x05Login\x12\x16.codex.v1.LoginRequest\x1a\x17.codex.v1.LoginResponse\x12>\n\x08Register\x12\x19.codex.v1.RegisterRequest\x1a\x17.codex.v1.LoginResponse\x12<\n\x07Refresh\x12\x18.codex.v1.RefreshRequest\x1a\x17.codex.v1.LoginResponse\x12;\n\x06Logout\x12\x17.codex.v1.LogoutRequest\x1a\x18.codex.v1.LogoutResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x13\x63odex/v1/auth.proto\x12\x08\x63odex.v1\"/\n\x0cLoginRequest\x12\r\n\x05\x65mail\x18\x01 \x01(\t\x12\x10\n\x08password\x18\x02 \x01(\t\")\n\x14TelegramLoginRequest\x12\x11\n\tinit_data\x18\x01 \x01(\t\"M\n\rLoginResponse\x12\x14\n\x0c\x61\x63\x63\x65ss_token\x18\x01 \x01(\t\x12\x12\n\ntoken_type\x18\x02 \x01(\t\x12\x12\n\nexpires_in\x18\x03 \x01(\x03\"\x10\n\x0eRefreshRequest\"^\n\x0fRegisterRequest\x12\r\n\x05\x65mail\x18\x01 \x01(\t\x12\x10\n\x08password\x18\x02 \x01(\t\x12\x14\n\x0c\x64isplay_name\x18\x03 \x01(\t\x12\x14\n\x0cinvite_token\x18\x04 \x01(\t\"\x0f\n\rLogoutRequest\"\x10\n\x0eLogoutResponse2\xcc\x02\n\x0b\x41uthService\x12\x38\n\x05Login\x12\x16.codex.v1.LoginRequest\x1a\x17.codex.v1.LoginResponse\x12H\n\rTelegramLogin\x12\x1e.codex.v1.TelegramLoginRequest\x1a\x17.codex.v1.LoginResponse\x12>\n\x08Register\x12\x19.codex.v1.RegisterRequest\x1a\x17.codex.v1.LoginResponse\x12<\n\x07Refresh\x12\x18.codex.v1.RefreshRequest\x1a\x17.codex.v1.LoginResponse\x12;\n\x06Logout\x12\x17.codex.v1.LogoutRequest\x1a\x18.codex.v1.LogoutResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -33,16 +33,18 @@ if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
   _globals['_LOGINREQUEST']._serialized_start=33
   _globals['_LOGINREQUEST']._serialized_end=80
-  _globals['_LOGINRESPONSE']._serialized_start=82
-  _globals['_LOGINRESPONSE']._serialized_end=159
-  _globals['_REFRESHREQUEST']._serialized_start=161
-  _globals['_REFRESHREQUEST']._serialized_end=177
-  _globals['_REGISTERREQUEST']._serialized_start=179
-  _globals['_REGISTERREQUEST']._serialized_end=273
-  _globals['_LOGOUTREQUEST']._serialized_start=275
-  _globals['_LOGOUTREQUEST']._serialized_end=290
-  _globals['_LOGOUTRESPONSE']._serialized_start=292
-  _globals['_LOGOUTRESPONSE']._serialized_end=308
-  _globals['_AUTHSERVICE']._serialized_start=311
-  _globals['_AUTHSERVICE']._serialized_end=569
+  _globals['_TELEGRAMLOGINREQUEST']._serialized_start=82
+  _globals['_TELEGRAMLOGINREQUEST']._serialized_end=123
+  _globals['_LOGINRESPONSE']._serialized_start=125
+  _globals['_LOGINRESPONSE']._serialized_end=202
+  _globals['_REFRESHREQUEST']._serialized_start=204
+  _globals['_REFRESHREQUEST']._serialized_end=220
+  _globals['_REGISTERREQUEST']._serialized_start=222
+  _globals['_REGISTERREQUEST']._serialized_end=316
+  _globals['_LOGOUTREQUEST']._serialized_start=318
+  _globals['_LOGOUTREQUEST']._serialized_end=333
+  _globals['_LOGOUTRESPONSE']._serialized_start=335
+  _globals['_LOGOUTRESPONSE']._serialized_end=351
+  _globals['_AUTHSERVICE']._serialized_start=354
+  _globals['_AUTHSERVICE']._serialized_end=686
 # @@protoc_insertion_point(module_scope)

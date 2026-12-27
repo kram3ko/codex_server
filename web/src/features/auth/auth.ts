@@ -17,6 +17,9 @@ import { registerRefresh, transport } from "../../shared/lib/transport";
 const REFRESH_LEAD_SECONDS = 60;
 const LOGOUT_EVENT = "auth:logout";
 const LOGIN_EVENT = "auth:login";
+export const LAUNCH_FAILED_EVENT = "auth:launch-failed";
+// Telegram hands a Mini App its signed launch data in the page's hash.
+const TELEGRAM_LAUNCH_PARAM = "tgWebAppData";
 
 let signedIn = false;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -36,6 +39,18 @@ function scheduleRefresh(expiresInSeconds: number): void {
   refreshTimer = setTimeout(() => void auth.refresh(), delay);
 }
 
+/** The signed launch data when opened as a Telegram Mini App, taken out of the URL once read. */
+function takeTelegramLaunchData(): string | null {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const launchData = params.get(TELEGRAM_LAUNCH_PARAM);
+  if (launchData === null) return null;
+  params.delete(TELEGRAM_LAUNCH_PARAM);
+  const url = new URL(window.location.href);
+  url.hash = params.toString();
+  window.history.replaceState({}, "", url.toString());
+  return launchData;
+}
+
 export const auth = {
   get signedIn(): boolean {
     return signedIn;
@@ -44,6 +59,14 @@ export const auth = {
   async login(email: string, password: string): Promise<void> {
     await refreshInFlight;
     const response = await client.login({ email, password });
+    signedIn = true;
+    scheduleRefresh(Number(response.expiresIn));
+    window.dispatchEvent(new CustomEvent(LOGIN_EVENT));
+  },
+
+  async telegramLogin(initData: string): Promise<void> {
+    await refreshInFlight;
+    const response = await client.telegramLogin({ initData });
     signedIn = true;
     scheduleRefresh(Number(response.expiresIn));
     window.dispatchEvent(new CustomEvent(LOGIN_EVENT));
@@ -114,8 +137,16 @@ export const auth = {
 // Bootstrap: пробуємо refresh — якщо cookie існує і валідний, отримаємо
 // свіжий + signedIn=true. Якщо ні (немає cookie / прострочений) — тихо
 // лишаємось signedIn=false і user бачить login-форму.
-void auth.refresh().catch(() => {
-  /* no-op — bootstrap-only, will fall through to login screen */
-});
+const launchData = takeTelegramLaunchData();
+if (launchData !== null) {
+  auth.telegramLogin(launchData).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : "Telegram sign-in failed";
+    window.dispatchEvent(new CustomEvent(LAUNCH_FAILED_EVENT, { detail: message }));
+  });
+} else {
+  void auth.refresh().catch(() => {
+    /* no-op — bootstrap-only, will fall through to login screen */
+  });
+}
 
 registerRefresh(() => auth.refresh());
