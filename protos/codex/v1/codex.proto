@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package codex.v1;
 
+import "codex/v1/common.proto";
 import "google/protobuf/struct.proto";
 
 // Codex runtime preferences: which model / reasoning effort the sidecar
@@ -54,9 +55,53 @@ message CallResponse {
   google.protobuf.Value result = 1;
 }
 
+// The account a Codex instance works under. `sidecar` is "admin" or "guest".
+message CodexAccount {
+  string sidecar = 1;
+  bool signed_in = 2;
+  // "chatgpt", "apiKey" and the like.
+  optional string kind = 3;
+  optional string email = 4;
+  optional string plan = 5;
+  // False when that Codex could not be asked.
+  bool reachable = 6;
+}
+
+message ListAccountsRequest {}
+
+message ListAccountsResponse {
+  repeated CodexAccount accounts = 1;
+}
+
+message StartSignInRequest {
+  string sidecar = 1;
+}
+
+// Open `verification_url`, sign in and enter `user_code`; Codex then
+// finishes on its own.
+message StartSignInResponse {
+  string login_id = 1;
+  string verification_url = 2;
+  string user_code = 3;
+}
+
+message CancelSignInRequest {
+  string sidecar = 1;
+  string login_id = 2;
+}
+
+message SignOutRequest {
+  string sidecar = 1;
+}
+
 service CodexService {
   rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
   rpc GetPreferences(GetPreferencesRequest) returns (CodexPreferences);
   rpc UpdatePreferences(UpdatePreferencesRequest) returns (CodexPreferences);
   rpc Call(CallRequest) returns (CallResponse);
+  // Admins: the accounts Codex works under, and signing them in or out.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  rpc StartSignIn(StartSignInRequest) returns (StartSignInResponse);
+  rpc CancelSignIn(CancelSignInRequest) returns (Empty);
+  rpc SignOut(SignOutRequest) returns (CodexAccount);
 }

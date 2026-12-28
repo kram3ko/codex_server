@@ -22,6 +22,8 @@ from app.services.codex.events.types import (
     DiffEvent,
     DoneEvent,
     ErrorEvent,
+    NoticeEvent,
+    NoticeKind,
     OutputEvent,
     PlanEvent,
     PlanStep,
@@ -45,6 +47,8 @@ class CodexNotif(StrEnum):
     COMMAND_OUTPUT_DELTA = "item/commandExecution/outputDelta"
     PLAN_UPDATED = "turn/plan/updated"
     DIFF_UPDATED = "turn/diff/updated"
+    MODEL_REROUTED = "model/rerouted"
+    WARNING = "warning"
 
 
 # A turn's diff is resent whole on every change; past this it stops being
@@ -271,6 +275,13 @@ def translate_notification(note: Notification, accumulated: str) -> ChatEvent | 
             return _on_item_started(note.params["item"])
         case CodexNotif.ITEM_COMPLETED:
             return _on_item_completed(note.params["item"], accumulated)
+        case CodexNotif.MODEL_REROUTED:
+            return NoticeEvent(
+                kind=NoticeKind.REROUTED,
+                text=f"{note.params['fromModel']} → {note.params['toModel']}",
+            )
+        case CodexNotif.WARNING:
+            return NoticeEvent(kind=NoticeKind.WARNING, text=note.params["message"])
         case CodexNotif.TURN_COMPLETED:
             turn = note.params.get("turn", {})
             error = turn.get("error")
@@ -304,6 +315,8 @@ def _on_item_completed(item: dict[str, Any], accumulated: str) -> ChatEvent | No
     item_type: str = item["type"]
     if item_type == CodexItem.AGENT_MESSAGE:
         return _agent_message_to_token(item, accumulated)
+    if item_type == CodexItem.CONTEXT_COMPACTION:
+        return NoticeEvent(kind=NoticeKind.COMPACTED)
     if item_type in _HIDDEN_ITEMS:
         return None
     if item_type == CodexItem.DYNAMIC_TOOL_CALL:

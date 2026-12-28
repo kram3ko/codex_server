@@ -1,11 +1,19 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { ChevronDown, ChevronUp, Hourglass } from "lucide-svelte";
+  import { ChevronDown, ChevronUp, Hourglass, Loader2, RotateCcw } from "lucide-svelte";
 
-  import { codexLimit } from "./codexLimit.svelte";
-  import { limitClock, limitLeft } from "./limitTime";
+  import { chatClient } from "../../shared/lib/clients";
+  import { codexLimit, takeUsage } from "./codexLimit.svelte";
+  import { creditsLabel, limitClock, limitLeft } from "./limitTime";
+
+  // Only an admin may spend the account's credits.
+  let { canReset = false }: { canReset?: boolean } = $props();
 
   const TICK_MS = 15_000;
+  const OUTCOME_TEXT: Record<string, string> = {
+    nothingToReset: "Codex found no spent limit to reset.",
+    noCredit: "No reset credits are left."
+  };
 
   let now = $state(new Date());
   let folded = $state(false);
@@ -13,6 +21,23 @@
   onDestroy(() => clearInterval(timer));
 
   const until = $derived(codexLimit.until && codexLimit.until > now ? codexLimit.until : null);
+
+  let resetting = $state(false);
+  let resetNote = $state("");
+
+  async function resetNow() {
+    resetting = true;
+    resetNote = "";
+    try {
+      const answer = await chatClient.useLimitResetCredit({});
+      if (answer.usage) takeUsage(answer.usage);
+      resetNote = OUTCOME_TEXT[answer.outcome] ?? "";
+    } catch (exc) {
+      resetNote = exc instanceof Error ? exc.message : "Could not reset the limit.";
+    } finally {
+      resetting = false;
+    }
+  }
 </script>
 
 {#if until}
@@ -30,6 +55,13 @@
         <h2>Codex limit reached</h2>
         <p class="when">Back at <b>{limitClock(until, now)}</b> · in {limitLeft(until, now)}</p>
         <p class="hint">Messages you send now wait in the queue and go out on their own when it resets.</p>
+        {#if canReset && codexLimit.resetCredits > 0}
+          <button class="reset" type="button" disabled={resetting} onclick={resetNow}>
+            {#if resetting}<Loader2 size={14} class="animate-spin" />{:else}<RotateCcw size={14} />{/if}
+            Reset now · {creditsLabel(codexLimit.resetCredits)}
+          </button>
+        {/if}
+        {#if resetNote}<p class="hint">{resetNote}</p>{/if}
       </div>
     </div>
   {/if}
@@ -72,6 +104,25 @@
     color: var(--color-danger);
     background: color-mix(in srgb, var(--color-danger) 12%, transparent);
     animation: turn 3s ease-in-out infinite;
+  }
+  .reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.9rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
+    color: var(--color-accent);
+    font-size: 0.85rem;
+    font-weight: 500;
+    transition: background 0.15s;
+  }
+  .reset:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  }
+  .reset:disabled {
+    opacity: 0.6;
   }
   h2 {
     font-size: 1.05rem;

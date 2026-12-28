@@ -5,8 +5,8 @@
   import type { CodexUsage, UsageWindow } from "../../gen/codex/v1/chat_pb";
   import { chatClient } from "../../shared/lib/clients";
   import ModelPicker from "./ModelPicker.svelte";
-  import { codexLimit } from "./codexLimit.svelte";
-  import { limitClock } from "./limitTime";
+  import { codexLimit, takeUsage } from "./codexLimit.svelte";
+  import { creditsLabel, limitClock } from "./limitTime";
 
   let usage = $state<CodexUsage | null>(null);
   let loading = $state(false);
@@ -49,25 +49,15 @@
     reconnectTimer = setTimeout(() => consumeStream(attempt + 1), delay);
   }
 
-  let limitEnds: ReturnType<typeof setTimeout> | null = null;
-
-  // The limit lifts on its own time even if no new snapshot comes.
   function take(snapshot: CodexUsage) {
     usage = snapshot;
-    const until = snapshot.limitedUntil ? new Date(Number(snapshot.limitedUntil.seconds) * 1000) : null;
-    if (limitEnds) clearTimeout(limitEnds);
-    limitEnds = null;
-    codexLimit.until = until && until.getTime() > Date.now() ? until : null;
-    if (codexLimit.until) {
-      limitEnds = setTimeout(() => (codexLimit.until = null), codexLimit.until.getTime() - Date.now());
-    }
+    takeUsage(snapshot);
   }
 
   onMount(() => void consumeStream());
   onDestroy(() => {
     destroyed = true;
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    if (limitEnds) clearTimeout(limitEnds);
     abort?.abort();
   });
 
@@ -146,6 +136,9 @@
 
   {#if codexLimit.until}
     <p class="limit-line">Limit reached · back at {limitClock(codexLimit.until, new Date())}</p>
+  {/if}
+  {#if codexLimit.resetCredits > 0}
+    <p class="mb-2 text-[11px] text-[var(--usage-muted)]">{creditsLabel(codexLimit.resetCredits)} to reset a spent limit</p>
   {/if}
   {#if windows.length}
     {#key pulseKey}

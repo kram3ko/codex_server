@@ -3,13 +3,16 @@
 Fetched on-demand from the sidecar — no filesystem coupling.
 """
 
+import uuid
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.services.codex.client import CodexClient
+from app.services.codex.shared import Method
 
 
 class UsageWindow(BaseModel):
@@ -42,6 +45,20 @@ class CodexUsage(BaseModel):
     limited_until: datetime | None = Field(
         default=None, description="Until when Codex refuses work because the limit is spent."
     )
+    reset_credits: int = Field(
+        default=0, description="Credits the account has earned to reset a spent limit early."
+    )
+
+
+class ResetOutcome(StrEnum):
+    RESET = "reset"
+    NOTHING_TO_RESET = "nothingToReset"
+    NO_CREDIT = "noCredit"
+    ALREADY_REDEEMED = "alreadyRedeemed"
+
+    @property
+    def lifts_limit(self) -> bool:
+        return self in (ResetOutcome.RESET, ResetOutcome.ALREADY_REDEEMED)
 
 
 class RateLimitWindowIn(BaseModel):
@@ -64,12 +81,45 @@ class RateLimitSnapshot(BaseModel):
     secondary: RateLimitWindowIn | None = None
 
 
+class ResetCreditsIn(BaseModel):
+    model_config = ConfigDict(extra="ignore", alias_generator=to_camel)
+
+    available_count: int = 0
+
+
+class RateLimitsAnswer(BaseModel):
+    """Boundary DTO for the whole `account/rateLimits/read` answer."""
+
+    model_config = ConfigDict(extra="ignore", alias_generator=to_camel)
+
+    rate_limits: RateLimitSnapshot | None = None
+    rate_limit_reset_credits: ResetCreditsIn | None = None
+
+
+class ResetAnswer(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    outcome: ResetOutcome
+
+
 class CodexUsageService:
     async def latest(self, client: CodexClient) -> CodexUsage | None:
-        snapshot = await client.read_rate_limits()
-        if snapshot is None:
+        answer = RateLimitsAnswer.model_validate(
+            await client.call(Method.ACCOUNT_RATE_LIMITS_READ, {})
+        )
+        if answer.rate_limits is None:
             return None
-        return self.from_rate_limits(snapshot)
+        credits = answer.rate_limit_reset_credits
+        return parse_usage(answer.rate_limits).model_copy(
+            update={"reset_credits": credits.available_count if credits is not None else 0}
+        )
+
+    async def use_reset_credit(self, client: CodexClient) -> ResetOutcome:
+        # One attempt, one key: Codex then never spends two credits on it.
+        answer = await client.call(
+            Method.ACCOUNT_RATE_LIMIT_RESET_CREDIT_CONSUME, {"idempotencyKey": str(uuid.uuid4())}
+        )
+        return ResetAnswer.model_validate(answer).outcome
 
     def from_rate_limits(self, snapshot: dict[str, Any]) -> CodexUsage:
         return parse_usage(RateLimitSnapshot.model_validate(snapshot))

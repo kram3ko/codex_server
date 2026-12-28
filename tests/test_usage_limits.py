@@ -41,8 +41,11 @@ class _Redis:
         self.values: dict[str, str] = {}
         self.sets: dict[str, set[str]] = {}
 
-    async def set(self, key: str, value: str, exat: int) -> None:
-        self.values[key] = value
+    async def set(self, key: str, value: str | int, exat: int | None = None) -> None:
+        self.values[key] = str(value)
+
+    async def delete(self, key: str) -> None:
+        self.values.pop(key, None)
 
     async def get(self, key: str) -> str | None:
         return self.values.get(key)
@@ -74,3 +77,27 @@ async def test_held_chats_go_only_once_the_limit_has_passed() -> None:
     assert await limits.until(SidecarName.ADMIN) is None
     assert await limits.released() == [7]
     assert await limits.released() == []
+
+
+async def test_a_limit_lifted_early_lets_held_chats_go() -> None:
+    redis = _Redis()
+    limits = UsageLimits(lambda: redis)
+    await limits.mark(SidecarName.ADMIN, datetime.now(UTC) + timedelta(hours=1))
+    await limits.hold(SidecarName.ADMIN, 7)
+
+    await limits.clear(SidecarName.ADMIN)
+
+    assert await limits.until(SidecarName.ADMIN) is None
+    assert await limits.released() == [7]
+
+
+async def test_reset_credits_are_kept_per_sidecar() -> None:
+    redis = _Redis()
+    limits = UsageLimits(lambda: redis)
+
+    assert await limits.credits(SidecarName.ADMIN) == 0
+
+    await limits.remember_credits(SidecarName.ADMIN, 2)
+
+    assert await limits.credits(SidecarName.ADMIN) == 2
+    assert await limits.credits(SidecarName.GUEST) == 0

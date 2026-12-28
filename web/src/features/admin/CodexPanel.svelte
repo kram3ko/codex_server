@@ -5,6 +5,7 @@
   import type { Chat } from "../../gen/codex/v1/chat_pb";
   import { chatClient } from "../../shared/lib/clients";
   import { callCodex } from "../../shared/lib/codex";
+  import CodexAccounts from "./CodexAccounts.svelte";
   import { settingsApi, type RuntimeLimits } from "./settingsApi";
 
   type Diagnostics = {
@@ -103,6 +104,7 @@
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  <div class="accounts-block"><CodexAccounts /></div>
   {#if loading}
     <p class="empty">Loading…</p>
   {:else}
@@ -189,6 +191,7 @@
 
 <style>
   .codex { max-width: 640px; }
+  .accounts-block { margin-bottom: 28px; }
   .toolbar, footer, .actions { display: flex; align-items: center; gap: 10px; }
   .toolbar { justify-content: space-between; margin-bottom: 20px; }
   .hint { font-size: 13px; color: var(--color-text-muted); }

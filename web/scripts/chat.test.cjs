@@ -349,3 +349,44 @@ test("the limit notice says when Codex is back and how long is left", async () =
   assert.equal(limitLeft(new Date(2026, 11, 28, 21, 12), now), "1 min");
   assert.equal(limitLeft(new Date(2026, 11, 31, 0, 11, 30), now), "2 d 3 h");
 });
+
+test("Codex notices read from a message and from the live stream look the same", async () => {
+  const { noticesFrom, noticeLabel } = await import("../src/features/chat/notices.ts");
+  const { NO_PROGRESS, withProgress, hasProgress } = await import("../src/features/chat/liveProgress.ts");
+  const stored = noticesFrom([
+    { kind: "compacted", text: "" },
+    { kind: "rerouted", text: "gpt-5.5 → gpt-5.5-mini" },
+    { kind: "warning", text: "Sandbox is off" },
+    { text: "no kind" }
+  ]);
+  assert.deepEqual(stored.map(noticeLabel), [
+    "Context compacted",
+    "Model switched: gpt-5.5 → gpt-5.5-mini",
+    "Sandbox is off"
+  ]);
+  assert.deepEqual(noticesFrom(undefined), []);
+
+  const live = withProgress(NO_PROGRESS, { case: "notice", value: { kind: "compacted", text: "" } });
+  assert.deepEqual(live.notices, [{ kind: "compacted", text: "" }]);
+  assert.equal(hasProgress(live), true);
+});
+
+test("reset credits read as a count the user can act on", async () => {
+  const { creditsLabel } = await import("../src/features/chat/limitTime.ts");
+  assert.equal(creditsLabel(1), "1 reset credit");
+  assert.equal(creditsLabel(3), "3 reset credits");
+});
+
+test("a Codex account reads as who it is, and a sign-in counts once it changed", async () => {
+  const { accountLine, signedInSince, sidecarTitle } = await import("../src/features/admin/codexAccounts.ts");
+  const out = { sidecar: "guest", signedIn: false, reachable: true };
+  const me = { sidecar: "guest", signedIn: true, reachable: true, email: "me@example.com", plan: "plus" };
+  assert.equal(sidecarTitle("admin"), "Admin Codex");
+  assert.equal(accountLine(me), "me@example.com · plus");
+  assert.equal(accountLine(out), "Signed out");
+  assert.equal(accountLine({ ...out, reachable: false }), "Not reachable");
+  assert.equal(signedInSince(out, me), true);
+  assert.equal(signedInSince(me, me), false);
+  assert.equal(signedInSince(me, { ...me, email: "other@example.com" }), true);
+  assert.equal(signedInSince(me, out), false);
+});

@@ -36,6 +36,8 @@ from app.rpc.chat.guards import load_chat_owned, resolve_limit
 from app.rpc.chat.mappers import codex_usage_to_pb, error_event
 from app.services import chat_activity, rate_limit
 from app.services.cache.default import cache
+from app.services.chat_deletion.default import chat_deletion
+from app.services.chat_deletion.service import DeletedChatBusy, DeletedChatMissing
 from app.services.chats.default import chat_service
 from app.services.codex import codex_remote
 from app.services.codex.client import StaleSidecarTurnError
@@ -198,20 +200,12 @@ class ChatRPC(ChatProtocol):
         ctx: RequestContext,
     ) -> common_pb2.Empty:
         user = await require_user(ctx)
-        async with SessionLocal() as db:
-            chat = await load_chat_owned(
-                db, request.chat_id, user.id, expected_source=ChatSource.WEB
-            )
-            active = await turn_service.get_active_for_chat(db, chat.id)
-            if active is not None:
-                # Cascade delete тут створив би zombie worker/heartbeat без рядків —
-                # вимагаємо явний interrupt перед видаленням.
-                raise ConnectError(
-                    Code.FAILED_PRECONDITION,
-                    "chat has an active turn; interrupt before deleting",
-                )
-            await db.delete(chat)
-            await db.commit()
+        try:
+            await chat_deletion.delete(user, request.chat_id)
+        except DeletedChatMissing as exc:
+            raise ConnectError(Code.NOT_FOUND, str(exc)) from exc
+        except DeletedChatBusy as exc:
+            raise ConnectError(Code.FAILED_PRECONDITION, str(exc)) from exc
         return common_pb2.Empty()
 
     @override
@@ -487,13 +481,33 @@ class ChatRPC(ChatProtocol):
         # Sync fetch + publish (publish_for пише cache + pub/sub) — інші
         # підписані StreamCodexUsage клієнти теж отримають свіжий snapshot.
         await usage_poller.publish_for(sidecar)
-        raw = await cache.current().get(usage_poller.snapshot_key(sidecar))
-        if raw is None:
-            return chat_pb2.CodexUsage()
-        usage = usage_poller.deserialize(raw)
-        if usage is None:
-            return chat_pb2.CodexUsage()
-        return codex_usage_to_pb(usage)
+        return await _stored_usage(sidecar)
+
+    @override
+    async def use_limit_reset_credit(
+        self,
+        request: chat_pb2.UseLimitResetCreditRequest,
+        ctx: RequestContext,
+    ) -> chat_pb2.UseLimitResetCreditResponse:
+        del request
+        user = await require_user(ctx)
+        if user.role != UserRole.ADMIN:
+            raise ConnectError(Code.PERMISSION_DENIED, "administrator access required")
+        try:
+            outcome = await usage_poller.use_reset_credit(SidecarName.ADMIN)
+        except AppServerError as exc:
+            raise ConnectError(Code.FAILED_PRECONDITION, str(exc)) from exc
+        except (ValidationError, websockets.WebSocketException, OSError, TimeoutError) as exc:
+            raise ConnectError(Code.UNAVAILABLE, f"sidecar unavailable: {exc}") from exc
+        return chat_pb2.UseLimitResetCreditResponse(
+            outcome=outcome, usage=await _stored_usage(SidecarName.ADMIN)
+        )
+
+
+async def _stored_usage(sidecar: SidecarName) -> chat_pb2.CodexUsage:
+    raw = await cache.current().get(usage_poller.snapshot_key(sidecar))
+    usage = usage_poller.deserialize(raw) if raw is not None else None
+    return codex_usage_to_pb(usage) if usage is not None else chat_pb2.CodexUsage()
 
 
 async def _resolve_web_chat(request: chat_pb2.RunTurnRequest, user_id: int) -> int:

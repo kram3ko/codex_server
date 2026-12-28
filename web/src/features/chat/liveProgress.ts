@@ -1,4 +1,5 @@
 import type { AgentQuestion, ChatEvent, PlanStep } from "../../gen/codex/v1/chat_pb";
+import type { Notice } from "./notices";
 
 // The running command's output is kept as its tail: a build that prints
 // megabytes would otherwise sit whole in memory and in the DOM.
@@ -16,6 +17,7 @@ export type LiveProgress = {
   diffTruncated: boolean;
   /** What the agent asked and is waiting on; empty once the user has answered. */
   questions: AgentQuestion[];
+  notices: Notice[];
 };
 
 export const NO_PROGRESS: LiveProgress = {
@@ -26,11 +28,14 @@ export const NO_PROGRESS: LiveProgress = {
   outputOf: "",
   diff: "",
   diffTruncated: false,
-  questions: []
+  questions: [],
+  notices: []
 };
 
 export function hasProgress(progress: LiveProgress): boolean {
-  return Boolean(progress.reasoning || progress.plan.length || progress.output || progress.diff);
+  return Boolean(
+    progress.reasoning || progress.plan.length || progress.output || progress.diff || progress.notices.length
+  );
 }
 
 /** The progress after one event; the same object when the event is not about progress. */
@@ -51,6 +56,8 @@ export function withProgress(progress: LiveProgress, kind: ChatEvent["kind"]): L
       return { ...progress, diff: kind.value.diff, diffTruncated: kind.value.truncated };
     case "question":
       return { ...progress, questions: kind.value.questions };
+    case "notice":
+      return { ...progress, notices: [...progress.notices, { kind: kind.value.kind, text: kind.value.text }] };
     default:
       return progress;
   }

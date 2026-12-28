@@ -27,6 +27,18 @@ def test_snapshot_uses_final_answer_and_preserves_image():
     assert [a.source for a in result.attachments] == ["/images/result.png"]
 
 
+def test_snapshot_keeps_codex_notices():
+    snapshot = CodexTurnSnapshot(
+        id="turn",
+        status="completed",
+        items=[
+            {"type": "contextCompaction", "id": "c1"},
+            {"type": "agentMessage", "text": "Finished", "phase": "final_answer"},
+        ],
+    )
+    assert collect_snapshot(snapshot).notices == [{"kind": "compacted", "text": ""}]
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("first", ["worker", "recovery"])
 async def test_result_commits_once_across_worker_and_recovery(
@@ -78,6 +90,7 @@ async def test_result_commits_once_across_worker_and_recovery(
             text,
             [],
             [],
+            notices=[],
             client_id=None,
             turn_id=turn.id,
             partial_msg_ids=[],
@@ -210,7 +223,15 @@ async def test_late_worker_cannot_add_partials_after_recovery(database_sessions,
         db.add(stray)
         await db.commit()
     replay = await chat_stream._finalize_turn_persist(
-        chat.id, user.id, "late", [], [], client_id=None, turn_id=turn.id, partial_msg_ids=[]
+        chat.id,
+        user.id,
+        "late",
+        [],
+        [],
+        notices=[],
+        client_id=None,
+        turn_id=turn.id,
+        partial_msg_ids=[],
     )
     assert replay is not None and replay.text == "full answer"
     async with database_sessions() as db:

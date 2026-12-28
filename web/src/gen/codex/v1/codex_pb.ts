@@ -4,6 +4,8 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { EmptySchema } from "./common_pb";
+import { file_codex_v1_common } from "./common_pb";
 import type { Value } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
 import type { JsonObject, Message } from "@bufbuild/protobuf";
@@ -12,7 +14,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file codex/v1/codex.proto.
  */
 export const file_codex_v1_codex: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2RleC92MS9jb2RleC5wcm90bxIIY29kZXgudjEiOwoVUmVhc29uaW5nRWZmb3J0T3B0aW9uEg0KBXZhbHVlGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIr8BCgpDb2RleE1vZGVsEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRISCgppc19kZWZhdWx0GAQgASgIEiAKGGRlZmF1bHRfcmVhc29uaW5nX2VmZm9ydBgFIAEoCRJEChtzdXBwb3J0ZWRfcmVhc29uaW5nX2VmZm9ydHMYBiADKAsyHy5jb2RleC52MS5SZWFzb25pbmdFZmZvcnRPcHRpb24iEwoRTGlzdE1vZGVsc1JlcXVlc3QiXQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiQKBm1vZGVscxgBIAMoCzIULmNvZGV4LnYxLkNvZGV4TW9kZWwSIQoZZmFsbGJhY2tfcmVhc29uaW5nX2VmZm9ydBgCIAEoCSJkChBDb2RleFByZWZlcmVuY2VzEhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QibAoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCJoCgtDYWxsUmVxdWVzdBIOCgZtZXRob2QYASABKAkSJwoGcGFyYW1zGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIUCgdjaGF0X2lkGAMgASgDSACIAQFCCgoIX2NoYXRfaWQiNgoMQ2FsbFJlc3BvbnNlEiYKBnJlc3VsdBgBIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZTKyAgoMQ29kZXhTZXJ2aWNlEkcKCkxpc3RNb2RlbHMSGy5jb2RleC52MS5MaXN0TW9kZWxzUmVxdWVzdBocLmNvZGV4LnYxLkxpc3RNb2RlbHNSZXNwb25zZRJNCg5HZXRQcmVmZXJlbmNlcxIfLmNvZGV4LnYxLkdldFByZWZlcmVuY2VzUmVxdWVzdBoaLmNvZGV4LnYxLkNvZGV4UHJlZmVyZW5jZXMSUwoRVXBkYXRlUHJlZmVyZW5jZXMSIi5jb2RleC52MS5VcGRhdGVQcmVmZXJlbmNlc1JlcXVlc3QaGi5jb2RleC52MS5Db2RleFByZWZlcmVuY2VzEjUKBENhbGwSFS5jb2RleC52MS5DYWxsUmVxdWVzdBoWLmNvZGV4LnYxLkNhbGxSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct]);
+  fileDesc("ChRjb2RleC92MS9jb2RleC5wcm90bxIIY29kZXgudjEiOwoVUmVhc29uaW5nRWZmb3J0T3B0aW9uEg0KBXZhbHVlGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIr8BCgpDb2RleE1vZGVsEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRISCgppc19kZWZhdWx0GAQgASgIEiAKGGRlZmF1bHRfcmVhc29uaW5nX2VmZm9ydBgFIAEoCRJEChtzdXBwb3J0ZWRfcmVhc29uaW5nX2VmZm9ydHMYBiADKAsyHy5jb2RleC52MS5SZWFzb25pbmdFZmZvcnRPcHRpb24iEwoRTGlzdE1vZGVsc1JlcXVlc3QiXQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiQKBm1vZGVscxgBIAMoCzIULmNvZGV4LnYxLkNvZGV4TW9kZWwSIQoZZmFsbGJhY2tfcmVhc29uaW5nX2VmZm9ydBgCIAEoCSJkChBDb2RleFByZWZlcmVuY2VzEhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QibAoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCJoCgtDYWxsUmVxdWVzdBIOCgZtZXRob2QYASABKAkSJwoGcGFyYW1zGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIUCgdjaGF0X2lkGAMgASgDSACIAQFCCgoIX2NoYXRfaWQiNgoMQ2FsbFJlc3BvbnNlEiYKBnJlc3VsdBgBIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZSKbAQoMQ29kZXhBY2NvdW50Eg8KB3NpZGVjYXIYASABKAkSEQoJc2lnbmVkX2luGAIgASgIEhEKBGtpbmQYAyABKAlIAIgBARISCgVlbWFpbBgEIAEoCUgBiAEBEhEKBHBsYW4YBSABKAlIAogBARIRCglyZWFjaGFibGUYBiABKAhCBwoFX2tpbmRCCAoGX2VtYWlsQgcKBV9wbGFuIhUKE0xpc3RBY2NvdW50c1JlcXVlc3QiQAoUTGlzdEFjY291bnRzUmVzcG9uc2USKAoIYWNjb3VudHMYASADKAsyFi5jb2RleC52MS5Db2RleEFjY291bnQiJQoSU3RhcnRTaWduSW5SZXF1ZXN0Eg8KB3NpZGVjYXIYASABKAkiVAoTU3RhcnRTaWduSW5SZXNwb25zZRIQCghsb2dpbl9pZBgBIAEoCRIYChB2ZXJpZmljYXRpb25fdXJsGAIgASgJEhEKCXVzZXJfY29kZRgDIAEoCSI4ChNDYW5jZWxTaWduSW5SZXF1ZXN0Eg8KB3NpZGVjYXIYASABKAkSEAoIbG9naW5faWQYAiABKAkiIQoOU2lnbk91dFJlcXVlc3QSDwoHc2lkZWNhchgBIAEoCTLKBAoMQ29kZXhTZXJ2aWNlEkcKCkxpc3RNb2RlbHMSGy5jb2RleC52MS5MaXN0TW9kZWxzUmVxdWVzdBocLmNvZGV4LnYxLkxpc3RNb2RlbHNSZXNwb25zZRJNCg5HZXRQcmVmZXJlbmNlcxIfLmNvZGV4LnYxLkdldFByZWZlcmVuY2VzUmVxdWVzdBoaLmNvZGV4LnYxLkNvZGV4UHJlZmVyZW5jZXMSUwoRVXBkYXRlUHJlZmVyZW5jZXMSIi5jb2RleC52MS5VcGRhdGVQcmVmZXJlbmNlc1JlcXVlc3QaGi5jb2RleC52MS5Db2RleFByZWZlcmVuY2VzEjUKBENhbGwSFS5jb2RleC52MS5DYWxsUmVxdWVzdBoWLmNvZGV4LnYxLkNhbGxSZXNwb25zZRJNCgxMaXN0QWNjb3VudHMSHS5jb2RleC52MS5MaXN0QWNjb3VudHNSZXF1ZXN0Gh4uY29kZXgudjEuTGlzdEFjY291bnRzUmVzcG9uc2USSgoLU3RhcnRTaWduSW4SHC5jb2RleC52MS5TdGFydFNpZ25JblJlcXVlc3QaHS5jb2RleC52MS5TdGFydFNpZ25JblJlc3BvbnNlEj4KDENhbmNlbFNpZ25JbhIdLmNvZGV4LnYxLkNhbmNlbFNpZ25JblJlcXVlc3QaDy5jb2RleC52MS5FbXB0eRI7CgdTaWduT3V0EhguY29kZXgudjEuU2lnbk91dFJlcXVlc3QaFi5jb2RleC52MS5Db2RleEFjY291bnRiBnByb3RvMw", [file_codex_v1_common, file_google_protobuf_struct]);
 
 /**
  * @generated from message codex.v1.ReasoningEffortOption
@@ -221,6 +223,170 @@ export const CallResponseSchema: GenMessage<CallResponse> = /*@__PURE__*/
   messageDesc(file_codex_v1_codex, 8);
 
 /**
+ * The account a Codex instance works under. `sidecar` is "admin" or "guest".
+ *
+ * @generated from message codex.v1.CodexAccount
+ */
+export type CodexAccount = Message<"codex.v1.CodexAccount"> & {
+  /**
+   * @generated from field: string sidecar = 1;
+   */
+  sidecar: string;
+
+  /**
+   * @generated from field: bool signed_in = 2;
+   */
+  signedIn: boolean;
+
+  /**
+   * "chatgpt", "apiKey" and the like.
+   *
+   * @generated from field: optional string kind = 3;
+   */
+  kind?: string | undefined;
+
+  /**
+   * @generated from field: optional string email = 4;
+   */
+  email?: string | undefined;
+
+  /**
+   * @generated from field: optional string plan = 5;
+   */
+  plan?: string | undefined;
+
+  /**
+   * False when that Codex could not be asked.
+   *
+   * @generated from field: bool reachable = 6;
+   */
+  reachable: boolean;
+};
+
+/**
+ * Describes the message codex.v1.CodexAccount.
+ * Use `create(CodexAccountSchema)` to create a new message.
+ */
+export const CodexAccountSchema: GenMessage<CodexAccount> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 9);
+
+/**
+ * @generated from message codex.v1.ListAccountsRequest
+ */
+export type ListAccountsRequest = Message<"codex.v1.ListAccountsRequest"> & {
+};
+
+/**
+ * Describes the message codex.v1.ListAccountsRequest.
+ * Use `create(ListAccountsRequestSchema)` to create a new message.
+ */
+export const ListAccountsRequestSchema: GenMessage<ListAccountsRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 10);
+
+/**
+ * @generated from message codex.v1.ListAccountsResponse
+ */
+export type ListAccountsResponse = Message<"codex.v1.ListAccountsResponse"> & {
+  /**
+   * @generated from field: repeated codex.v1.CodexAccount accounts = 1;
+   */
+  accounts: CodexAccount[];
+};
+
+/**
+ * Describes the message codex.v1.ListAccountsResponse.
+ * Use `create(ListAccountsResponseSchema)` to create a new message.
+ */
+export const ListAccountsResponseSchema: GenMessage<ListAccountsResponse> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 11);
+
+/**
+ * @generated from message codex.v1.StartSignInRequest
+ */
+export type StartSignInRequest = Message<"codex.v1.StartSignInRequest"> & {
+  /**
+   * @generated from field: string sidecar = 1;
+   */
+  sidecar: string;
+};
+
+/**
+ * Describes the message codex.v1.StartSignInRequest.
+ * Use `create(StartSignInRequestSchema)` to create a new message.
+ */
+export const StartSignInRequestSchema: GenMessage<StartSignInRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 12);
+
+/**
+ * Open `verification_url`, sign in and enter `user_code`; Codex then
+ * finishes on its own.
+ *
+ * @generated from message codex.v1.StartSignInResponse
+ */
+export type StartSignInResponse = Message<"codex.v1.StartSignInResponse"> & {
+  /**
+   * @generated from field: string login_id = 1;
+   */
+  loginId: string;
+
+  /**
+   * @generated from field: string verification_url = 2;
+   */
+  verificationUrl: string;
+
+  /**
+   * @generated from field: string user_code = 3;
+   */
+  userCode: string;
+};
+
+/**
+ * Describes the message codex.v1.StartSignInResponse.
+ * Use `create(StartSignInResponseSchema)` to create a new message.
+ */
+export const StartSignInResponseSchema: GenMessage<StartSignInResponse> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 13);
+
+/**
+ * @generated from message codex.v1.CancelSignInRequest
+ */
+export type CancelSignInRequest = Message<"codex.v1.CancelSignInRequest"> & {
+  /**
+   * @generated from field: string sidecar = 1;
+   */
+  sidecar: string;
+
+  /**
+   * @generated from field: string login_id = 2;
+   */
+  loginId: string;
+};
+
+/**
+ * Describes the message codex.v1.CancelSignInRequest.
+ * Use `create(CancelSignInRequestSchema)` to create a new message.
+ */
+export const CancelSignInRequestSchema: GenMessage<CancelSignInRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 14);
+
+/**
+ * @generated from message codex.v1.SignOutRequest
+ */
+export type SignOutRequest = Message<"codex.v1.SignOutRequest"> & {
+  /**
+   * @generated from field: string sidecar = 1;
+   */
+  sidecar: string;
+};
+
+/**
+ * Describes the message codex.v1.SignOutRequest.
+ * Use `create(SignOutRequestSchema)` to create a new message.
+ */
+export const SignOutRequestSchema: GenMessage<SignOutRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_codex, 15);
+
+/**
  * @generated from service codex.v1.CodexService
  */
 export const CodexService: GenService<{
@@ -255,6 +421,40 @@ export const CodexService: GenService<{
     methodKind: "unary";
     input: typeof CallRequestSchema;
     output: typeof CallResponseSchema;
+  },
+  /**
+   * Admins: the accounts Codex works under, and signing them in or out.
+   *
+   * @generated from rpc codex.v1.CodexService.ListAccounts
+   */
+  listAccounts: {
+    methodKind: "unary";
+    input: typeof ListAccountsRequestSchema;
+    output: typeof ListAccountsResponseSchema;
+  },
+  /**
+   * @generated from rpc codex.v1.CodexService.StartSignIn
+   */
+  startSignIn: {
+    methodKind: "unary";
+    input: typeof StartSignInRequestSchema;
+    output: typeof StartSignInResponseSchema;
+  },
+  /**
+   * @generated from rpc codex.v1.CodexService.CancelSignIn
+   */
+  cancelSignIn: {
+    methodKind: "unary";
+    input: typeof CancelSignInRequestSchema;
+    output: typeof EmptySchema;
+  },
+  /**
+   * @generated from rpc codex.v1.CodexService.SignOut
+   */
+  signOut: {
+    methodKind: "unary";
+    input: typeof SignOutRequestSchema;
+    output: typeof CodexAccountSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_codex_v1_codex, 0);

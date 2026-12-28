@@ -8,6 +8,8 @@
   import HistoricalAudio from "./HistoricalAudio.svelte";
   import HistoricalFile from "./HistoricalFile.svelte";
   import HistoricalImage from "./HistoricalImage.svelte";
+  import Notices from "./Notices.svelte";
+  import { noticesFrom } from "./notices";
   import type { ToolEvent } from "./toolEvent";
   import { renderMarkdown } from "./markdown";
   import type { Message as ChatMessage } from "../../gen/codex/v1/message_pb";
@@ -71,6 +73,8 @@
       };
     });
   });
+
+  const notices = $derived(noticesFrom(metaJson?.notices));
 
   function idsFromMeta(value: unknown): number[] {
     if (!Array.isArray(value)) return [];
@@ -138,6 +142,9 @@
 
 {#if !isUser && historicalCalls.length}
   <Activity tools={historicalCalls} />
+{/if}
+{#if !isUser}
+  <Notices {notices} />
 {/if}
 
 <div class="message flex min-w-0 flex-col {isUser ? 'max-w-bubble items-end' : 'w-full'}">

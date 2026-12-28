@@ -24,7 +24,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 from pyqwest import Client, SyncClient
 
-from .chat_pb2 import Chat, ChatActivityEvent, ChatEvent, CodexUsage, CreateChatRequest, DESCRIPTOR, DeleteChatRequest, ForkChatRequest, GetChatRequest, InterruptTurnRequest, InterruptTurnResponse, ListChatsRequest, ListChatsResponse, ListProjectsRequest, ListProjectsResponse, RefreshCodexUsageRequest, RenameChatRequest, RevertChatRequest, RevertChatResponse, RunTurnRequest, SearchChatsRequest, SearchChatsResponse, SetChatArchivedRequest, SetChatPinnedRequest, SetChatProjectRequest, SteerTurnRequest, SteerTurnResponse, StreamChatActivityRequest, StreamCodexUsageRequest, TailTurnRequest
+from .chat_pb2 import Chat, ChatActivityEvent, ChatEvent, CodexUsage, CreateChatRequest, DESCRIPTOR, DeleteChatRequest, ForkChatRequest, GetChatRequest, InterruptTurnRequest, InterruptTurnResponse, ListChatsRequest, ListChatsResponse, ListProjectsRequest, ListProjectsResponse, RefreshCodexUsageRequest, RenameChatRequest, RevertChatRequest, RevertChatResponse, RunTurnRequest, SearchChatsRequest, SearchChatsResponse, SetChatArchivedRequest, SetChatPinnedRequest, SetChatProjectRequest, SteerTurnRequest, SteerTurnResponse, StreamChatActivityRequest, StreamCodexUsageRequest, TailTurnRequest, UseLimitResetCreditRequest, UseLimitResetCreditResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Iterator, Mapping
@@ -108,6 +108,13 @@ class ChatService(Protocol):
         Force-fetch usage з sidecar (для manual refresh кнопки). Side effect:
         publish у pub/sub channel → всі підписані StreamCodexUsage клієнти теж
         отримають новий snapshot.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def use_limit_reset_credit(self, request: UseLimitResetCreditRequest, ctx: RequestContext[UseLimitResetCreditRequest, UseLimitResetCreditResponse], /) -> UseLimitResetCreditResponse:
+        """
+        Admins: spend one earned credit to lift the spent limit now; held
+        messages then go out.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -353,6 +360,17 @@ class ChatServiceASGIApplication(ConnectASGIApplication[ChatService]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.refresh_codex_usage,
+            ),
+            "/codex.v1.ChatService/UseLimitResetCredit": Endpoint.unary(
+                method=MethodInfo(
+                    name="UseLimitResetCredit",
+                    service_name="codex.v1.ChatService",
+                    input=UseLimitResetCreditRequest,
+                    output=UseLimitResetCreditResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.use_limit_reset_credit,
             ),
         }
 
@@ -775,6 +793,30 @@ class ChatServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def use_limit_reset_credit(
+        self,
+        request: UseLimitResetCreditRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> UseLimitResetCreditResponse:
+        """
+        Admins: spend one earned credit to lift the spent limit now; held
+        messages then go out.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="UseLimitResetCredit",
+                service_name="codex.v1.ChatService",
+                input=UseLimitResetCreditRequest,
+                output=UseLimitResetCreditResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class ChatServiceSync(Protocol):
     def list_chats(self, request: ListChatsRequest, ctx: RequestContext[ListChatsRequest, ListChatsResponse], /) -> ListChatsResponse:
@@ -844,6 +886,13 @@ class ChatServiceSync(Protocol):
         Force-fetch usage з sidecar (для manual refresh кнопки). Side effect:
         publish у pub/sub channel → всі підписані StreamCodexUsage клієнти теж
         отримають новий snapshot.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def use_limit_reset_credit(self, request: UseLimitResetCreditRequest, ctx: RequestContext[UseLimitResetCreditRequest, UseLimitResetCreditResponse], /) -> UseLimitResetCreditResponse:
+        """
+        Admins: spend one earned credit to lift the spent limit now; held
+        messages then go out.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -1083,6 +1132,17 @@ class ChatServiceWSGIApplication(ConnectWSGIApplication[ChatServiceSync]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.refresh_codex_usage,
+            ),
+            "/codex.v1.ChatService/UseLimitResetCredit": EndpointSync.unary(
+                method=MethodInfo(
+                    name="UseLimitResetCredit",
+                    service_name="codex.v1.ChatService",
+                    input=UseLimitResetCreditRequest,
+                    output=UseLimitResetCreditResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.use_limit_reset_credit,
             ),
         }
 
@@ -1499,6 +1559,30 @@ class ChatServiceClientSync(ConnectClientSync):
                 service_name="codex.v1.ChatService",
                 input=RefreshCodexUsageRequest,
                 output=CodexUsage,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def use_limit_reset_credit(
+        self,
+        request: UseLimitResetCreditRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> UseLimitResetCreditResponse:
+        """
+        Admins: spend one earned credit to lift the spent limit now; held
+        messages then go out.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="UseLimitResetCredit",
+                service_name="codex.v1.ChatService",
+                input=UseLimitResetCreditRequest,
+                output=UseLimitResetCreditResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

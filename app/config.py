@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     CODEX_USAGE_LIMIT_RETRY_SECONDS: int = Field(default=900, ge=60)
     # How often the worker looks for chats whose held messages may go now.
     CODEX_USAGE_LIMIT_CHECK_SECONDS: int = Field(default=30, ge=5)
+    # A device code for signing Codex in stays valid about this long.
+    CODEX_LOGIN_SECONDS: int = Field(default=900, ge=60)
     VOICE_CALL_MAX_SECONDS: int = Field(default=1800, ge=60)
     API_WORKERS: int = Field(default=2, ge=1)
     API_LOOP_STALL_SECONDS: float = Field(default=30.0, ge=0)

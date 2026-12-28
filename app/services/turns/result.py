@@ -58,6 +58,7 @@ async def persist_recovered_turn(turn_id: int, snapshot: CodexTurnSnapshot) -> b
                 text=collector.final_text,
                 tool_calls=collector.tool_calls,
                 attachments=collector.attachments,
+                notices=collector.notices,
                 status=status,
                 recovered=True,
                 error_code=None if status == TurnStatus.COMPLETED else f"codex_{snapshot.status}",
@@ -110,6 +111,8 @@ async def persist_result(
         meta: dict[str, Any] = {}
         if result.tool_calls:
             meta["calls"] = result.tool_calls
+        if result.notices:
+            meta["notices"] = result.notices
         meta.update(uploads)
         if result.client_id:
             meta["client_id"] = result.client_id

@@ -23,3 +23,7 @@ export function limitLeft(until: Date, now: Date): string {
   if (hours) return rest ? `${hours} h ${rest} min` : `${hours} h`;
   return `${rest} min`;
 }
+
+export function creditsLabel(count: number): string {
+  return count === 1 ? "1 reset credit" : `${count} reset credits`;
+}

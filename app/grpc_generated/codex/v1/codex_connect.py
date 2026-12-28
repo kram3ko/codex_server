@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Protocol, TYPE_CHECKING
 
+from codex.v1.common_pb2 import Empty
 from connectrpc._codegen import google_file_desc
 from connectrpc.client import ConnectClient, ConnectClientSync
 from connectrpc.code import Code
@@ -23,7 +24,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 from pyqwest import Client, SyncClient
 
-from .codex_pb2 import CallRequest, CallResponse, CodexPreferences, DESCRIPTOR, GetPreferencesRequest, ListModelsRequest, ListModelsResponse, UpdatePreferencesRequest
+from .codex_pb2 import CallRequest, CallResponse, CancelSignInRequest, CodexAccount, CodexPreferences, DESCRIPTOR, GetPreferencesRequest, ListAccountsRequest, ListAccountsResponse, ListModelsRequest, ListModelsResponse, SignOutRequest, StartSignInRequest, StartSignInResponse, UpdatePreferencesRequest
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -50,6 +51,21 @@ class CodexService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def call(self, request: CallRequest, ctx: RequestContext[CallRequest, CallResponse], /) -> CallResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def list_accounts(self, request: ListAccountsRequest, ctx: RequestContext[ListAccountsRequest, ListAccountsResponse], /) -> ListAccountsResponse:
+        """
+        Admins: the accounts Codex works under, and signing them in or out.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def start_sign_in(self, request: StartSignInRequest, ctx: RequestContext[StartSignInRequest, StartSignInResponse], /) -> StartSignInResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def cancel_sign_in(self, request: CancelSignInRequest, ctx: RequestContext[CancelSignInRequest, Empty], /) -> Empty:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def sign_out(self, request: SignOutRequest, ctx: RequestContext[SignOutRequest, CodexAccount], /) -> CodexAccount:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -129,6 +145,50 @@ class CodexServiceASGIApplication(ConnectASGIApplication[CodexService]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.call,
+            ),
+            "/codex.v1.CodexService/ListAccounts": Endpoint.unary(
+                method=MethodInfo(
+                    name="ListAccounts",
+                    service_name="codex.v1.CodexService",
+                    input=ListAccountsRequest,
+                    output=ListAccountsResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.list_accounts,
+            ),
+            "/codex.v1.CodexService/StartSignIn": Endpoint.unary(
+                method=MethodInfo(
+                    name="StartSignIn",
+                    service_name="codex.v1.CodexService",
+                    input=StartSignInRequest,
+                    output=StartSignInResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.start_sign_in,
+            ),
+            "/codex.v1.CodexService/CancelSignIn": Endpoint.unary(
+                method=MethodInfo(
+                    name="CancelSignIn",
+                    service_name="codex.v1.CodexService",
+                    input=CancelSignInRequest,
+                    output=Empty,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.cancel_sign_in,
+            ),
+            "/codex.v1.CodexService/SignOut": Endpoint.unary(
+                method=MethodInfo(
+                    name="SignOut",
+                    service_name="codex.v1.CodexService",
+                    input=SignOutRequest,
+                    output=CodexAccount,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.sign_out,
             ),
         }
 
@@ -238,6 +298,89 @@ class CodexServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def list_accounts(
+        self,
+        request: ListAccountsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ListAccountsResponse:
+        """
+        Admins: the accounts Codex works under, and signing them in or out.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListAccounts",
+                service_name="codex.v1.CodexService",
+                input=ListAccountsRequest,
+                output=ListAccountsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def start_sign_in(
+        self,
+        request: StartSignInRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> StartSignInResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="StartSignIn",
+                service_name="codex.v1.CodexService",
+                input=StartSignInRequest,
+                output=StartSignInResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def cancel_sign_in(
+        self,
+        request: CancelSignInRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> Empty:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CancelSignIn",
+                service_name="codex.v1.CodexService",
+                input=CancelSignInRequest,
+                output=Empty,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def sign_out(
+        self,
+        request: SignOutRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> CodexAccount:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SignOut",
+                service_name="codex.v1.CodexService",
+                input=SignOutRequest,
+                output=CodexAccount,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class CodexServiceSync(Protocol):
     def list_models(self, request: ListModelsRequest, ctx: RequestContext[ListModelsRequest, ListModelsResponse], /) -> ListModelsResponse:
@@ -250,6 +393,21 @@ class CodexServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def call(self, request: CallRequest, ctx: RequestContext[CallRequest, CallResponse], /) -> CallResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def list_accounts(self, request: ListAccountsRequest, ctx: RequestContext[ListAccountsRequest, ListAccountsResponse], /) -> ListAccountsResponse:
+        """
+        Admins: the accounts Codex works under, and signing them in or out.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def start_sign_in(self, request: StartSignInRequest, ctx: RequestContext[StartSignInRequest, StartSignInResponse], /) -> StartSignInResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def cancel_sign_in(self, request: CancelSignInRequest, ctx: RequestContext[CancelSignInRequest, Empty], /) -> Empty:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def sign_out(self, request: SignOutRequest, ctx: RequestContext[SignOutRequest, CodexAccount], /) -> CodexAccount:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -323,6 +481,50 @@ class CodexServiceWSGIApplication(ConnectWSGIApplication[CodexServiceSync]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.call,
+            ),
+            "/codex.v1.CodexService/ListAccounts": EndpointSync.unary(
+                method=MethodInfo(
+                    name="ListAccounts",
+                    service_name="codex.v1.CodexService",
+                    input=ListAccountsRequest,
+                    output=ListAccountsResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.list_accounts,
+            ),
+            "/codex.v1.CodexService/StartSignIn": EndpointSync.unary(
+                method=MethodInfo(
+                    name="StartSignIn",
+                    service_name="codex.v1.CodexService",
+                    input=StartSignInRequest,
+                    output=StartSignInResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.start_sign_in,
+            ),
+            "/codex.v1.CodexService/CancelSignIn": EndpointSync.unary(
+                method=MethodInfo(
+                    name="CancelSignIn",
+                    service_name="codex.v1.CodexService",
+                    input=CancelSignInRequest,
+                    output=Empty,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.cancel_sign_in,
+            ),
+            "/codex.v1.CodexService/SignOut": EndpointSync.unary(
+                method=MethodInfo(
+                    name="SignOut",
+                    service_name="codex.v1.CodexService",
+                    input=SignOutRequest,
+                    output=CodexAccount,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.sign_out,
             ),
         }
 
@@ -426,6 +628,89 @@ class CodexServiceClientSync(ConnectClientSync):
                 service_name="codex.v1.CodexService",
                 input=CallRequest,
                 output=CallResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def list_accounts(
+        self,
+        request: ListAccountsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ListAccountsResponse:
+        """
+        Admins: the accounts Codex works under, and signing them in or out.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListAccounts",
+                service_name="codex.v1.CodexService",
+                input=ListAccountsRequest,
+                output=ListAccountsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def start_sign_in(
+        self,
+        request: StartSignInRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> StartSignInResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="StartSignIn",
+                service_name="codex.v1.CodexService",
+                input=StartSignInRequest,
+                output=StartSignInResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def cancel_sign_in(
+        self,
+        request: CancelSignInRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> Empty:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CancelSignIn",
+                service_name="codex.v1.CodexService",
+                input=CancelSignInRequest,
+                output=Empty,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def sign_out(
+        self,
+        request: SignOutRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> CodexAccount:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SignOut",
+                service_name="codex.v1.CodexService",
+                input=SignOutRequest,
+                output=CodexAccount,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

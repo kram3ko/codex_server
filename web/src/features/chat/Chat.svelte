@@ -155,7 +155,7 @@
       {:else}
         <div class="relative flex min-h-0 flex-1 flex-col">
           <MessageList loading={chat.loading} chatId={chat.selected?.id ?? null} messages={chat.messages} scrollIntent={chat.scrollIntent} streamingClientId={chat.streamingClientId} tools={chat.tools} attachments={chat.attachments} progress={chat.progress} draftStartedAt={chat.draftStartedAt} lastActivityAt={chat.lastActivityAt} idleTimeoutMs={chat.idleTimeoutMs} loadingOlder={chat.loadingOlder} hasMoreOlder={chat.hasMoreOlder} onloadolder={chat.loadOlderMessages} onbranch={chat.busy ? undefined : chat.branchFrom} onrevert={chat.busy ? undefined : chat.revertTo} onanswer={(text) => void chat.send({ text, imageIds: [], audioIds: [] })} />
-          <LimitNotice />
+          <LimitNotice canReset={isAdmin} />
         </div>
         {#if call}
           <CallPanel {call} onclose={() => (call = null)} />

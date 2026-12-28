@@ -14,6 +14,7 @@ from app.services.codex.events import (
     DiffEvent,
     DoneEvent,
     ErrorEvent,
+    NoticeEvent,
     OutputEvent,
     PlanEvent,
     PlanStepStatus,
@@ -113,6 +114,8 @@ def chat_event_to_pb(event: ChatEvent, user_id: int) -> chat_pb2.ChatEvent:
                     ]
                 )
             )
+        case NoticeEvent(kind=kind, text=text):
+            return chat_pb2.ChatEvent(notice=chat_pb2.NoticeEvent(kind=kind, text=text))
         case ErrorEvent(code=code, detail=detail):
             redacted = redact_for_user(detail, source="error_event") if detail else detail
             return error_event(code, redacted)
@@ -131,7 +134,7 @@ def final_text_for_done_frame(final_text: str, streamed_text: str) -> str:
 
 
 def codex_usage_to_pb(u: CodexUsage) -> chat_pb2.CodexUsage:
-    msg = chat_pb2.CodexUsage()
+    msg = chat_pb2.CodexUsage(reset_credits=u.reset_credits)
     if u.plan_type:
         msg.plan_type = u.plan_type
     if u.primary is not None:

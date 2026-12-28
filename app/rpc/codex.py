@@ -10,12 +10,14 @@ from google.protobuf import json_format
 from google.protobuf.struct_pb2 import Value
 
 from app.db.base import SessionLocal
-from app.grpc_generated.codex.v1 import codex_pb2
+from app.grpc_generated.codex.v1 import codex_pb2, common_pb2
 from app.grpc_generated.codex.v1.codex_connect import CodexService as CodexProtocol
 from app.models import UserRole
-from app.rpc._auth import require_user
+from app.rpc._auth import require_admin, require_user
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
+from app.services.codex_account.default import codex_accounts
+from app.services.codex_account.service import CODEX_ERRORS, CodexAccount
 from app.services.codex_bridge.catalog import BridgeMethod
 from app.services.codex_bridge.default import codex_bridge
 from app.services.codex_bridge.service import (
@@ -36,6 +38,26 @@ _SIDECAR_ERRORS = (AppServerError, websockets.WebSocketException, OSError, Timeo
 
 def _sidecar_for(role: UserRole) -> SidecarName:
     return SidecarName.ADMIN if role == UserRole.ADMIN else SidecarName.GUEST
+
+
+def _sidecar_named(name: str) -> SidecarName:
+    try:
+        return SidecarName(name)
+    except ValueError as exc:
+        raise ConnectError(Code.INVALID_ARGUMENT, "unknown Codex instance") from exc
+
+
+def _account_to_pb(account: CodexAccount) -> codex_pb2.CodexAccount:
+    msg = codex_pb2.CodexAccount(
+        sidecar=account.sidecar, signed_in=account.signed_in, reachable=True
+    )
+    if account.kind is not None:
+        msg.kind = account.kind
+    if account.email is not None:
+        msg.email = account.email
+    if account.plan is not None:
+        msg.plan = account.plan
+    return msg
 
 
 def _model_to_pb(m: CodexModel) -> codex_pb2.CodexModel:
@@ -151,3 +173,69 @@ class CodexRPC(CodexProtocol):
         result = Value()
         json_format.ParseDict(answer, result)
         return codex_pb2.CallResponse(result=result)
+
+    @override
+    async def list_accounts(
+        self,
+        request: codex_pb2.ListAccountsRequest,
+        ctx: RequestContext,
+    ) -> codex_pb2.ListAccountsResponse:
+        del request
+        await require_admin(ctx)
+        accounts: list[codex_pb2.CodexAccount] = []
+        for sidecar in SidecarName:
+            try:
+                accounts.append(_account_to_pb(await codex_accounts.read(sidecar)))
+            except CODEX_ERRORS:
+                accounts.append(codex_pb2.CodexAccount(sidecar=sidecar, reachable=False))
+        return codex_pb2.ListAccountsResponse(accounts=accounts)
+
+    @override
+    async def start_sign_in(
+        self,
+        request: codex_pb2.StartSignInRequest,
+        ctx: RequestContext,
+    ) -> codex_pb2.StartSignInResponse:
+        await require_admin(ctx)
+        try:
+            login = await codex_accounts.start_login(_sidecar_named(request.sidecar))
+        except AppServerError as exc:
+            raise ConnectError(Code.FAILED_PRECONDITION, str(exc)) from exc
+        except CODEX_ERRORS as exc:
+            raise ConnectError(Code.UNAVAILABLE, f"sidecar unavailable: {exc}") from exc
+        return codex_pb2.StartSignInResponse(
+            login_id=login.login_id,
+            verification_url=login.verification_url,
+            user_code=login.user_code,
+        )
+
+    @override
+    async def cancel_sign_in(
+        self,
+        request: codex_pb2.CancelSignInRequest,
+        ctx: RequestContext,
+    ) -> common_pb2.Empty:
+        await require_admin(ctx)
+        try:
+            await codex_accounts.cancel_login(_sidecar_named(request.sidecar), request.login_id)
+        except AppServerError as exc:
+            raise ConnectError(Code.FAILED_PRECONDITION, str(exc)) from exc
+        except CODEX_ERRORS as exc:
+            raise ConnectError(Code.UNAVAILABLE, f"sidecar unavailable: {exc}") from exc
+        return common_pb2.Empty()
+
+    @override
+    async def sign_out(
+        self,
+        request: codex_pb2.SignOutRequest,
+        ctx: RequestContext,
+    ) -> codex_pb2.CodexAccount:
+        await require_admin(ctx)
+        sidecar = _sidecar_named(request.sidecar)
+        try:
+            await codex_accounts.logout(sidecar)
+            return _account_to_pb(await codex_accounts.read(sidecar))
+        except AppServerError as exc:
+            raise ConnectError(Code.FAILED_PRECONDITION, str(exc)) from exc
+        except CODEX_ERRORS as exc:
+            raise ConnectError(Code.UNAVAILABLE, f"sidecar unavailable: {exc}") from exc

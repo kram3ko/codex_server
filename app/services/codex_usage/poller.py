@@ -22,7 +22,7 @@ from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
 from app.services.codex_usage.default import codex_usage_service, usage_limits
 from app.services.codex_usage.limit import limit_reset
-from app.services.codex_usage.service import CodexUsage
+from app.services.codex_usage.service import CodexUsage, ResetOutcome
 
 log = structlog.get_logger(__name__)
 
@@ -57,14 +57,14 @@ def deserialize(raw: bytes | str) -> CodexUsage | None:
         return None
 
 
-async def _fetch_once(sidecar: SidecarName) -> CodexUsage | None:
+def _client(sidecar: SidecarName) -> CodexClient:
     url = settings.CODEX_CLI_URL if sidecar is SidecarName.ADMIN else settings.CODEX_CLI_GUEST_URL
     queue_max = (
         settings.CODEX_NOTIFICATION_QUEUE_MAX_ADMIN
         if sidecar is SidecarName.ADMIN
         else settings.CODEX_NOTIFICATION_QUEUE_MAX_GUEST
     )
-    client = CodexClient(
+    return CodexClient(
         url=url,
         cwd=settings.CODEX_CWD,
         approval_policy=settings.CODEX_APPROVAL_POLICY,
@@ -73,24 +73,35 @@ async def _fetch_once(sidecar: SidecarName) -> CodexUsage | None:
         notification_queue_max=queue_max,
         auth_token=make_ws_token(sidecar),
     )
+
+
+async def _fetch_once(sidecar: SidecarName) -> CodexUsage | None:
+    client = _client(sidecar)
     try:
         await client.connect()
-        return await codex_usage_service.latest(client)
-    except (AppServerError, OSError, TimeoutError) as exc:
+        usage = await codex_usage_service.latest(client)
+    except (AppServerError, ValidationError, OSError, TimeoutError) as exc:
         log.warning("codex_usage_fetch_failed", sidecar=sidecar, error=str(exc))
         return None
     finally:
         with contextlib.suppress(Exception):
             await client.close()
+    if usage is not None:
+        try:
+            await usage_limits.remember_credits(sidecar, usage.reset_credits)
+        except RedisError as exc:
+            log.warning("codex_usage_credits_save_failed", sidecar=sidecar, error=str(exc))
+    return usage
 
 
 async def _publish(sidecar: SidecarName, usage: CodexUsage) -> None:
     try:
         until = await usage_limits.until(sidecar)
+        credits = await usage_limits.credits(sidecar)
     except RedisError as exc:
         log.warning("codex_usage_limit_read_failed", sidecar=sidecar, error=str(exc))
-        until = None
-    payload = serialize(usage.model_copy(update={"limited_until": until}))
+        until, credits = None, usage.reset_credits
+    payload = serialize(usage.model_copy(update={"limited_until": until, "reset_credits": credits}))
     try:
         await cache.current().set(snapshot_key(sidecar), payload, ex=_SNAPSHOT_TTL_S)
         await cache.current().publish(channel_for(sidecar), payload)
@@ -126,6 +137,22 @@ async def limit_hit(sidecar: SidecarName) -> datetime:
     await _publish(sidecar, usage or CodexUsage(updated_at=now))
     log.info("codex_usage_limit_hit", sidecar=sidecar, until=until.isoformat())
     return until
+
+
+async def use_reset_credit(sidecar: SidecarName) -> ResetOutcome:
+    """Spends one earned credit to lift a spent limit now, and tells every panel."""
+    client = _client(sidecar)
+    try:
+        await client.connect()
+        outcome = await codex_usage_service.use_reset_credit(client)
+    finally:
+        with contextlib.suppress(Exception):
+            await client.close()
+    if outcome.lifts_limit:
+        await usage_limits.clear(sidecar)
+    await publish_for(sidecar)
+    log.info("codex_usage_reset_credit_used", sidecar=sidecar, outcome=outcome)
+    return outcome
 
 
 async def _bootstrap_once() -> None:

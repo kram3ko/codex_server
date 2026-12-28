@@ -1,14 +1,15 @@
 """CodexTurnSession — turn/start params, paginated turn probe, model catalog."""
 
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import pytest
 
+from app.services.codex.events import DoneEvent, NoticeEvent, NoticeKind
 from app.services.codex.review import ReviewKind, ReviewTarget
 from app.services.codex.shared import Method
 from app.services.codex.thread import CodexThreadSession
-from app.services.codex.transport import AppServerClient, AppServerError
+from app.services.codex.transport import AppServerClient, AppServerError, Notification
 from app.services.codex.turn import CodexTurnSession
 
 
@@ -155,3 +156,35 @@ async def test_a_review_turn_starts_codex_review_instead_of_a_turn() -> None:
     )
     assert all(method != Method.TURN_START for method, _ in transport.calls)
     assert len(events) == 1
+
+
+class _NotifyingTransport(_ScriptedTransport):
+    def __init__(self, notes: list[Notification]) -> None:
+        super().__init__(lambda _m, _p: {"thread": {"id": "t1"}, "turn": {"id": "u1"}})
+        self._notes = notes
+
+    async def notifications(self) -> AsyncIterator[Notification]:
+        for note in self._notes:
+            yield note
+
+
+async def test_only_warnings_about_the_chats_thread_reach_the_turn() -> None:
+    transport = _NotifyingTransport(
+        [
+            Notification(method="warning", params={"message": "theirs", "threadId": "t2"}),
+            Notification(method="warning", params={"message": "global"}),
+            Notification(method="warning", params={"message": "mine", "threadId": "t1"}),
+            Notification(
+                method="turn/completed",
+                params={"turn": {"status": "completed"}, "finalText": "done"},
+                turn_id="u1",
+            ),
+        ]
+    )
+
+    events = [event async for event in _session(transport).run_turn("hi")]
+
+    assert events == [
+        NoticeEvent(kind=NoticeKind.WARNING, text="mine"),
+        DoneEvent(final_text="done"),
+    ]

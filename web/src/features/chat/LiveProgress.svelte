@@ -3,6 +3,7 @@
 
   import { PlanStepStatus } from "../../gen/codex/v1/chat_pb";
   import { changedFileCount, type LiveProgress } from "./liveProgress";
+  import Notices from "./Notices.svelte";
 
   // The agent's thinking, plan, running command and file changes while it
   // works; the reply itself streams below.
@@ -21,6 +22,7 @@
 </script>
 
 <div class="flex w-full flex-col gap-1.5 text-sm">
+  <Notices notices={progress.notices} />
   {#if progress.reasoning}
     <details class="group" open>
       <summary class="row"><Brain size={14} />Thinking<ChevronRight size={14} class="chevron" /></summary>

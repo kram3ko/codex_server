@@ -178,6 +178,7 @@ message ChatEvent {
     OutputEvent output = 10;
     DiffEvent diff = 11;
     QuestionEvent question = 12;
+    NoticeEvent notice = 13;
   }
   // Redis Stream ID (`<ms>-<seq>`); client передає у `TailTurnRequest.after_id`
   // для resume-on-reconnect. Empty для in-process events що не пройшли через stream.
@@ -265,6 +266,16 @@ message QuestionEvent {
   repeated AgentQuestion questions = 1;
 }
 
+// Something Codex said about the turn besides the reply. The same pair is
+// kept with the reply in the message's `meta.notices`.
+message NoticeEvent {
+  // "compacted" (the context was compacted), "rerouted" (another model took
+  // the turn) or "warning".
+  string kind = 1;
+  // What to show; empty for a compaction.
+  string text = 2;
+}
+
 message ToolResultEvent {
   string name = 1;
   string text = 2;
@@ -345,6 +356,15 @@ message StreamCodexUsageRequest {}
 
 message RefreshCodexUsageRequest {}
 
+message UseLimitResetCreditRequest {}
+
+message UseLimitResetCreditResponse {
+  // "reset", "nothingToReset" (no spent limit to lift), "noCredit" or
+  // "alreadyRedeemed" (this attempt was already counted).
+  string outcome = 1;
+  CodexUsage usage = 2;
+}
+
 message UsageWindow {
   double used_percent = 1;
   int32 window_minutes = 2;
@@ -359,6 +379,8 @@ message CodexUsage {
   optional UsageWindow secondary = 3;
   // Set while Codex refuses work because the account's limit is spent.
   optional google.protobuf.Timestamp limited_until = 4;
+  // Credits the account has earned to lift a spent limit early.
+  int32 reset_credits = 5;
 }
 
 service ChatService {
@@ -388,4 +410,7 @@ service ChatService {
   // publish у pub/sub channel → всі підписані StreamCodexUsage клієнти теж
   // отримають новий snapshot.
   rpc RefreshCodexUsage(RefreshCodexUsageRequest) returns (CodexUsage);
+  // Admins: spend one earned credit to lift the spent limit now; held
+  // messages then go out.
+  rpc UseLimitResetCredit(UseLimitResetCreditRequest) returns (UseLimitResetCreditResponse);
 }

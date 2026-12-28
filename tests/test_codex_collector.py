@@ -6,6 +6,8 @@ from app.services.codex.events import (
     AttachmentKind,
     DoneEvent,
     ErrorEvent,
+    NoticeEvent,
+    NoticeKind,
     TokenEvent,
     ToolCallEvent,
     ToolResultEvent,
@@ -55,3 +57,14 @@ def test_error_event_does_not_mutate_state() -> None:
     assert c.buffer == "part"
     assert c.done_seen is False
     assert c.final_text == ""
+
+
+def test_notices_are_kept_in_order() -> None:
+    c = StreamCollector()
+    c.absorb(NoticeEvent(kind=NoticeKind.COMPACTED))
+    c.absorb(NoticeEvent(kind=NoticeKind.WARNING, text="careful"))
+
+    assert c.notices == [
+        {"kind": NoticeKind.COMPACTED, "text": ""},
+        {"kind": NoticeKind.WARNING, "text": "careful"},
+    ]

@@ -229,7 +229,7 @@ class ReviewTarget(_message.Message):
     def __init__(self, kind: _Optional[_Union[ReviewKind, str]] = ..., branch: _Optional[str] = ..., sha: _Optional[str] = ..., instructions: _Optional[str] = ...) -> None: ...
 
 class ChatEvent(_message.Message):
-    __slots__ = ("token", "tool_call", "tool_result", "done", "error", "turn_started", "reasoning", "plan", "output", "diff", "question", "event_id")
+    __slots__ = ("token", "tool_call", "tool_result", "done", "error", "turn_started", "reasoning", "plan", "output", "diff", "question", "notice", "event_id")
     TOKEN_FIELD_NUMBER: _ClassVar[int]
     TOOL_CALL_FIELD_NUMBER: _ClassVar[int]
     TOOL_RESULT_FIELD_NUMBER: _ClassVar[int]
@@ -241,6 +241,7 @@ class ChatEvent(_message.Message):
     OUTPUT_FIELD_NUMBER: _ClassVar[int]
     DIFF_FIELD_NUMBER: _ClassVar[int]
     QUESTION_FIELD_NUMBER: _ClassVar[int]
+    NOTICE_FIELD_NUMBER: _ClassVar[int]
     EVENT_ID_FIELD_NUMBER: _ClassVar[int]
     token: TokenEvent
     tool_call: ToolCallEvent
@@ -253,8 +254,9 @@ class ChatEvent(_message.Message):
     output: OutputEvent
     diff: DiffEvent
     question: QuestionEvent
+    notice: NoticeEvent
     event_id: str
-    def __init__(self, token: _Optional[_Union[TokenEvent, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallEvent, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResultEvent, _Mapping]] = ..., done: _Optional[_Union[DoneEvent, _Mapping]] = ..., error: _Optional[_Union[ErrorEvent, _Mapping]] = ..., turn_started: _Optional[_Union[TurnStartedEvent, _Mapping]] = ..., reasoning: _Optional[_Union[ReasoningEvent, _Mapping]] = ..., plan: _Optional[_Union[PlanEvent, _Mapping]] = ..., output: _Optional[_Union[OutputEvent, _Mapping]] = ..., diff: _Optional[_Union[DiffEvent, _Mapping]] = ..., question: _Optional[_Union[QuestionEvent, _Mapping]] = ..., event_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, token: _Optional[_Union[TokenEvent, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallEvent, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResultEvent, _Mapping]] = ..., done: _Optional[_Union[DoneEvent, _Mapping]] = ..., error: _Optional[_Union[ErrorEvent, _Mapping]] = ..., turn_started: _Optional[_Union[TurnStartedEvent, _Mapping]] = ..., reasoning: _Optional[_Union[ReasoningEvent, _Mapping]] = ..., plan: _Optional[_Union[PlanEvent, _Mapping]] = ..., output: _Optional[_Union[OutputEvent, _Mapping]] = ..., diff: _Optional[_Union[DiffEvent, _Mapping]] = ..., question: _Optional[_Union[QuestionEvent, _Mapping]] = ..., notice: _Optional[_Union[NoticeEvent, _Mapping]] = ..., event_id: _Optional[str] = ...) -> None: ...
 
 class TurnStartedEvent(_message.Message):
     __slots__ = ("turn_id", "user_message_id")
@@ -347,6 +349,14 @@ class QuestionEvent(_message.Message):
     QUESTIONS_FIELD_NUMBER: _ClassVar[int]
     questions: _containers.RepeatedCompositeFieldContainer[AgentQuestion]
     def __init__(self, questions: _Optional[_Iterable[_Union[AgentQuestion, _Mapping]]] = ...) -> None: ...
+
+class NoticeEvent(_message.Message):
+    __slots__ = ("kind", "text")
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    kind: str
+    text: str
+    def __init__(self, kind: _Optional[str] = ..., text: _Optional[str] = ...) -> None: ...
 
 class ToolResultEvent(_message.Message):
     __slots__ = ("name", "text", "attachments", "error")
@@ -448,6 +458,18 @@ class RefreshCodexUsageRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
+class UseLimitResetCreditRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class UseLimitResetCreditResponse(_message.Message):
+    __slots__ = ("outcome", "usage")
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    USAGE_FIELD_NUMBER: _ClassVar[int]
+    outcome: str
+    usage: CodexUsage
+    def __init__(self, outcome: _Optional[str] = ..., usage: _Optional[_Union[CodexUsage, _Mapping]] = ...) -> None: ...
+
 class UsageWindow(_message.Message):
     __slots__ = ("used_percent", "window_minutes", "resets_at")
     USED_PERCENT_FIELD_NUMBER: _ClassVar[int]
@@ -459,13 +481,15 @@ class UsageWindow(_message.Message):
     def __init__(self, used_percent: _Optional[float] = ..., window_minutes: _Optional[int] = ..., resets_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CodexUsage(_message.Message):
-    __slots__ = ("plan_type", "primary", "secondary", "limited_until")
+    __slots__ = ("plan_type", "primary", "secondary", "limited_until", "reset_credits")
     PLAN_TYPE_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     SECONDARY_FIELD_NUMBER: _ClassVar[int]
     LIMITED_UNTIL_FIELD_NUMBER: _ClassVar[int]
+    RESET_CREDITS_FIELD_NUMBER: _ClassVar[int]
     plan_type: str
     primary: UsageWindow
     secondary: UsageWindow
     limited_until: _timestamp_pb2.Timestamp
-    def __init__(self, plan_type: _Optional[str] = ..., primary: _Optional[_Union[UsageWindow, _Mapping]] = ..., secondary: _Optional[_Union[UsageWindow, _Mapping]] = ..., limited_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    reset_credits: int
+    def __init__(self, plan_type: _Optional[str] = ..., primary: _Optional[_Union[UsageWindow, _Mapping]] = ..., secondary: _Optional[_Union[UsageWindow, _Mapping]] = ..., limited_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., reset_credits: _Optional[int] = ...) -> None: ...

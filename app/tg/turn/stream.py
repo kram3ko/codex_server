@@ -21,6 +21,8 @@ from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.events import (
     DoneEvent,
     ErrorEvent,
+    NoticeEvent,
+    NoticeKind,
     TokenEvent,
     ToolCallEvent,
     ToolResultEvent,
@@ -47,11 +49,21 @@ log = structlog.get_logger(__name__)
 
 _LIMIT_TEXT = "⏳ Лимит Codex исчерпан. Снова доступен в {at}."
 _LIMIT_TIME_FORMAT = "%H:%M %d.%m"
+_NOTICE_TEXTS: dict[NoticeKind, str] = {
+    NoticeKind.REROUTED: "🔀 Codex сменил модель: {text}",
+    NoticeKind.WARNING: "⚠️ {text}",
+}
 
 
 def limit_text(until: datetime) -> str:
     """When Codex may answer again, in the server's local time."""
     return _LIMIT_TEXT.format(at=until.astimezone().strftime(_LIMIT_TIME_FORMAT))
+
+
+def notice_text(notice: NoticeEvent) -> str | None:
+    """A compaction is Codex's own housekeeping and is not worth a message."""
+    template = _NOTICE_TEXTS.get(notice.kind)
+    return template.format(text=notice.text) if template else None
 
 
 async def stream_turn(
@@ -117,6 +129,10 @@ async def stream_turn(
                     await progress.note_tool(name)
                 case ToolResultEvent(name=name, error=error):
                     await progress.mark_tool_done(name, error=bool(error))
+                case NoticeEvent():
+                    text = notice_text(ev)
+                    if text is not None:
+                        await message.answer(tg_markdown.escape(text))
                 case ErrorEvent(code=CodexErrorCode.USAGE_LIMIT, detail=detail):
                     until = await usage_poller.limit_hit(sidecar)
                     await message.answer(tg_markdown.escape(limit_text(until)))

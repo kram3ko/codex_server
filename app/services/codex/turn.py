@@ -407,8 +407,11 @@ class CodexTurnSession:
             and note.turn_id != self._current_turn_id
         )
 
-    @staticmethod
-    def _is_session_noise_note(note: Notification) -> bool:
+    def _is_session_noise_note(self, note: Notification) -> bool:
+        if note.method == CodexNotif.WARNING:
+            # A warning names its thread, not its turn; one for another
+            # thread on the same connection is not this chat's.
+            return note.params.get("threadId") != self._threads.current_thread_id
         return (
             note.turn_id is None
             and note.method != CodexNotif.TURN_COMPLETED

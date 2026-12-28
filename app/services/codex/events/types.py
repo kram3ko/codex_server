@@ -19,6 +19,13 @@ class ToolCallRecord(TypedDict):
     args: dict[str, Any]
 
 
+class NoticeRecord(TypedDict):
+    """A notice kept with the reply in `messages.meta.notices`."""
+
+    kind: str
+    text: str
+
+
 class AttachmentKind(StrEnum):
     IMAGE = "image"
     AUDIO = "audio"
@@ -139,6 +146,20 @@ class QuestionEvent(_Frame):
     questions: tuple[AgentQuestion, ...]
 
 
+class NoticeKind(StrEnum):
+    COMPACTED = "compacted"
+    REROUTED = "rerouted"
+    WARNING = "warning"
+
+
+class NoticeEvent(_Frame):
+    """Something Codex said about the turn besides the reply."""
+
+    type_tag: ClassVar[str] = "notice"
+    kind: NoticeKind
+    text: str = Field(default="", description="What to show; empty for a compaction.")
+
+
 class DoneEvent(_Frame):
     type_tag: ClassVar[str] = "done"
     final_text: str = Field(description="Фінальний agentMessage після завершення турну.")
@@ -159,6 +180,7 @@ ChatEvent = (
     | OutputEvent
     | DiffEvent
     | QuestionEvent
+    | NoticeEvent
     | DoneEvent
     | ErrorEvent
 )
@@ -175,6 +197,7 @@ _TAG_TO_CLS: dict[str, type[_Frame]] = {
         OutputEvent,
         DiffEvent,
         QuestionEvent,
+        NoticeEvent,
         DoneEvent,
         ErrorEvent,
     )

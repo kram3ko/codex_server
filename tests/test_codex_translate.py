@@ -6,6 +6,8 @@ from app.services.codex.events import (
     DiffEvent,
     DoneEvent,
     ErrorEvent,
+    NoticeEvent,
+    NoticeKind,
     OutputEvent,
     PlanEvent,
     PlanStep,
@@ -154,3 +156,35 @@ def test_a_plain_agent_message_start_adds_nothing() -> None:
     note = Notification(method=CodexNotif.ITEM_STARTED, params={"item": item, "turnId": "t"})
 
     assert _translate(note, "") is None
+
+
+def test_a_compaction_shows_up_once_it_is_done() -> None:
+    item = {"type": CodexItem.CONTEXT_COMPACTION, "id": "c1"}
+    started = Notification(method=CodexNotif.ITEM_STARTED, params={"item": item})
+    completed = Notification(method=CodexNotif.ITEM_COMPLETED, params={"item": item})
+
+    assert _translate(started, "") is None
+    assert _translate(completed, "") == NoticeEvent(kind=NoticeKind.COMPACTED)
+
+
+def test_a_rerouted_turn_names_both_models() -> None:
+    note = Notification(
+        method=CodexNotif.MODEL_REROUTED,
+        params={
+            "threadId": "t1",
+            "turnId": "u1",
+            "fromModel": "gpt-5.5",
+            "toModel": "gpt-5.5-mini",
+            "reason": "highRiskCyberActivity",
+        },
+    )
+    assert _translate(note, "") == NoticeEvent(
+        kind=NoticeKind.REROUTED, text="gpt-5.5 → gpt-5.5-mini"
+    )
+
+
+def test_a_warning_passes_its_message_on() -> None:
+    note = Notification(
+        method=CodexNotif.WARNING, params={"message": "Sandbox is off", "threadId": "t1"}
+    )
+    assert _translate(note, "") == NoticeEvent(kind=NoticeKind.WARNING, text="Sandbox is off")

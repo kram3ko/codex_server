@@ -1,3 +1,4 @@
+from codex.v1 import common_pb2 as _common_pb2
 from google.protobuf import struct_pb2 as _struct_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
@@ -78,3 +79,59 @@ class CallResponse(_message.Message):
     RESULT_FIELD_NUMBER: _ClassVar[int]
     result: _struct_pb2.Value
     def __init__(self, result: _Optional[_Union[_struct_pb2.Value, _Mapping]] = ...) -> None: ...
+
+class CodexAccount(_message.Message):
+    __slots__ = ("sidecar", "signed_in", "kind", "email", "plan", "reachable")
+    SIDECAR_FIELD_NUMBER: _ClassVar[int]
+    SIGNED_IN_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    EMAIL_FIELD_NUMBER: _ClassVar[int]
+    PLAN_FIELD_NUMBER: _ClassVar[int]
+    REACHABLE_FIELD_NUMBER: _ClassVar[int]
+    sidecar: str
+    signed_in: bool
+    kind: str
+    email: str
+    plan: str
+    reachable: bool
+    def __init__(self, sidecar: _Optional[str] = ..., signed_in: _Optional[bool] = ..., kind: _Optional[str] = ..., email: _Optional[str] = ..., plan: _Optional[str] = ..., reachable: _Optional[bool] = ...) -> None: ...
+
+class ListAccountsRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListAccountsResponse(_message.Message):
+    __slots__ = ("accounts",)
+    ACCOUNTS_FIELD_NUMBER: _ClassVar[int]
+    accounts: _containers.RepeatedCompositeFieldContainer[CodexAccount]
+    def __init__(self, accounts: _Optional[_Iterable[_Union[CodexAccount, _Mapping]]] = ...) -> None: ...
+
+class StartSignInRequest(_message.Message):
+    __slots__ = ("sidecar",)
+    SIDECAR_FIELD_NUMBER: _ClassVar[int]
+    sidecar: str
+    def __init__(self, sidecar: _Optional[str] = ...) -> None: ...
+
+class StartSignInResponse(_message.Message):
+    __slots__ = ("login_id", "verification_url", "user_code")
+    LOGIN_ID_FIELD_NUMBER: _ClassVar[int]
+    VERIFICATION_URL_FIELD_NUMBER: _ClassVar[int]
+    USER_CODE_FIELD_NUMBER: _ClassVar[int]
+    login_id: str
+    verification_url: str
+    user_code: str
+    def __init__(self, login_id: _Optional[str] = ..., verification_url: _Optional[str] = ..., user_code: _Optional[str] = ...) -> None: ...
+
+class CancelSignInRequest(_message.Message):
+    __slots__ = ("sidecar", "login_id")
+    SIDECAR_FIELD_NUMBER: _ClassVar[int]
+    LOGIN_ID_FIELD_NUMBER: _ClassVar[int]
+    sidecar: str
+    login_id: str
+    def __init__(self, sidecar: _Optional[str] = ..., login_id: _Optional[str] = ...) -> None: ...
+
+class SignOutRequest(_message.Message):
+    __slots__ = ("sidecar",)
+    SIDECAR_FIELD_NUMBER: _ClassVar[int]
+    sidecar: str
+    def __init__(self, sidecar: _Optional[str] = ...) -> None: ...

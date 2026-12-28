@@ -15,6 +15,7 @@ from app.services.codex_usage.service import CodexUsage
 
 _UNTIL_KEY = "codex:usage:limited:{sidecar}"
 _WAITING_KEY = "codex:usage:waiting:{sidecar}"
+_CREDITS_KEY = "codex:usage:reset-credits:{sidecar}"
 _SPENT_PERCENT = 100
 
 
@@ -47,6 +48,18 @@ class UsageLimits:
             return None
         until = datetime.fromisoformat(raw.decode() if isinstance(raw, bytes) else raw)
         return until if until > datetime.now(UTC) else None
+
+    async def clear(self, sidecar: SidecarName) -> None:
+        """The limit was lifted early; held chats go out on the worker's next look."""
+        await self._redis().delete(_UNTIL_KEY.format(sidecar=sidecar))
+
+    async def remember_credits(self, sidecar: SidecarName, count: int) -> None:
+        # Live rate-limit pushes carry no credits, so the last full read is kept.
+        await self._redis().set(_CREDITS_KEY.format(sidecar=sidecar), count)
+
+    async def credits(self, sidecar: SidecarName) -> int:
+        raw = await self._redis().get(_CREDITS_KEY.format(sidecar=sidecar))
+        return int(raw) if raw is not None else 0
 
     async def hold(self, sidecar: SidecarName, chat_id: int) -> None:
         await self._redis().sadd(_WAITING_KEY.format(sidecar=sidecar), chat_id)
