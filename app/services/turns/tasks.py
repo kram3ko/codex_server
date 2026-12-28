@@ -16,6 +16,7 @@ from taskiq import TaskiqEvents
 
 from app.config import settings
 from app.db.base import SessionLocal
+from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage.default import usage_limits
 from app.services.codex_usage.poller import limit_hit
 from app.services.message_queue.default import message_queue
@@ -60,10 +61,26 @@ async def _send_after_limits() -> None:
     while True:
         await asyncio.sleep(settings.CODEX_USAGE_LIMIT_CHECK_SECONDS)
         try:
-            for chat_id in await usage_limits.released():
-                await queue_drain.send_next(chat_id)
-        except SQLAlchemyError, RedisError, OSError:
+            released = await usage_limits.released()
+        except RedisError:
             log.exception("usage_limit_release_failed")
+            continue
+        # Let go first: a limit hit again meanwhile holds the chat anew inside
+        # `send_next`. A failed send puts it back for the next look.
+        for sidecar, chat_id in released:
+            try:
+                await usage_limits.let_go(sidecar, chat_id)
+                await queue_drain.send_next(chat_id)
+            except SQLAlchemyError, RedisError, OSError:
+                log.exception("usage_limit_release_failed", chat_id=chat_id)
+                await _hold_again(sidecar, chat_id)
+
+
+async def _hold_again(sidecar: SidecarName, chat_id: int) -> None:
+    try:
+        await usage_limits.hold(sidecar, chat_id)
+    except RedisError:
+        log.exception("usage_limit_hold_again_failed", chat_id=chat_id)
 
 
 @broker.on_event(TaskiqEvents.WORKER_STARTUP)

@@ -29,8 +29,8 @@ class _Parts:
         self.notes = notes or []
         self.client.notifications.side_effect = self._notifications
         self.opened_as: list[bool] = []
-        self.signed_in = AsyncMock()
-        self.accounts = CodexAccounts(self._open, login_seconds, self.signed_in)
+        self.changed = AsyncMock()
+        self.accounts = CodexAccounts(self._open, login_seconds, self.changed)
 
     async def _answer(self, method: str, _params: dict[str, Any]) -> Any:
         answer = self.answers.get(method, {})
@@ -98,7 +98,7 @@ async def test_sign_in_gives_the_code_and_finishes_when_codex_says_so() -> None:
         verification_url="https://auth.openai.com/codex/device",
         user_code="RVWY-WIA23",
     )
-    parts.signed_in.assert_awaited_once_with(SidecarName.ADMIN)
+    parts.changed.assert_awaited_once_with(SidecarName.ADMIN)
 
 
 async def test_a_sign_in_that_was_not_completed_changes_nothing() -> None:
@@ -107,7 +107,7 @@ async def test_a_sign_in_that_was_not_completed_changes_nothing() -> None:
     await parts.accounts.start_login(SidecarName.ADMIN)
     await parts.settle()
 
-    parts.signed_in.assert_not_awaited()
+    parts.changed.assert_not_awaited()
 
 
 async def test_a_code_nobody_confirmed_in_time_is_cancelled() -> None:
@@ -117,7 +117,7 @@ async def test_a_code_nobody_confirmed_in_time_is_cancelled() -> None:
     await parts.settle()
 
     parts.client.call.assert_any_await("account/login/cancel", {"loginId": "login-1"})
-    parts.signed_in.assert_not_awaited()
+    parts.changed.assert_not_awaited()
 
 
 async def test_a_refused_sign_in_reaches_the_caller() -> None:
@@ -137,3 +137,5 @@ async def test_sign_out_and_cancel_go_to_the_chosen_codex() -> None:
     parts.client.call.assert_any_await("account/logout", {})
     parts.client.call.assert_any_await("account/login/cancel", {"loginId": "login-1"})
     assert parts.opened_as == [False, True]
+    # Signing out drops what was known of the old account, its spent limit too.
+    parts.changed.assert_awaited_once_with(SidecarName.GUEST)

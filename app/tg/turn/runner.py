@@ -118,19 +118,16 @@ class TurnRunner:
         try:
             if await _handle_active_tg_turn(session, prepared, message):
                 return
-            # The chat is also open in the panel, where a voice call may be on
-            # in the same Codex thread.
-            if await self._calls.held(session.db_chat_id):
-                await message.answer(tg_markdown.escape(_IN_CALL_TEXT))
-                return
-
-            user_msg_id = await persist_user_turn(session, prepared)
             sidecar = SidecarName.ADMIN if session.is_admin else SidecarName.GUEST
             async with SessionLocal() as db:
+                # The chat is also open in the panel, where a voice call may be
+                # on in the same Codex thread; the gate holds until the turn
+                # row is in, so a call cannot start in between.
                 await hold_chat(db, session.db_chat_id)
                 if await self._calls.held(session.db_chat_id):
                     await message.answer(tg_markdown.escape(_IN_CALL_TEXT))
                     return
+                user_msg_id = await persist_user_turn(session, prepared)
                 turn = await turn_service.try_create_starting(
                     db,
                     TurnCreate(

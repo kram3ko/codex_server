@@ -56,9 +56,11 @@ class _Redis:
     async def scard(self, key: str) -> int:
         return len(self.sets.get(key, set()))
 
-    async def spop(self, key: str, count: int) -> list[str]:
-        members = self.sets.pop(key, set())
-        return list(members)[:count]
+    async def smembers(self, key: str) -> set[str]:
+        return set(self.sets.get(key, set()))
+
+    async def srem(self, key: str, member: int) -> None:
+        self.sets.get(key, set()).discard(str(member))
 
 
 async def test_held_chats_go_only_once_the_limit_has_passed() -> None:
@@ -75,7 +77,12 @@ async def test_held_chats_go_only_once_the_limit_has_passed() -> None:
     await limits.mark(SidecarName.ADMIN, datetime.now(UTC) - timedelta(seconds=1))
 
     assert await limits.until(SidecarName.ADMIN) is None
-    assert await limits.released() == [7]
+    assert await limits.released() == [(SidecarName.ADMIN, 7)]
+    # Held until let go, so a chat that failed to go out is tried again.
+    assert await limits.released() == [(SidecarName.ADMIN, 7)]
+
+    await limits.let_go(SidecarName.ADMIN, 7)
+
     assert await limits.released() == []
 
 
@@ -88,7 +95,7 @@ async def test_a_limit_lifted_early_lets_held_chats_go() -> None:
     await limits.clear(SidecarName.ADMIN)
 
     assert await limits.until(SidecarName.ADMIN) is None
-    assert await limits.released() == [7]
+    assert await limits.released() == [(SidecarName.ADMIN, 7)]
 
 
 async def test_reset_credits_are_kept_per_sidecar() -> None:

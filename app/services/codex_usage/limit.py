@@ -2,7 +2,7 @@
 
 The limit belongs to a sidecar's account, so every user of that sidecar is
 held until it resets. Chats whose messages were held are kept in a set and
-let go by the worker once the time has passed.
+let go by the worker, one by one, once the time has passed.
 """
 
 from collections.abc import Callable
@@ -64,14 +64,16 @@ class UsageLimits:
     async def hold(self, sidecar: SidecarName, chat_id: int) -> None:
         await self._redis().sadd(_WAITING_KEY.format(sidecar=sidecar), chat_id)
 
-    async def released(self) -> list[int]:
-        """Chats held by a limit that has now passed; each is handed out once."""
-        chats: list[int] = []
+    async def released(self) -> list[tuple[SidecarName, int]]:
+        """Chats held by a limit that has now passed. Each stays held until
+        `let_go`, so one that fails to go out is tried again."""
+        chats: list[tuple[SidecarName, int]] = []
         for sidecar in SidecarName:
             if await self.until(sidecar) is not None:
                 continue
-            key = _WAITING_KEY.format(sidecar=sidecar)
-            size = await self._redis().scard(key)
-            if size:
-                chats += [int(chat_id) for chat_id in await self._redis().spop(key, size) or []]
+            members = await self._redis().smembers(_WAITING_KEY.format(sidecar=sidecar))
+            chats += [(sidecar, int(chat_id)) for chat_id in members]
         return chats
+
+    async def let_go(self, sidecar: SidecarName, chat_id: int) -> None:
+        await self._redis().srem(_WAITING_KEY.format(sidecar=sidecar), chat_id)

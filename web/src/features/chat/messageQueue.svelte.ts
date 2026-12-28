@@ -18,9 +18,9 @@ export class MessageQueue {
     this.items = [];
   }
 
+  /** Only the server's answer decides whether the message is queued; the list is reloaded by the caller. */
   async add(chatId: bigint, text: string, uploadIds: bigint[]): Promise<void> {
     await queueClient.queueMessage({ chatId, text, uploadIds });
-    await this.#refresh(chatId);
   }
 
   async remove(chatId: bigint, id: bigint): Promise<void> {

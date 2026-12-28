@@ -22,7 +22,8 @@ from app.services.codex.transport import AppServerError
 log = structlog.get_logger(__name__)
 
 type ClientOpener = Callable[[bool], AbstractAsyncContextManager[CodexClient]]
-type SignedIn = Callable[[SidecarName], Awaitable[None]]
+# Another account brings its own limits; whatever was known of the old one goes.
+type AccountChanged = Callable[[SidecarName], Awaitable[None]]
 
 _DEVICE_CODE = "chatgptDeviceCode"
 CODEX_ERRORS = (
@@ -77,10 +78,12 @@ class _AccountAnswer(BaseModel):
 
 
 class CodexAccounts:
-    def __init__(self, open_client: ClientOpener, login_seconds: int, signed_in: SignedIn) -> None:
+    def __init__(
+        self, open_client: ClientOpener, login_seconds: int, changed: AccountChanged
+    ) -> None:
         self._open_client = open_client
         self._login_seconds = login_seconds
-        self._signed_in = signed_in
+        self._changed = changed
         self._watches: dict[SidecarName, asyncio.Task[None]] = {}
 
     async def read(self, sidecar: SidecarName) -> CodexAccount:
@@ -115,6 +118,7 @@ class CodexAccounts:
     async def logout(self, sidecar: SidecarName) -> None:
         async with self._open(sidecar) as client:
             await client.call(AccountMethod.LOGOUT, {})
+        await self._changed(sidecar)
 
     async def _watch(self, sidecar: SidecarName, started: asyncio.Future[DeviceLogin]) -> None:
         try:
@@ -134,7 +138,7 @@ class CodexAccounts:
                 started.cancel()
         log.info("codex_login_finished", sidecar=sidecar, success=success)
         if success:
-            await self._signed_in(sidecar)
+            await self._changed(sidecar)
 
     async def _completion(self, client: CodexClient, login_id: str) -> bool:
         try:

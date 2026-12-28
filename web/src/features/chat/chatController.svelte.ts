@@ -599,7 +599,9 @@ export function createChatController() {
     } catch (exc) {
       error = messageOf(exc, "Failed to queue the message");
       restoreMessage(composerDrafts.of(chat.id), message);
+      return;
     }
+    if (selected?.id === chat.id) await refreshQueue(chat.id);
   }
 
   async function removeQueued(id: bigint) {
