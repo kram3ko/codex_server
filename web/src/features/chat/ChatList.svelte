@@ -7,6 +7,7 @@
     ArchiveRestore,
     ChevronRight,
     Ellipsis,
+    Link2,
     Loader2,
     PanelLeftClose,
     PanelLeftOpen,
@@ -248,7 +249,7 @@
                 {/if}
                 <span class="truncate text-sm">{titleOf(chat)}</span>
                 {#if chat.project}
-                  <span class="project-tag" title={["Works in " + chat.project, ...chat.relatedProjects].join(" + ")}>{chat.project}{chat.relatedProjects.length ? ` +${chat.relatedProjects.length}` : ""}</span>
+                  <span class="project-tag" title={["Works in " + chat.project, ...chat.relatedProjects.map((name) => "linked " + name)].join(" · ")}>{chat.project}{#if chat.relatedProjects.length}<Link2 size={10} class="ml-1 inline" />{chat.relatedProjects.length}{/if}</span>
                 {/if}
               </button>
               <DropdownMenu.Root>
