@@ -24,6 +24,22 @@ export class ChatHistory {
     this.messages = this.messages.filter((m) => clientIdOf(m) !== clientId);
   }
 
+  /** Whether the message is on screen yet; a reply still being typed is not. */
+  shows(messageId: bigint): boolean {
+    return this.messages.some((m) => m.id === messageId);
+  }
+
+  /** Reads one shown message again, after the server added to it. */
+  async reload(chatId: bigint, messageId: bigint, signal: AbortSignal): Promise<void> {
+    const response = await messageClient.listMessages(
+      { chatId, pagination: { limit: 1 }, beforeId: messageId + 1n },
+      { signal }
+    );
+    const fresh = response.messages.find((m) => m.id === messageId);
+    if (signal.aborted || !fresh) return;
+    this.messages = this.messages.map((m) => (m.id === messageId ? fresh : m));
+  }
+
   /** False when the chat was left before the page arrived. */
   async loadLatest(chatId: bigint, signal: AbortSignal): Promise<boolean> {
     const page = await this.page(chatId, signal);

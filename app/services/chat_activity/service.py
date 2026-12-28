@@ -17,22 +17,20 @@ def channel_for_user(user_id: int) -> str:
 
 
 async def publish_turn_started(user_id: int, chat_id: int, turn_id: int) -> None:
-    await _publish(user_id, chat_id=chat_id, turn_id=turn_id, kind=ChatActivityKind.STARTED)
+    await _publish(user_id, chat_id, ChatActivityKind.STARTED, turn_id=turn_id)
 
 
 async def publish_turn_ended(user_id: int, chat_id: int, turn_id: int) -> None:
-    await _publish(user_id, chat_id=chat_id, turn_id=turn_id, kind=ChatActivityKind.ENDED)
+    await _publish(user_id, chat_id, ChatActivityKind.ENDED, turn_id=turn_id)
 
 
-async def _publish(
-    user_id: int,
-    *,
-    chat_id: int,
-    turn_id: int,
-    kind: ChatActivityKind,
-) -> None:
+async def publish_message_changed(user_id: int, chat_id: int, message_id: int) -> None:
+    await _publish(user_id, chat_id, ChatActivityKind.MESSAGE_CHANGED, message_id=message_id)
+
+
+async def _publish(user_id: int, chat_id: int, kind: ChatActivityKind, **ids: int) -> None:
     """Telemetry boundary — Redis hiccup / network не повинна валити turn-lifecycle CAS."""
-    payload = orjson.dumps({"chat_id": chat_id, "turn_id": turn_id, "kind": kind.value})
+    payload = orjson.dumps({"chat_id": chat_id, "kind": kind.value, **ids})
     try:
         await cache.current().publish(channel_for_user(user_id), payload)
     except (RedisError, OSError) as exc:

@@ -63,9 +63,14 @@ export class ChatActivity {
 
   /**
    * Follows the activity stream, reporting each chat whose turn started or
-   * ended; after a drop `resync` reloads the snapshot.
+   * ended and each saved message that changed; after a drop `resync`
+   * reloads the snapshot.
    */
-  async follow(resync: () => void, changed: (chatId: bigint) => void): Promise<void> {
+  async follow(
+    resync: () => void,
+    changed: (chatId: bigint) => void,
+    updated: (chatId: bigint, messageId: bigint) => void
+  ): Promise<void> {
     this.abort?.abort();
     const ctrl = new AbortController();
     this.abort = ctrl;
@@ -80,6 +85,9 @@ export class ChatActivity {
             this.started(ev.chatId);
           } else if (ev.kind.case === "turnEnded") {
             this.shown(ev.chatId, ev.kind.value.turnId);
+          } else if (ev.kind.case === "messageChanged") {
+            updated(ev.chatId, ev.kind.value.messageId);
+            continue;
           } else {
             continue;
           }

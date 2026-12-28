@@ -13,9 +13,13 @@ test("late chat snapshots cannot revive a finished turn or erase a new one", asy
   await activity.sync(Promise.resolve(old.slice(0, 1)));
   const response = Promise.withResolvers();
   const pending = activity.sync(response.promise);
-  const events = activity.follow(assert.fail, (id) => {
-    if (id === 30n) response.resolve(old);
-  });
+  const events = activity.follow(
+    assert.fail,
+    (id) => {
+      if (id === 30n) response.resolve(old);
+    },
+    assert.fail
+  );
   await pending;
   activity.shown(30n, 9n);
   assert.equal(activity.busy.has(23n), false);
@@ -23,6 +27,24 @@ test("late chat snapshots cannot revive a finished turn or erase a new one", asy
   assert.equal(activity.busy.has(42n), true);
   activity.stop();
   await events;
+});
+
+test("a message changed later is told without touching the chat's turn", async () => {
+  const { ChatActivity } = await import("../src/features/chat/chatActivity.svelte.ts");
+  const activity = new ChatActivity({
+    async *streamChatActivity() {
+      yield { chatId: 7n, kind: { case: "turnStarted", value: { turnId: 3n } } };
+      yield { chatId: 7n, kind: { case: "messageChanged", value: { messageId: 91n } } };
+    }
+  });
+  const updated = [];
+  await activity.follow(
+    () => activity.stop(),
+    () => {},
+    (chatId, messageId) => updated.push([chatId, messageId])
+  );
+  assert.deepEqual(updated, [[7n, 91n]]);
+  assert.equal(activity.turnOf(7n), 3n);
 });
 
 test("activity reconnects and refreshes after a clean EOF", { timeout: 4000 }, async () => {
@@ -35,7 +57,7 @@ test("activity reconnects and refreshes after a clean EOF", { timeout: 4000 }, a
       yield { chatId: 23n, kind: { case: "turnEnded", value: { turnId: 10n } } };
     }
   });
-  await activity.follow(() => refreshes++, () => activity.stop());
+  await activity.follow(() => refreshes++, () => activity.stop(), assert.fail);
   assert.equal(connections, 2);
   assert.equal(refreshes, 1);
 });

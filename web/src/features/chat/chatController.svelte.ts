@@ -109,6 +109,7 @@ export function createChatController() {
     history.messages = persisted
       ? withStoredReply(history.messages, clientId, withText(persisted, text))
       : history.messages.map((m) => (clientIdOf(m) === clientId ? withText(m, text) : m));
+    if (persisted && changedEarly.delete(persisted.id)) messageUpdated(persisted.chatId, persisted.id);
   }
 
   async function loadChats(silent = false) {
@@ -554,6 +555,22 @@ export function createChatController() {
     followServerTurn();
   }
 
+  // Messages the server changed before the reply they belong to was on
+  // screen, such as a spoken reply ready while the text is still typing.
+  const changedEarly = new Set<bigint>();
+
+  function messageUpdated(chatId: bigint, messageId: bigint) {
+    if (selected?.id !== chatId) return;
+    if (!history.shows(messageId)) {
+      changedEarly.add(messageId);
+      return;
+    }
+    const { signal } = view;
+    history.reload(chatId, messageId, signal).catch((exc: unknown) => {
+      if (!signal.aborted) error = messageOf(exc, "Failed to load messages");
+    });
+  }
+
   // A turn the server started by itself (a queued message, another tab) is
   // shown like one resumed after a reload.
   function followServerTurn() {
@@ -650,7 +667,7 @@ export function createChatController() {
 
   function start() {
     void loadChats();
-    void activity.follow(() => void loadChats(true), turnChanged);
+    void activity.follow(() => void loadChats(true), turnChanged, messageUpdated);
   }
 
   function dispose() {

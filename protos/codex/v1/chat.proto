@@ -346,11 +346,18 @@ message ChatTurnEnded {
   int64 turn_id = 1;
 }
 
+// A saved message changed after it was shown, such as when its spoken
+// reply is attached; the panel reads it again.
+message ChatMessageChanged {
+  int64 message_id = 1;
+}
+
 message ChatActivityEvent {
   int64 chat_id = 1;
   oneof kind {
     ChatTurnStarted turn_started = 2;
     ChatTurnEnded turn_ended = 3;
+    ChatMessageChanged message_changed = 4;
   }
 }
 

@@ -540,13 +540,21 @@ async def _prepare_run_turn(
 
 def _chat_activity_to_pb(payload: dict[str, Any]) -> chat_pb2.ChatActivityEvent | None:
     chat_id = payload.get("chat_id")
-    turn_id = payload.get("turn_id")
-    raw_kind = payload.get("kind")
-    if not isinstance(chat_id, int) or not isinstance(turn_id, int):
+    if not isinstance(chat_id, int):
         return None
     try:
-        kind = chat_activity.ChatActivityKind(raw_kind)
+        kind = chat_activity.ChatActivityKind(payload.get("kind"))
     except ValueError:
+        return None
+    if kind is chat_activity.ChatActivityKind.MESSAGE_CHANGED:
+        message_id = payload.get("message_id")
+        if not isinstance(message_id, int):
+            return None
+        return chat_pb2.ChatActivityEvent(
+            chat_id=chat_id, message_changed=chat_pb2.ChatMessageChanged(message_id=message_id)
+        )
+    turn_id = payload.get("turn_id")
+    if not isinstance(turn_id, int):
         return None
     if kind is chat_activity.ChatActivityKind.STARTED:
         return chat_pb2.ChatActivityEvent(
