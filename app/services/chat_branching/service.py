@@ -95,6 +95,7 @@ class ChatBranching:
             branch.title = (source.title or UNTITLED) + BRANCH_TITLE_SUFFIX
             branch.codex_thread_id = thread_id
             branch.project = source.project
+            branch.related_projects = list(source.related_projects)
             for message in copied:
                 db.add(
                     Message(

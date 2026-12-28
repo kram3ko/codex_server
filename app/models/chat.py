@@ -18,6 +18,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -65,3 +66,7 @@ class Chat(Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # A folder under CODEX_PROJECTS_DIR; none means Codex Server itself.
     project: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # More folders under CODEX_PROJECTS_DIR the chat works with besides `project`.
+    related_projects: Mapped[list[str]] = mapped_column(
+        ARRAY(String(255)), nullable=False, default=list, server_default="{}"
+    )

@@ -87,6 +87,7 @@ def chat_to_pb(c: Chat, *, active_turn_id: int | None = None) -> chat_pb2.Chat:
         msg.archived_at.CopyFrom(to_ts(c.archived_at))
     if c.project is not None:
         msg.project = c.project
+    msg.related_projects.extend(c.related_projects)
     return msg
 
 

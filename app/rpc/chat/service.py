@@ -117,7 +117,9 @@ class ChatRPC(ChatProtocol):
         self, request: chat_pb2.SetChatProjectRequest, ctx: RequestContext
     ) -> chat_pb2.Chat:
         project = request.project if request.HasField("project") else None
-        return await manage.set_project(await require_user(ctx), request.chat_id, project)
+        return await manage.set_project(
+            await require_user(ctx), request.chat_id, project, list(request.related_projects)
+        )
 
     @override
     async def search_chats(

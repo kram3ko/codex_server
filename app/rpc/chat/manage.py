@@ -20,7 +20,8 @@ from app.services.chat_branching.service import (
 )
 from app.services.chats.default import chat_service
 from app.services.codex.transport import AppServerError
-from app.services.projects.default import projects
+from app.services.projects.assign import ProjectsBusy
+from app.services.projects.default import chat_projects, projects
 from app.services.projects.service import UnknownProject
 from app.services.turns.default import turn_service
 
@@ -57,18 +58,22 @@ async def list_projects(user: User) -> chat_pb2.ListProjectsResponse:
     return chat_pb2.ListProjectsResponse(projects=names)
 
 
-async def set_project(user: User, chat_id: int, project: str | None) -> chat_pb2.Chat:
+async def set_project(
+    user: User, chat_id: int, project: str | None, related: list[str]
+) -> chat_pb2.Chat:
     _require_admin(user)
-    if project:
-        try:
-            await projects.check(project)
-        except UnknownProject as exc:
-            raise ConnectError(Code.INVALID_ARGUMENT, str(exc)) from exc
-        except AppServerError as exc:
-            raise ConnectError(Code.UNAVAILABLE, str(exc)) from exc
+    async with SessionLocal() as db:
+        await load_chat_owned(db, chat_id, user.id, expected_source=ChatSource.WEB)
+    try:
+        await chat_projects.assign(chat_id, user.id, project, related)
+    except UnknownProject as exc:
+        raise ConnectError(Code.INVALID_ARGUMENT, str(exc)) from exc
+    except ProjectsBusy as exc:
+        raise ConnectError(Code.FAILED_PRECONDITION, str(exc)) from exc
+    except AppServerError as exc:
+        raise ConnectError(Code.UNAVAILABLE, str(exc)) from exc
     async with SessionLocal() as db:
         chat = await load_chat_owned(db, chat_id, user.id, expected_source=ChatSource.WEB)
-        chat.project = project or None
         return await _saved(db, chat)
 
 

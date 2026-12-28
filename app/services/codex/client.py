@@ -50,6 +50,7 @@ class CodexClient:
         auth_token: str | None = None,
         transport: AppServerClient | None = None,
         thread_config: dict[str, Any] | None = None,
+        developer_instructions: str | None = None,
     ) -> None:
         self._url = url
         if transport is None:
@@ -73,6 +74,7 @@ class CodexClient:
             initial_thread_id=initial_thread_id,
             on_thread_change=on_thread_change,
             thread_config=thread_config,
+            developer_instructions=developer_instructions,
         )
         self._turns = CodexTurnSession(
             transport=self._transport,

@@ -118,8 +118,12 @@ class ChatService:
             update(Chat).where(Chat.id == chat_id).values(codex_thread_id=thread_id),
         )
 
-    async def set_project(self, session: AsyncSession, chat_id: int, project: str | None) -> None:
-        await session.execute(update(Chat).where(Chat.id == chat_id).values(project=project))
+    async def set_projects(
+        self, session: AsyncSession, chat_id: int, project: str | None, related: list[str]
+    ) -> None:
+        await session.execute(
+            update(Chat).where(Chat.id == chat_id).values(project=project, related_projects=related)
+        )
 
     async def touch_last_msg_at(self, session: AsyncSession, chat_id: int) -> None:
         await session.execute(

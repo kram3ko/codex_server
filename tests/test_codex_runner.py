@@ -15,6 +15,7 @@ from app.services.runtime_settings.service import RuntimeSettingsService
 from app.utils.loop_scoped import LoopScoped
 
 PROJECT = "CashFlow"
+RELATED = "checker-frontend"
 
 
 class _RecordingCache:
@@ -47,8 +48,8 @@ class _RecordingClient:
 def patch_runner(monkeypatch: pytest.MonkeyPatch):
     _RecordingClient.last_kwargs = None
 
-    async def _fake_load(chat_id: int) -> tuple[str | None, str | None]:
-        return "stored-tid", PROJECT
+    async def _fake_load(chat_id: int) -> tuple[str | None, str | None, list[str]]:
+        return "stored-tid", PROJECT, [RELATED]
 
     async def _fake_options(user_id: int, sidecar: object) -> TurnOptions:
         return TurnOptions()
@@ -143,3 +144,8 @@ async def test_an_admin_turn_works_in_the_chats_project_and_a_guest_turn_does_no
 
     assert _RecordingClient.last_kwargs is not None
     assert _RecordingClient.last_kwargs["cwd"] == cwd
+    note = _RecordingClient.last_kwargs["developer_instructions"]
+    if is_admin:
+        assert f"/home/codex/projects/{RELATED}" in note
+    else:
+        assert note is None

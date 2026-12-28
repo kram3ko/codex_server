@@ -36,6 +36,8 @@ message Chat {
   optional google.protobuf.Timestamp archived_at = 11;
   // The project folder the chat's Codex works in; absent means Codex Server itself.
   optional string project = 12;
+  // Other project folders the chat's Codex is told it works with.
+  repeated string related_projects = 13;
 }
 
 message ListChatsRequest {
@@ -59,6 +61,8 @@ message SetChatProjectRequest {
   int64 chat_id = 1;
   // One of ListProjects; absent puts the chat back on Codex Server.
   optional string project = 2;
+  // Also from ListProjects; replaces the chat's list.
+  repeated string related_projects = 3;
 }
 
 message SetChatArchivedRequest {

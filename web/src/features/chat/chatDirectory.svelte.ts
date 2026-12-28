@@ -48,8 +48,12 @@ export class ChatDirectory {
     return updated;
   }
 
-  async setProject(chat: Chat, project: string | null): Promise<Chat> {
-    const updated = await chatClient.setChatProject({ chatId: chat.id, project: project ?? undefined });
+  async setProject(chat: Chat, project: string | null, related: string[]): Promise<Chat> {
+    const updated = await chatClient.setChatProject({
+      chatId: chat.id,
+      project: project ?? undefined,
+      relatedProjects: related
+    });
     this.chats = this.chats.map((c) => (c.id === chat.id ? updated : c));
     return updated;
   }

@@ -19,9 +19,11 @@ class CodexThreadSession:
         initial_thread_id: str | None,
         on_thread_change: ThreadChangeCallback | None,
         thread_config: dict[str, Any] | None = None,
+        developer_instructions: str | None = None,
     ) -> None:
         self._transport = transport
         self._cwd = cwd
+        self._developer_instructions = developer_instructions
         self._approval_policy = approval_policy
         self._sandbox = sandbox
         self._thread_config = thread_config
@@ -113,6 +115,12 @@ class CodexThreadSession:
                     "cwd": self._cwd,
                     "approvalPolicy": self._approval_policy,
                     "sandbox": self._sandbox,
+                    # A thread keeps these; later changes are written into it.
+                    **(
+                        {"developerInstructions": self._developer_instructions}
+                        if self._developer_instructions is not None
+                        else {}
+                    ),
                 }
             ),
         )

@@ -4,7 +4,7 @@ The projects live in the admin Codex container, not in this one, so Codex
 itself lists them.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from pathlib import PurePosixPath
 
@@ -14,6 +14,15 @@ from app.services.codex.shared import Method
 _HIDDEN_PREFIX = "."
 
 
+# Codex keeps earlier instructions in the thread, so an empty list is said
+# out loud; otherwise a project dropped from the chat would still be "known".
+_NO_RELATED_NOTE = "This chat works only in its working folder; no other projects are linked to it."
+_RELATED_NOTE = (
+    "Besides the working folder, this chat works with these projects; read and "
+    "change them whenever the request concerns them:\n{places}"
+)
+
+
 class UnknownProject(Exception):
     """The name is not a folder under the projects root."""
 
@@ -21,6 +30,14 @@ class UnknownProject(Exception):
 def project_cwd(project: str | None, *, root: str, home: str) -> str:
     """The folder for a chat: its project under `root`, or `home` without one."""
     return str(PurePosixPath(root, project)) if project else home
+
+
+def related_note(related: Sequence[str], *, root: str) -> str:
+    """Tells Codex which other projects the chat works with, or that there are none."""
+    if not related:
+        return _NO_RELATED_NOTE
+    places = "\n".join(f"- {PurePosixPath(root, name)}" for name in related)
+    return _RELATED_NOTE.format(places=places)
 
 
 class Projects:
@@ -40,6 +57,17 @@ class Projects:
         )
         return sorted(names, key=str.casefold)
 
-    async def check(self, name: str) -> None:
-        if name not in await self.list():
-            raise UnknownProject(f"no project named {name!r}")
+    async def choose(
+        self, project: str | None, related: Sequence[str]
+    ) -> tuple[str | None, list[str]]:
+        """The chat's working project and its other projects, checked to exist.
+
+        The working folder is not listed again among the others.
+        """
+        project = project or None
+        others = [name for name in dict.fromkeys(related) if name != project]
+        listed = set(await self.list())
+        for name in [*([project] if project else []), *others]:
+            if name not in listed:
+                raise UnknownProject(f"no project named {name!r}")
+        return project, others

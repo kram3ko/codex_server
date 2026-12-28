@@ -8,7 +8,7 @@ from unittest.mock import create_autospec
 import pytest
 
 from app.services.codex.client import CodexClient
-from app.services.projects.service import Projects, UnknownProject, project_cwd
+from app.services.projects.service import Projects, UnknownProject, project_cwd, related_note
 
 ROOT = "/home/codex/projects"
 HOME = "/home/codex/workspace"
@@ -42,7 +42,24 @@ async def test_a_name_that_is_not_a_project_is_refused() -> None:
     projects, _ = _projects([_entry("CashFlow")])
 
     with pytest.raises(UnknownProject):
-        await projects.check("../etc")
+        await projects.choose("CashFlow", ["../etc"])
+
+
+async def test_the_working_project_is_not_repeated_among_the_others() -> None:
+    projects, _ = _projects([_entry("checker-backend"), _entry("checker-frontend")])
+
+    chosen = await projects.choose(
+        "checker-backend", ["checker-frontend", "checker-backend", "checker-frontend"]
+    )
+
+    assert chosen == ("checker-backend", ["checker-frontend"])
+
+
+def test_codex_is_told_where_the_other_projects_are() -> None:
+    note = related_note(["checker-frontend"], root=ROOT)
+
+    assert f"- {ROOT}/checker-frontend" in note
+    assert "no other projects" in related_note([], root=ROOT)
 
 
 @pytest.mark.parametrize(

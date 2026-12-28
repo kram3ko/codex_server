@@ -248,7 +248,7 @@
                 {/if}
                 <span class="truncate text-sm">{titleOf(chat)}</span>
                 {#if chat.project}
-                  <span class="project-tag" title="Works in {chat.project}">{chat.project}</span>
+                  <span class="project-tag" title={["Works in " + chat.project, ...chat.relatedProjects].join(" + ")}>{chat.project}{chat.relatedProjects.length ? ` +${chat.relatedProjects.length}` : ""}</span>
                 {/if}
               </button>
               <DropdownMenu.Root>
