@@ -299,3 +299,20 @@ test("a speaker's line settles in place even when the other side spoke meanwhile
   lines = addPiece(lines, "you", "Hello Codex", true);
   assert.deepEqual(lines.map((line) => line.text), ["Hello Codex", "Hi"]);
 });
+
+test("a project search puts the closest names first and forgives separators and gaps", async () => {
+  const { rankProjects } = await import("../src/features/chat/projectSearch.ts");
+  const names = ["CashFlow", "call_center_panel_backend", "call_center_panel_frontend", "checker-frontend", "checker-backend"];
+
+  assert.deepEqual(rankProjects(names, "checker front", []), ["checker-frontend"]);
+  assert.deepEqual(rankProjects(names, "фронт", []).slice(0, 2).sort(), ["call_center_panel_frontend", "checker-frontend"]);
+  assert.equal(rankProjects(names, "cashflow", [])[0], "CashFlow");
+  assert.equal(rankProjects(names, "cpb", [])[0], "call_center_panel_backend");
+  assert.deepEqual(rankProjects(names, "zzz", []), []);
+});
+
+test("with no search the chat's own projects come first", async () => {
+  const { rankProjects } = await import("../src/features/chat/projectSearch.ts");
+
+  assert.deepEqual(rankProjects(["a", "b", "c"], "  ", ["c", "b"]), ["c", "b", "a"]);
+});

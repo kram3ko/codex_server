@@ -4,6 +4,7 @@
 
   import type { Chat } from "../../gen/codex/v1/chat_pb";
   import { chatClient } from "../../shared/lib/clients";
+  import { rankProjects } from "./projectSearch";
 
   const HOME = "Codex Server";
 
@@ -18,7 +19,7 @@
   let error = $state("");
 
   const shown = $derived(
-    (projects ?? []).filter((name) => name.toLowerCase().includes(query.trim().toLowerCase()))
+    rankProjects(projects ?? [], query, [...(chat.project ? [chat.project] : []), ...chat.relatedProjects])
   );
 
   // The folders are read through Codex, so they are fetched when first opened.
