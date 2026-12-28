@@ -34,7 +34,7 @@ _BRANCH_CODES: dict[type[BranchError], Code] = {
 
 async def set_pinned(user: User, chat_id: int, pinned: bool) -> chat_pb2.Chat:
     async with SessionLocal() as db:
-        chat = await load_chat_owned(db, chat_id, user.id, expected_source=ChatSource.WEB)
+        chat = await load_chat_owned(db, chat_id, user.id)
         chat.pinned_at = datetime.now(UTC) if pinned else None
         return await _saved(db, chat)
 
@@ -86,7 +86,7 @@ async def search(user: User, request: chat_pb2.SearchChatsRequest) -> chat_pb2.S
             db,
             user.id,
             query,
-            source=ChatSource.WEB,
+            source=None,
             limit=resolve_limit(request.pagination),
         )
     return chat_pb2.SearchChatsResponse(

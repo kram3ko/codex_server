@@ -27,6 +27,7 @@ from app.services.integrations.runtime import materialize
 from app.services.integrations.schemas import IntegrationKind, TelegramOptions
 from app.services.projects.default import chat_projects, projects
 from app.services.stt.default import stt_service
+from app.services.voice_calls.default import call_lock
 from app.tg.albums import AlbumCollector
 from app.tg.dedupe import UpdateDeduper
 from app.tg.handlers import TGHandlers
@@ -51,7 +52,7 @@ class TGBotService:
         self._mode: str = "off"
         self._sessions = ChatSessionStore()
         self._stt = stt_service
-        self._runner = TurnRunner(self._sessions, self._stt)
+        self._runner = TurnRunner(self._sessions, self._stt, call_lock)
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
         self._settings_task: asyncio.Task | None = None
@@ -110,7 +111,7 @@ class TGBotService:
         await self.interrupt_active_turns()
         await self._stop_connection()
         self._sessions = ChatSessionStore()
-        self._runner = TurnRunner(self._sessions, self._stt)
+        self._runner = TurnRunner(self._sessions, self._stt, call_lock)
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
         token = webhook_secret = webhook_url = ""

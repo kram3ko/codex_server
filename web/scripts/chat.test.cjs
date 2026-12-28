@@ -390,3 +390,12 @@ test("a Codex account reads as who it is, and a sign-in counts once it changed",
   assert.equal(signedInSince(me, { ...me, email: "other@example.com" }), true);
   assert.equal(signedInSince(me, out), false);
 });
+
+test("a chat without a title is named by where it lives", async () => {
+  const { chatName } = await import("../src/features/chat/chatName.ts");
+  assert.equal(chatName({ id: 4n }, false), "Chat #4");
+  assert.equal(chatName({ id: 2n, tgChatId: 777n }, true), "Telegram");
+  assert.equal(chatName({ id: 8n, tgChatId: -100n }, true), "Telegram group");
+  assert.equal(chatName({ id: 15n, tgChatId: -100n, tgTopicId: 211n }, true), "Telegram · topic 211");
+  assert.equal(chatName({ id: 15n, title: "Ops" }, true), "Ops");
+});

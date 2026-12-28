@@ -167,20 +167,19 @@ class ChatService:
         user_id: int,
         query: str,
         *,
-        source: ChatSource,
+        source: ChatSource | None,
         limit: int,
     ) -> list[SearchHit]:
         """Chats whose title or messages contain `query`, newest message first,
         one hit per chat."""
         pattern = _like_pattern(query)
+        owned = [Chat.user_id == user_id]
+        if source is not None:
+            owned.append(Chat.source == source)
         newest = (
             select(Message.chat_id, func.max(Message.id).label("message_id"))
             .join(Chat, Chat.id == Message.chat_id)
-            .where(
-                Chat.user_id == user_id,
-                Chat.source == source,
-                Message.text.ilike(pattern, escape=_LIKE_ESCAPE),
-            )
+            .where(*owned, Message.text.ilike(pattern, escape=_LIKE_ESCAPE))
             .group_by(Message.chat_id)
             .subquery()
         )
@@ -200,8 +199,7 @@ class ChatService:
             titled = await session.scalars(
                 select(Chat)
                 .where(
-                    Chat.user_id == user_id,
-                    Chat.source == source,
+                    *owned,
                     Chat.title.ilike(pattern, escape=_LIKE_ESCAPE),
                     Chat.id.not_in(found) if found else Chat.id.is_not(None),
                 )

@@ -38,6 +38,8 @@ message Chat {
   optional string project = 12;
   // Other project folders the chat's Codex is told it works with.
   repeated string related_projects = 13;
+  // The forum topic of a Telegram group chat.
+  optional int64 tg_topic_id = 14;
 }
 
 message ListChatsRequest {

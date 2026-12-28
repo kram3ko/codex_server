@@ -89,7 +89,7 @@ class ChatRPC(ChatProtocol):
         limit = resolve_limit(request.pagination)
         async with SessionLocal() as db:
             chats = await chat_service.list_for_user(
-                db, user.id, limit=limit, source=ChatSource.WEB, archived=request.archived
+                db, user.id, limit=limit, archived=request.archived
             )
             active_by_chat = await turn_service.active_ids_by_chat_for_user(db, user.id)
         return chat_pb2.ListChatsResponse(
@@ -169,9 +169,7 @@ class ChatRPC(ChatProtocol):
     ) -> chat_pb2.Chat:
         user = await require_user(ctx)
         async with SessionLocal() as db:
-            chat = await load_chat_owned(
-                db, request.chat_id, user.id, expected_source=ChatSource.WEB
-            )
+            chat = await load_chat_owned(db, request.chat_id, user.id)
             active = await turn_service.get_active_for_chat(db, chat.id)
         return chat_to_pb(chat, active_turn_id=active.id if active else None)
 
@@ -184,9 +182,7 @@ class ChatRPC(ChatProtocol):
         user = await require_user(ctx)
         new_title: str | None = request.title.strip() or None
         async with SessionLocal() as db:
-            chat = await load_chat_owned(
-                db, request.chat_id, user.id, expected_source=ChatSource.WEB
-            )
+            chat = await load_chat_owned(db, request.chat_id, user.id)
             chat.title = new_title
             await db.commit()
             await db.refresh(chat)

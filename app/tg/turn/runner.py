@@ -15,6 +15,7 @@ from app.db.base import SessionLocal
 from app.models import TurnStatus
 from app.services import rate_limit
 from app.services.chats.default import chat_service
+from app.services.chats.gate import hold_chat
 from app.services.codex import codex_remote
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.runner import open_codex_turn
@@ -32,6 +33,7 @@ from app.services.turns.recovery import reconcile_if_stale
 from app.services.turns.runner import heartbeat_loop
 from app.services.turns.schemas import TurnCreate, TurnRow
 from app.services.users.default import user_service
+from app.services.voice_calls.lock import CallLock
 from app.tg.markdown import tg_markdown
 from app.tg.media import PreparedTurn, UploadTooLarge, prepare_turn
 from app.tg.progress import TurnProgressReporter
@@ -42,6 +44,8 @@ from app.tg.turn.stream import stream_turn
 
 log = structlog.get_logger(__name__)
 
+_IN_CALL_TEXT = "📞 В этом чате идёт звонок. Напиши, когда он закончится."
+
 _STEER_RPC_ERRORS = (
     AppServerError,
     websockets.WebSocketException,
@@ -51,9 +55,12 @@ _STEER_RPC_ERRORS = (
 
 
 class TurnRunner:
-    def __init__(self, sessions: ChatSessionStore, transcriber: STTBackend) -> None:
+    def __init__(
+        self, sessions: ChatSessionStore, transcriber: STTBackend, calls: CallLock
+    ) -> None:
         self._sessions = sessions
         self._transcriber = transcriber
+        self._calls = calls
 
     async def handle(self, message: Message, *, album_messages: tuple[Message, ...] = ()) -> None:
         if message.chat is None or message.from_user is None:
@@ -111,10 +118,19 @@ class TurnRunner:
         try:
             if await _handle_active_tg_turn(session, prepared, message):
                 return
+            # The chat is also open in the panel, where a voice call may be on
+            # in the same Codex thread.
+            if await self._calls.held(session.db_chat_id):
+                await message.answer(tg_markdown.escape(_IN_CALL_TEXT))
+                return
 
             user_msg_id = await persist_user_turn(session, prepared)
             sidecar = SidecarName.ADMIN if session.is_admin else SidecarName.GUEST
             async with SessionLocal() as db:
+                await hold_chat(db, session.db_chat_id)
+                if await self._calls.held(session.db_chat_id):
+                    await message.answer(tg_markdown.escape(_IN_CALL_TEXT))
+                    return
                 turn = await turn_service.try_create_starting(
                     db,
                     TurnCreate(

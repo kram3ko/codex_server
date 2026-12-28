@@ -3,6 +3,7 @@ import type { Message as ChatMessage } from "../../gen/codex/v1/message_pb";
 import { chatClient, uploadsClient } from "../../shared/lib/clients";
 import { randomUuid } from "../../shared/lib/ids";
 import { ChatActivity } from "./chatActivity.svelte";
+import { isTelegramChat } from "./chatSource";
 import { MessageQueue } from "./messageQueue.svelte";
 import { ChatDirectory } from "./chatDirectory.svelte";
 import { ChatHistory } from "./chatHistory.svelte";
@@ -247,6 +248,12 @@ export function createChatController() {
     history.hasMoreOlder = false;
     selected = chat;
     followedTurn = activity.turnOf(chat.id) ?? null;
+    // A Telegram chat is answered in Telegram: its turns are not streamed
+    // here, and the reply shows up once it is saved.
+    if (isTelegramChat(chat)) {
+      await showTelegramReply(chat);
+      return;
+    }
     void refreshQueue(chat.id);
     const draft = liveDrafts.get(chat.id);
     if (draft) {
@@ -535,6 +542,10 @@ export function createChatController() {
 
   function turnChanged(chatId: bigint) {
     if (selected?.id !== chatId) return;
+    if (isTelegramChat(selected)) {
+      void showTelegramReply(selected);
+      return;
+    }
     void refreshQueue(chatId);
     followServerTurn();
   }
@@ -556,6 +567,15 @@ export function createChatController() {
       if (!(await history.loadLatest(chat.id, signal)) || busy) return;
       requestScroll("bottom");
       await resumeTurn(chat, signal);
+    } catch (exc) {
+      if (!signal.aborted) error = messageOf(exc, "Failed to load messages");
+    }
+  }
+
+  async function showTelegramReply(chat: Chat) {
+    const { signal } = view;
+    try {
+      if (await history.loadLatest(chat.id, signal)) requestScroll("bottom");
     } catch (exc) {
       if (!signal.aborted) error = messageOf(exc, "Failed to load messages");
     }

@@ -13,8 +13,10 @@ async def _user(db) -> User:
     return user
 
 
-async def _chat(db, user: User, title: str, *texts: str) -> Chat:
-    chat = Chat(user_id=user.id, source=ChatSource.WEB, title=title)
+async def _chat(
+    db, user: User, title: str, *texts: str, source: ChatSource = ChatSource.WEB
+) -> Chat:
+    chat = Chat(user_id=user.id, source=source, title=title)
     db.add(chat)
     await db.flush()
     for text in texts:
@@ -88,3 +90,21 @@ def test_a_snippet_is_cut_around_the_match() -> None:
     snippet = snippet_around(text, "NEEDLE")
     assert snippet.startswith("…") and snippet.endswith("…")
     assert "needle" in snippet
+
+
+async def test_listing_and_search_without_a_source_take_telegram_chats_too(
+    database_sessions,
+) -> None:
+    chats = ChatService()
+    async with database_sessions() as db:
+        user = await _user(db)
+        await _chat(db, user, "web", "deploy nginx")
+        await _chat(db, user, "bot", "nginx from the bot", source=ChatSource.TELEGRAM)
+
+        listed = await chats.list_for_user(db, user.id)
+        hits = await chats.search(db, user.id, "nginx", source=None, limit=10)
+        web_hits = await chats.search(db, user.id, "nginx", source=ChatSource.WEB, limit=10)
+
+    assert {chat.title for chat in listed} == {"web", "bot"}
+    assert {hit.chat.title for hit in hits} == {"web", "bot"}
+    assert [hit.chat.title for hit in web_hits] == ["web"]

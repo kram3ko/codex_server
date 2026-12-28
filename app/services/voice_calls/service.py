@@ -18,7 +18,7 @@ import structlog
 import websockets
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ChatSource, MessageRole, User, UserRole
+from app.models import MessageRole, User, UserRole
 from app.services.chats.gate import hold_chat
 from app.services.chats.service import ChatService
 from app.services.codex.client import CodexClient
@@ -158,7 +158,7 @@ class VoiceCalls:
     async def _check_chat_owner(self, user: User, chat_id: int) -> None:
         async with self._sessions() as db:
             chat = await self._chats.get(db, chat_id)
-            if chat is None or chat.user_id != user.id or chat.source is not ChatSource.WEB:
+            if chat is None or chat.user_id != user.id:
                 raise CallChatMissing("chat not found")
 
     async def _admit(self, chat_id: int) -> None:

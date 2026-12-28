@@ -15,6 +15,7 @@
     Pin,
     PinOff,
     SquarePen,
+    Send,
     Trash2,
     X
   } from "lucide-svelte";
@@ -22,6 +23,7 @@
   import type { Chat, ChatSearchHit } from "../../gen/codex/v1/chat_pb";
   import { formatTime } from "../../shared/lib/time";
   import { groupChats } from "./chatGroups";
+  import { chatTitle, isTelegramChat } from "./chatSource";
   import ConfirmDialog from "../../shared/ui/ConfirmDialog.svelte";
   import ChatSearch from "./ChatSearch.svelte";
   import Usage from "./Usage.svelte";
@@ -149,9 +151,7 @@
     if (showArchived) onloadarchived();
   }
 
-  function titleOf(chat: Chat): string {
-    return chat.title || `Chat #${chat.id}`;
-  }
+  const titleOf = chatTitle;
 </script>
 
 <aside
@@ -247,6 +247,9 @@
                 {#if busyChats.has(chat.id)}
                   <Loader2 size={14} class="shrink-0 animate-spin text-[var(--color-accent)]" />
                 {/if}
+                {#if isTelegramChat(chat)}
+                  <Send size={13} class="shrink-0 text-[var(--color-text-muted)]" aria-label="Telegram" />
+                {/if}
                 <span class="truncate text-sm">{titleOf(chat)}</span>
                 {#if chat.project}
                   <span class="project-tag" title={["Works in " + chat.project, ...chat.relatedProjects.map((name) => "linked " + name)].join(" · ")}>{chat.project}{#if chat.relatedProjects.length}<Link2 size={10} class="ml-1 inline" />{chat.relatedProjects.length}{/if}</span>
@@ -270,12 +273,14 @@
                         <Pin size={14} /> Pin
                       </DropdownMenu.Item>
                     {/if}
-                    <DropdownMenu.Item class="popover-item" onSelect={() => onarchive(chat, true)}>
-                      <Archive size={14} /> Archive
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item class="popover-item danger" onSelect={() => (deleting = chat)}>
-                      <Trash2 size={14} /> Delete
-                    </DropdownMenu.Item>
+                    {#if !isTelegramChat(chat)}
+                      <DropdownMenu.Item class="popover-item" onSelect={() => onarchive(chat, true)}>
+                        <Archive size={14} /> Archive
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item class="popover-item danger" onSelect={() => (deleting = chat)}>
+                        <Trash2 size={14} /> Delete
+                      </DropdownMenu.Item>
+                    {/if}
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>

@@ -68,7 +68,13 @@ A_CALL = [
 
 
 class _Fixture:
-    def __init__(self, notes: list[Notification], *, lock_free: bool = True) -> None:
+    def __init__(
+        self,
+        notes: list[Notification],
+        *,
+        lock_free: bool = True,
+        source: ChatSource = ChatSource.WEB,
+    ) -> None:
         self.client = create_autospec(CodexClient, instance=True)
         self.client.ensure_thread.return_value = THREAD
 
@@ -81,7 +87,7 @@ class _Fixture:
         self.lock.acquire.return_value = lock_free
         self.lock.wait_hang_up.side_effect = asyncio.Event().wait
         self.chats = create_autospec(ChatService, instance=True)
-        self.chats.get.return_value = Chat(id=CHAT_ID, user_id=1, source=ChatSource.WEB)
+        self.chats.get.return_value = Chat(id=CHAT_ID, user_id=1, source=source)
         self.turns = create_autospec(TurnService, instance=True)
         self.turns.get_active_for_chat.return_value = None
         self.messages = create_autospec(MessageService, instance=True)
@@ -132,6 +138,16 @@ async def test_a_call_reports_what_was_said_and_keeps_it_in_the_chat() -> None:
     )
     assert fixture.client.call.await_args_list[-1].args[0] == "thread/realtime/stop"
     fixture.lock.release.assert_awaited_once_with(CHAT_ID)
+
+
+async def test_a_telegram_chat_takes_a_call_and_keeps_what_was_said() -> None:
+    fixture = _Fixture(A_CALL, source=ChatSource.TELEGRAM)
+
+    events = [e async for e in fixture.calls().run(_user(), CHAT_ID, "v=0 offer")]
+
+    assert events[-1] == CallEnded(reason="ended")
+    saved = [(c.args[2], c.args[3]) for c in fixture.messages.append.await_args_list]
+    assert saved == [(MessageRole.USER, "Run the tests"), (MessageRole.ASSISTANT, "All 12 pass.")]
 
 
 async def test_hanging_up_stops_the_call_and_frees_the_chat() -> None:

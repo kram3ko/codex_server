@@ -75,6 +75,8 @@ def chat_to_pb(c: Chat, *, active_turn_id: int | None = None) -> chat_pb2.Chat:
     )
     if c.tg_chat_id is not None:
         msg.tg_chat_id = c.tg_chat_id
+    if c.tg_message_thread_id is not None:
+        msg.tg_topic_id = c.tg_message_thread_id
     if c.codex_thread_id is not None:
         msg.codex_thread_id = c.codex_thread_id
     if c.title is not None:

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlertTriangle, Menu, Phone } from "lucide-svelte";
+  import { AlertTriangle, Menu, Phone, Send } from "lucide-svelte";
   import { onDestroy, onMount } from "svelte";
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -11,6 +11,7 @@
   import Composer from "./Composer.svelte";
   import MessageList from "./MessageList.svelte";
   import LimitNotice from "./LimitNotice.svelte";
+  import { chatTitle, isTelegramChat } from "./chatSource";
   import { codexLimit } from "./codexLimit.svelte";
   import ProjectPicker from "./ProjectPicker.svelte";
   import QueuedMessages from "./QueuedMessages.svelte";
@@ -45,8 +46,9 @@
   let drawerOpen = $state(false);
 
   const heading = $derived(
-    title ?? (chat.selected ? chat.selected.title || `Chat #${chat.selected.id}` : "Codex")
+    title ?? (chat.selected ? chatTitle(chat.selected) : "Codex")
   );
+  const inTelegram = $derived(chat.selected !== null && isTelegramChat(chat.selected));
 
   let call = $state<VoiceCall | null>(null);
 
@@ -122,14 +124,14 @@
         <span class="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)] animate-pulse" title="Codex is replying"></span>
       {/if}
       <span class="flex-1"></span>
-      {#if !content && isAdmin && chat.selected}
+      {#if !content && isAdmin && chat.selected && !inTelegram}
         <ProjectPicker chat={chat.selected} onpick={chat.setProject} />
       {/if}
       {#if !content && canCall && !call}
         <VoicePicker />
         <button class="icon-btn" title={chat.busy ? "Wait for the reply to finish" : "Voice call"} type="button" disabled={chat.busy} onclick={() => void startCall()}><Phone size={16} /></button>
       {/if}
-      {#if !content && chat.selected}
+      {#if !content && chat.selected && !inTelegram}
         <ThreadMenu chat={chat.selected} busy={chat.busy} onreview={chat.startReview} />
       {/if}
     </header>
@@ -154,15 +156,33 @@
         </div>
       {:else}
         <div class="relative flex min-h-0 flex-1 flex-col">
-          <MessageList loading={chat.loading} chatId={chat.selected?.id ?? null} messages={chat.messages} scrollIntent={chat.scrollIntent} streamingClientId={chat.streamingClientId} tools={chat.tools} attachments={chat.attachments} progress={chat.progress} draftStartedAt={chat.draftStartedAt} lastActivityAt={chat.lastActivityAt} idleTimeoutMs={chat.idleTimeoutMs} loadingOlder={chat.loadingOlder} hasMoreOlder={chat.hasMoreOlder} onloadolder={chat.loadOlderMessages} onbranch={chat.busy ? undefined : chat.branchFrom} onrevert={chat.busy ? undefined : chat.revertTo} onanswer={(text) => void chat.send({ text, imageIds: [], audioIds: [] })} />
+          <MessageList loading={chat.loading} chatId={chat.selected?.id ?? null} messages={chat.messages} scrollIntent={chat.scrollIntent} streamingClientId={chat.streamingClientId} tools={chat.tools} attachments={chat.attachments} progress={chat.progress} draftStartedAt={chat.draftStartedAt} lastActivityAt={chat.lastActivityAt} idleTimeoutMs={chat.idleTimeoutMs} loadingOlder={chat.loadingOlder} hasMoreOlder={chat.hasMoreOlder} onloadolder={chat.loadOlderMessages} onbranch={chat.busy || inTelegram ? undefined : chat.branchFrom} onrevert={chat.busy || inTelegram ? undefined : chat.revertTo} onanswer={(text) => void chat.send({ text, imageIds: [], audioIds: [] })} />
           <LimitNotice canReset={isAdmin} />
         </div>
         {#if call}
           <CallPanel {call} onclose={() => (call = null)} />
         {/if}
-        <QueuedMessages items={chat.queued} idle={!chat.busy} onremove={chat.removeQueued} onsend={chat.sendQueued} />
-        <Composer busy={chat.busy} limited={codexLimit.until !== null} draft={chat.composerDraft} onsend={chat.send} onqueue={chat.queueMessage} oninterrupt={chat.interrupt} />
+        {#if inTelegram}
+          <p class="telegram-note"><Send size={14} class="shrink-0" />This chat lives in Telegram. Write to the bot there; you can call from here.</p>
+        {:else}
+          <QueuedMessages items={chat.queued} idle={!chat.busy} onremove={chat.removeQueued} onsend={chat.sendQueued} />
+          <Composer busy={chat.busy} limited={codexLimit.until !== null} draft={chat.composerDraft} onsend={chat.send} onqueue={chat.queueMessage} oninterrupt={chat.interrupt} />
+        {/if}
       {/if}
     {/if}
   </section>
 </main>
+
+<style>
+  .telegram-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 12px 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px dashed var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 13px;
+  }
+</style>
