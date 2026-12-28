@@ -352,12 +352,18 @@ message ChatMessageChanged {
   int64 message_id = 1;
 }
 
+// Sent first, once the stream listens: a snapshot read after it misses no
+// event, so the panel reads its chats again on this.
+message ChatActivityReady {}
+
 message ChatActivityEvent {
+  // Unset on `ready`.
   int64 chat_id = 1;
   oneof kind {
     ChatTurnStarted turn_started = 2;
     ChatTurnEnded turn_ended = 3;
     ChatMessageChanged message_changed = 4;
+    ChatActivityReady ready = 5;
   }
 }
 

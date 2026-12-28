@@ -44,13 +44,12 @@ async def send_voice_reply(
     thread_id: int | None = None,
 ) -> bool:
     """Synthesize `text` via TTS, send as TG voice. Returns False on failure."""
-    spoken = tg_markdown.to_plain(text)
-    if not spoken or not tts_service.enabled:
+    if not text.strip() or not tts_service.enabled:
         return False
     _TTS_TMP_DIR.mkdir(parents=True, exist_ok=True)
     out_path = _TTS_TMP_DIR / f"tts_{chat_id}_{uuid4().hex}.ogg"
     try:
-        await tts_service.synthesize(spoken, out_path, audio_encoding=_VOICE_ENCODING)
+        await tts_service.synthesize(text, out_path, audio_encoding=_VOICE_ENCODING)
     except SpeechSynthesisError as exc:
         log.warning("tg_tts_failed", chat_id=chat_id, error=str(exc)[:200])
         return False

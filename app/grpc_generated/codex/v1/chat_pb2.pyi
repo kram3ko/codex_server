@@ -448,17 +448,23 @@ class ChatMessageChanged(_message.Message):
     message_id: int
     def __init__(self, message_id: _Optional[int] = ...) -> None: ...
 
+class ChatActivityReady(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
 class ChatActivityEvent(_message.Message):
-    __slots__ = ("chat_id", "turn_started", "turn_ended", "message_changed")
+    __slots__ = ("chat_id", "turn_started", "turn_ended", "message_changed", "ready")
     CHAT_ID_FIELD_NUMBER: _ClassVar[int]
     TURN_STARTED_FIELD_NUMBER: _ClassVar[int]
     TURN_ENDED_FIELD_NUMBER: _ClassVar[int]
     MESSAGE_CHANGED_FIELD_NUMBER: _ClassVar[int]
+    READY_FIELD_NUMBER: _ClassVar[int]
     chat_id: int
     turn_started: ChatTurnStarted
     turn_ended: ChatTurnEnded
     message_changed: ChatMessageChanged
-    def __init__(self, chat_id: _Optional[int] = ..., turn_started: _Optional[_Union[ChatTurnStarted, _Mapping]] = ..., turn_ended: _Optional[_Union[ChatTurnEnded, _Mapping]] = ..., message_changed: _Optional[_Union[ChatMessageChanged, _Mapping]] = ...) -> None: ...
+    ready: ChatActivityReady
+    def __init__(self, chat_id: _Optional[int] = ..., turn_started: _Optional[_Union[ChatTurnStarted, _Mapping]] = ..., turn_ended: _Optional[_Union[ChatTurnEnded, _Mapping]] = ..., message_changed: _Optional[_Union[ChatMessageChanged, _Mapping]] = ..., ready: _Optional[_Union[ChatActivityReady, _Mapping]] = ...) -> None: ...
 
 class StreamCodexUsageRequest(_message.Message):
     __slots__ = ()

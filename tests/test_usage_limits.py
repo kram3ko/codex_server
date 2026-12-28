@@ -41,7 +41,7 @@ def test_the_limit_lasts_until_the_latest_spent_window_resets(
 class _Redis:
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
-        self.sets: dict[str, set[str]] = {}
+        self.sets: dict[str, dict[str, float]] = {}
 
     async def set(self, key: str, value: str | int, exat: int | None = None) -> None:
         self.values[key] = str(value)
@@ -55,17 +55,35 @@ class _Redis:
     async def get(self, key: str) -> str | None:
         return self.values.get(key)
 
-    async def sadd(self, key: str, member: int) -> None:
-        self.sets.setdefault(key, set()).add(str(member))
+    async def zadd(self, key: str, mapping: dict[str, float]) -> None:
+        self.sets.setdefault(key, {}).update(mapping)
 
-    async def scard(self, key: str) -> int:
-        return len(self.sets.get(key, set()))
+    async def zrangebyscore(
+        self,
+        key: str,
+        low: float | str,
+        high: float | str,
+        start: int | None = None,
+        num: int | None = None,
+        withscores: bool = False,
+    ) -> list:
+        def above(score: float) -> bool:
+            if isinstance(low, str) and low.startswith("("):
+                return score > float(low[1:])
+            return score >= float(low)
 
-    async def smembers(self, key: str) -> set[str]:
-        return set(self.sets.get(key, set()))
+        top = float("inf") if high == "+inf" else float(high)
+        found = sorted(
+            (score, member)
+            for member, score in self.sets.get(key, {}).items()
+            if above(score) and score <= top
+        )
+        if num is not None:
+            found = found[start or 0 : (start or 0) + num]
+        return [(member, score) for score, member in found] if withscores else [m for _, m in found]
 
-    async def srem(self, key: str, member: int) -> None:
-        self.sets.get(key, set()).discard(str(member))
+    async def zrem(self, key: str, member: str) -> None:
+        self.sets.get(key, {}).pop(member, None)
 
 
 async def test_held_chats_go_only_once_the_limit_has_passed() -> None:
@@ -163,3 +181,19 @@ async def test_the_next_reset_is_the_soonest_spent_limit() -> None:
     await limits.mark(SidecarName.GUEST, soon)
 
     assert await limits.next_reset() == soon
+
+
+async def test_a_chat_held_for_later_waits_for_its_time() -> None:
+    redis = _Redis()
+    limits = UsageLimits(lambda: redis, create_autospec(Signal, instance=True))
+    later = datetime.now(UTC) + timedelta(minutes=1)
+
+    await limits.hold(SidecarName.GUEST, 8, not_before=later)
+    await limits.hold(SidecarName.GUEST, 9)
+
+    assert await limits.released() == [(SidecarName.GUEST, 9)]
+    assert await limits.next_retry() == datetime.fromtimestamp(later.timestamp(), UTC)
+
+    await limits.mark_signed_out(SidecarName.GUEST)
+
+    assert await limits.next_retry() is None

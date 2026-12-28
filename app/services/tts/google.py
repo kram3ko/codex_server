@@ -10,6 +10,7 @@ from app.config import settings
 from app.services.http.default import http_client
 from app.services.tts.base import SpeechSynthesisError
 from app.services.tts.lang import detect_language_code, voice_for_language
+from app.services.tts.speech_text import speech_text
 
 log = structlog.get_logger(__name__)
 
@@ -35,10 +36,11 @@ class GoogleTTS:
     ) -> Path:
         if not self.enabled:
             raise SpeechSynthesisError("GOOGLE_TTS_API_KEY is not set")
-        if not text.strip():
-            raise SpeechSynthesisError("text is empty")
+        spoken = speech_text(text)
+        if not spoken:
+            raise SpeechSynthesisError("nothing to speak")
 
-        language = language_code or detect_language_code(text)
+        language = language_code or detect_language_code(spoken)
         encoding = (audio_encoding or self._audio_encoding).strip() or "MP3"
         voice: dict[str, str] = {"languageCode": language}
         voice_name = voice_for_language(language)
@@ -46,7 +48,7 @@ class GoogleTTS:
             voice["name"] = voice_name
 
         payload = {
-            "input": {"text": text},
+            "input": {"text": spoken},
             "voice": voice,
             "audioConfig": {"audioEncoding": encoding},
         }
@@ -77,7 +79,7 @@ class GoogleTTS:
             language=language,
             voice=voice_name or "default",
             encoding=encoding,
-            text_length=len(text),
+            text_length=len(spoken),
             bytes=out_path.stat().st_size,
         )
         return out_path

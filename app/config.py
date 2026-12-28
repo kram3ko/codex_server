@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     MESSAGE_QUEUE_MAX_PER_CHAT: int = Field(default=20, ge=1)
     # A spent Codex limit that does not say when it resets is tried again after this.
     CODEX_USAGE_LIMIT_RETRY_SECONDS: int = Field(default=900, ge=60)
+    # A held message that could not send when let go is tried again after this.
+    QUEUE_RETRY_SECONDS: int = Field(default=60, ge=5)
     # A device code for signing Codex in stays valid about this long.
     CODEX_LOGIN_SECONDS: int = Field(default=900, ge=60)
     VOICE_CALL_MAX_SECONDS: int = Field(default=1800, ge=60)

@@ -6,7 +6,6 @@ from urllib.parse import urlparse
 
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
-from markdown_it.token import Token
 
 _TG_MESSAGE_LIMIT = 4096
 _PRE_OPEN = "<pre>"
@@ -121,37 +120,6 @@ class _TelegramHtmlRenderer(RendererHTML):
         return html.escape(tokens[idx].content or "")
 
 
-_PLAIN_BLOCK_BREAKS = frozenset(
-    {"paragraph_close", "heading_close", "blockquote_close", "hr"},
-)
-
-
-def _render_plain(tokens: list[Token]) -> str:
-    out: list[str] = []
-    for token in tokens:
-        if token.type == "inline":
-            out.append(_inline_plain(token.children or []))
-        elif token.type in {"fence", "code_block"}:
-            out.append(token.content.rstrip("\n") + "\n")
-        elif token.type in _PLAIN_BLOCK_BREAKS:
-            out.append("\n")
-    return "".join(out)
-
-
-def _inline_plain(children: list[Token]) -> str:
-    out: list[str] = []
-    for token in children:
-        if token.type in {"text", "code_inline"}:
-            out.append(token.content)
-        elif token.type == "softbreak":
-            out.append(" ")
-        elif token.type == "hardbreak":
-            out.append("\n")
-        elif token.type == "image":
-            out.append(token.content or "")
-    return "".join(out)
-
-
 class TelegramMarkdown:
     """Render markdown → TG-HTML chunks (TG-safe tags) або flat plaintext."""
 
@@ -165,13 +133,6 @@ class TelegramMarkdown:
         tokens = self._md.parse(text)
         rendered = self._html.render(tokens, self._md.options, {}).strip()
         return _split_chunks(rendered, _TG_MESSAGE_LIMIT)
-
-    def to_plain(self, text: str) -> str:
-        """TTS-orient strip: ⚠ links → alt-text без URL (інакше Google озвучує
-        весь URL вголос), code blocks → сирий зміст без фенсів."""
-        if not text.strip():
-            return ""
-        return _render_plain(self._md.parse(text)).strip()
 
     @staticmethod
     def has_unclosed_fence(text: str) -> bool:

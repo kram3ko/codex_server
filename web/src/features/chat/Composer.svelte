@@ -42,10 +42,13 @@
   let live = $state<MicrophoneTranscript | null>(null);
   let activeStream: MediaStream | null = null;
   let recording = $state(false);
+  let starting = $state(false);
   let transcribing = $state(false);
+  let destroyed = false;
   // A recording left running after the component is gone keeps the microphone
   // open and the browser indicator lit.
   onDestroy(() => {
+    destroyed = true;
     live?.cancel();
     live = null;
     if (recorder && recorder.state !== "inactive") {
@@ -141,24 +144,35 @@
       recorder.stop();
       return;
     }
-    if (recording || transcribing) return;
-    const target = draft;
+    if (recording || starting || transcribing) return;
+    // The browser may take a while to grant the microphone; a second press
+    // meanwhile must not start another recording.
+    starting = true;
+    try {
+      await startRecording(draft);
+    } finally {
+      starting = false;
+    }
+  }
+
+  async function startRecording(target: ComposerDraft) {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       return;
     }
-    // The chat was left while the browser asked for the microphone: nothing
-    // is recorded into a chat that is no longer on screen.
-    if (target !== draft) {
+    // The server hears the words while they are spoken; the recording itself
+    // stays with the message. Without the live part the audio is still kept.
+    const heard = await MicrophoneTranscript.open(stream).catch(() => null);
+    // The chat was left, or the composer closed, while the microphone was
+    // being opened: nothing is recorded into a chat no longer on screen.
+    if (target !== draft || destroyed) {
+      heard?.cancel();
       stream.getTracks().forEach((t) => t.stop());
       return;
     }
     activeStream = stream;
-    // The server hears the words while they are spoken; the recording itself
-    // stays with the message. Without the live part the audio is still kept.
-    const heard = await MicrophoneTranscript.open(stream).catch(() => null);
     live = heard;
     const mr = new MediaRecorder(stream);
     const chunks: Blob[] = [];
@@ -169,12 +183,14 @@
       transcribing = true;
       recording = false;
       recorder = null;
-      const transcript = heard ? await heard.finish() : "";
-      live = null;
+      // The microphone goes off at once; the transcript arrives after.
+      const transcript = heard ? heard.finish() : Promise.resolve("");
       stream.getTracks().forEach((t) => t.stop());
       activeStream = null;
       const blob = new Blob(chunks, { type: mr.mimeType || FALLBACK_AUDIO_MIME });
-      await processAudio(target, blob, transcript);
+      const text = await transcript;
+      live = null;
+      await processAudio(target, blob, text);
     };
     recorder = mr;
     recording = true;
@@ -280,7 +296,7 @@
       </button>
       <button
         class="icon-btn {recording ? 'animate-pulse bg-[color-mix(in_srgb,var(--color-danger)_14%,transparent)] text-[var(--color-danger)]' : ''}"
-        disabled={transcribing}
+        disabled={transcribing || starting}
         title={recording ? "Stop recording" : transcribing ? "Transcribing…" : "Voice message"}
         type="button"
         onclick={toggleMic}

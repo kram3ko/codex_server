@@ -408,6 +408,13 @@ class ChatRPC(ChatProtocol):
         pubsub = cache.current().pubsub()
         await pubsub.subscribe(channel)
         try:
+            # Ready only once Redis confirms: a publish before that would be missed.
+            while (confirmed := await pubsub.get_message(timeout=_DRAIN_POLL_SECONDS)) is None or (
+                confirmed.get("type") != "subscribe"
+            ):
+                if draining.is_set():
+                    return
+            yield chat_pb2.ChatActivityEvent(ready=chat_pb2.ChatActivityReady())
             while not draining.is_set():
                 message = await pubsub.get_message(
                     ignore_subscribe_messages=True, timeout=_DRAIN_POLL_SECONDS

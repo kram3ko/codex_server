@@ -39,21 +39,25 @@ test("a message changed later is told without touching the chat's turn", async (
   });
   const updated = [];
   await activity.follow(
-    () => activity.stop(),
+    assert.fail,
     () => {},
-    (chatId, messageId) => updated.push([chatId, messageId])
+    (chatId, messageId) => {
+      updated.push([chatId, messageId]);
+      activity.stop();
+    }
   );
   assert.deepEqual(updated, [[7n, 91n]]);
   assert.equal(activity.turnOf(7n), 3n);
 });
 
-test("activity reconnects and refreshes after a clean EOF", { timeout: 4000 }, async () => {
+test("activity reconnects and refreshes once the new stream listens", { timeout: 4000 }, async () => {
   const { ChatActivity } = await import("../src/features/chat/chatActivity.svelte.ts");
   let connections = 0;
   let refreshes = 0;
   const activity = new ChatActivity({
     async *streamChatActivity() {
       if (++connections === 1) return;
+      yield { chatId: 0n, kind: { case: "ready", value: {} } };
       yield { chatId: 23n, kind: { case: "turnEnded", value: { turnId: 10n } } };
     }
   });

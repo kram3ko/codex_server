@@ -1,9 +1,10 @@
 """When Codex says its usage limit is spent, and which chats wait for it.
 
 The limit belongs to a sidecar's account, so every user of that sidecar is
-held until it resets. Chats whose messages were held are kept in a set and
-let go by the worker, one by one, once the time has passed. Every change to
-a limit or a sign-in is signalled, so the worker sleeps until it matters.
+held until it resets. Chats whose messages were held are kept with the time
+they may be tried (now, or later for one that could not send) and let go by
+the worker, one by one, once the time has passed. Every change to a limit or
+a sign-in is signalled, so the worker sleeps until it matters.
 """
 
 from collections.abc import Callable
@@ -17,7 +18,7 @@ from app.services.codex_usage.service import CodexUsage
 from app.services.signals import Listener, Signal
 
 _UNTIL_KEY = "codex:usage:limited:{sidecar}"
-_WAITING_KEY = "codex:usage:waiting:{sidecar}"
+_HELD_KEY = "codex:usage:held:{sidecar}"
 _CREDITS_KEY = "codex:usage:reset-credits:{sidecar}"
 _SIGNED_OUT_KEY = "codex:account:signed-out:{sidecar}"
 _SPENT_PERCENT = 100
@@ -93,19 +94,47 @@ class UsageLimits:
             return True
         return bool(await self._redis().exists(_SIGNED_OUT_KEY.format(sidecar=sidecar)))
 
-    async def hold(self, sidecar: SidecarName, chat_id: int) -> None:
-        await self._redis().sadd(_WAITING_KEY.format(sidecar=sidecar), chat_id)
+    async def hold(
+        self, sidecar: SidecarName, chat_id: int, *, not_before: datetime | None = None
+    ) -> None:
+        """Holds the chat until the sidecar can take work, and not before `not_before`."""
+        tried_at = not_before.timestamp() if not_before is not None else 0
+        await self._redis().zadd(_HELD_KEY.format(sidecar=sidecar), {str(chat_id): tried_at})
 
     async def released(self) -> list[tuple[SidecarName, int]]:
-        """Chats held by a limit that has now passed, on a signed-in sidecar. Each stays held until
+        """Chats due now on a sidecar that can take work. Each stays held until
         `let_go`, so one that fails to go out is tried again."""
+        now = datetime.now(UTC).timestamp()
         chats: list[tuple[SidecarName, int]] = []
         for sidecar in SidecarName:
             if await self.held_back(sidecar):
                 continue
-            members = await self._redis().smembers(_WAITING_KEY.format(sidecar=sidecar))
-            chats += [(sidecar, int(chat_id)) for chat_id in members]
+            due = await self._redis().zrangebyscore(_HELD_KEY.format(sidecar=sidecar), 0, now)
+            chats += [(sidecar, int(_text(chat_id))) for chat_id in due]
         return chats
 
+    async def next_retry(self) -> datetime | None:
+        """The soonest later try of a held chat on a sidecar that can take work."""
+        now = datetime.now(UTC).timestamp()
+        tries: list[float] = []
+        for sidecar in SidecarName:
+            if await self.held_back(sidecar):
+                continue
+            soonest = await self._redis().zrangebyscore(
+                _HELD_KEY.format(sidecar=sidecar),
+                f"({now}",
+                "+inf",
+                start=0,
+                num=1,
+                withscores=True,
+            )
+            tries += [float(score) for _, score in soonest]
+        return datetime.fromtimestamp(min(tries), UTC) if tries else None
+
     async def let_go(self, sidecar: SidecarName, chat_id: int) -> None:
-        await self._redis().srem(_WAITING_KEY.format(sidecar=sidecar), chat_id)
+        await self._redis().zrem(_HELD_KEY.format(sidecar=sidecar), str(chat_id))
+
+
+def _text(member: object) -> str:
+    # The text client hands members back as str; a bytes one would too, decoded.
+    return member.decode() if isinstance(member, bytes) else str(member)

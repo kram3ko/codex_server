@@ -64,18 +64,6 @@ def test_chunking_keeps_each_chunk_balanced() -> None:
         assert chunk.count("<code") == chunk.count("</code>"), "unbalanced <code>"
 
 
-def test_to_plain_strips_markdown_for_tts() -> None:
-    plain = tg_markdown.to_plain(
-        "# Title\n\n**bold** *italic* `code` ~~strike~~ [link](https://x.com)\n\n```py\nx=1\n```",
-    )
-    assert "**" not in plain
-    assert "`" not in plain
-    assert "https://x.com" not in plain
-    assert "Title" in plain
-    assert "bold" in plain
-    assert "x=1" in plain
-
-
 def test_has_unclosed_fence_detects_in_progress_code_block() -> None:
     assert tg_markdown.has_unclosed_fence("text\n```py\nx=1") is True
     assert tg_markdown.has_unclosed_fence("text\n```py\nx=1\n```") is False
@@ -85,7 +73,6 @@ def test_has_unclosed_fence_detects_in_progress_code_block() -> None:
 def test_empty_input_returns_no_chunks() -> None:
     assert tg_markdown.render_html("") == []
     assert tg_markdown.render_html("   \n\n   ") == []
-    assert tg_markdown.to_plain("") == ""
 
 
 def test_escape_safe_for_plain_messages() -> None:

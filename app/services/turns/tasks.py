@@ -8,9 +8,11 @@ turn, so the task, the launcher and the drain are wired together here.
 
 import asyncio
 import contextlib
+from datetime import timedelta
 
 from taskiq import TaskiqEvents
 
+from app.config import settings
 from app.db.base import SessionLocal
 from app.services.codex_usage.default import usage_limits
 from app.services.codex_usage.poller import limit_hit
@@ -48,7 +50,9 @@ queue_drain = QueueDrain(
     message_queue, turn_launcher, turn_service, user_service, SessionLocal, usage_limits, limit_hit
 )
 
-held_release = HeldRelease(usage_limits, queue_drain)
+held_release = HeldRelease(
+    usage_limits, queue_drain, timedelta(seconds=settings.QUEUE_RETRY_SECONDS)
+)
 
 _watch: dict[str, asyncio.Task[None] | None] = {"task": None}
 

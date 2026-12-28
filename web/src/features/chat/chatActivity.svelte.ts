@@ -63,8 +63,8 @@ export class ChatActivity {
 
   /**
    * Follows the activity stream, reporting each chat whose turn started or
-   * ended and each saved message that changed; after a drop `resync`
-   * reloads the snapshot.
+   * ended and each saved message that changed. `resync` reloads the snapshot
+   * each time the server says it listens, so nothing between is missed.
    */
   async follow(
     resync: () => void,
@@ -80,6 +80,10 @@ export class ChatActivity {
         for await (const ev of this.client.streamChatActivity({}, { signal: ctrl.signal })) {
           if (ctrl.signal.aborted) return;
           backoff = BACKOFF_INITIAL_MS;
+          if (ev.kind.case === "ready") {
+            resync();
+            continue;
+          }
           if (ev.kind.case === "turnStarted") {
             this.turns.set(ev.chatId, ev.kind.value.turnId);
             this.started(ev.chatId);
@@ -100,7 +104,6 @@ export class ChatActivity {
       await new Promise((resolve) => setTimeout(resolve, backoff));
       if (ctrl.signal.aborted) return;
       backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
-      resync();
     }
   }
 
