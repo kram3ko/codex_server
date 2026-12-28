@@ -35,7 +35,5 @@ async def execute_turn(
     await queue_drain.after_turn(turn_id)
 
 
-turn_launcher = TurnLauncher(execute_turn, enqueue_broker.current)
-queue_drain = QueueDrain(
-    message_queue, turn_launcher, turn_service, user_service, SessionLocal, call_lock
-)
+turn_launcher = TurnLauncher(execute_turn, enqueue_broker.current, call_lock)
+queue_drain = QueueDrain(message_queue, turn_launcher, turn_service, user_service, SessionLocal)

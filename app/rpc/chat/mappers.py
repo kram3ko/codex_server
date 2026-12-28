@@ -24,7 +24,7 @@ from app.services.codex.events import (
     ToolResultEvent,
 )
 from app.services.codex_usage.service import CodexUsage, UsageWindow
-from app.utils.paths import GENERATED_IMAGES_DIR
+from app.services.generated_images.default import generated_images
 
 log = structlog.get_logger(__name__)
 
@@ -39,11 +39,6 @@ _PLAN_STATUS_TO_PB: dict[PlanStepStatus, chat_pb2.PlanStepStatus] = {
 _PRESIGNED_MARKER = "X-Amz-Signature="
 _REDACTED_URL = "[link expired or unavailable]"
 
-# Image generation file path → public web URL (рендериться під час stream'у
-# без чекання S3 persist).
-_GENERATED_PREFIX = f"{GENERATED_IMAGES_DIR}/"
-_GENERATED_URL_PREFIX = "/api/generated/"
-
 
 def redact_for_user(text: str, *, source: str) -> str:
     """Strip presigned-URL noise. Raw — у structlog щоб не глушити debugging."""
@@ -54,13 +49,11 @@ def redact_for_user(text: str, *, source: str) -> str:
     return redacted
 
 
-def attachment_to_pb(attachment: Attachment) -> chat_pb2.Attachment:
-    source = attachment.source
-    if source.startswith(_GENERATED_PREFIX):
-        source = _GENERATED_URL_PREFIX + source[len(_GENERATED_PREFIX) :]
+def attachment_to_pb(attachment: Attachment, user_id: int) -> chat_pb2.Attachment:
+    """A generated image becomes a link the chat can show while the turn still streams."""
     return chat_pb2.Attachment(
         kind=attachment.kind.value,
-        source=source,
+        source=generated_images.link(attachment.source, user_id) or attachment.source,
         caption=attachment.caption,
     )
 
@@ -72,7 +65,7 @@ def error_event(code: str, detail: str | None = None) -> chat_pb2.ChatEvent:
     return chat_pb2.ChatEvent(error=error)
 
 
-def chat_event_to_pb(event: ChatEvent) -> chat_pb2.ChatEvent:
+def chat_event_to_pb(event: ChatEvent, user_id: int) -> chat_pb2.ChatEvent:
     match event:
         case TokenEvent(delta=delta):
             return chat_pb2.ChatEvent(token=chat_pb2.TokenEvent(delta=delta))
@@ -87,7 +80,7 @@ def chat_event_to_pb(event: ChatEvent) -> chat_pb2.ChatEvent:
             pb = chat_pb2.ToolResultEvent(
                 name=name,
                 text=text,
-                attachments=[attachment_to_pb(a) for a in attachments],
+                attachments=[attachment_to_pb(a, user_id) for a in attachments],
             )
             if error is not None:
                 pb.error.message = redact_for_user(error.message, source="tool_result_error")

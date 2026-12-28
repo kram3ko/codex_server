@@ -49,11 +49,10 @@ from app.services.messages.default import message_service
 from app.services.turns import lease as turn_lease
 from app.services.turns.attachments import UploadMissing
 from app.services.turns.default import turn_service, turn_stream
-from app.services.turns.launch import EnqueueFailed, PreparedTurn
+from app.services.turns.launch import ChatInCall, EnqueueFailed, PreparedTurn
 from app.services.turns.recovery import reconcile_if_stale, recover_turn
 from app.services.turns.schemas import TurnRow
 from app.services.turns.tasks import turn_launcher
-from app.services.voice_calls.default import call_lock
 
 # OS / WS / JSON-RPC / connect-timeout — типовий network-помилковий пакет.
 # How often an idle stream looks at the drain flag, so a stop is not left
@@ -232,7 +231,11 @@ class ChatRPC(ChatProtocol):
                 yield active_event
                 return
 
-            turn = await _create_web_turn(prepared)
+            try:
+                turn = await _create_web_turn(prepared)
+            except ChatInCall as exc:
+                yield error_event(CodexErrorCode.TURN_BUSY, str(exc))
+                return
             if turn is None:
                 yield error_event(
                     CodexErrorCode.TURN_BUSY, "another turn is starting for this chat"
@@ -526,8 +529,6 @@ def _chat_activity_to_pb(payload: dict[str, Any]) -> chat_pb2.ChatActivityEvent 
 
 
 async def _handle_active_turn(prepared: PreparedTurn) -> chat_pb2.ChatEvent | None:
-    if await call_lock.held(prepared.chat_id):
-        return error_event(CodexErrorCode.TURN_BUSY, "a voice call is on in this chat")
     async with SessionLocal() as db:
         active = await turn_service.get_active_for_chat(db, prepared.chat_id)
     if active is not None and await reconcile_if_stale(active):

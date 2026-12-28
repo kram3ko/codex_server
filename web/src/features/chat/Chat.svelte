@@ -52,6 +52,7 @@
     if (!target) return;
     // What was said is saved in the chat as the call goes; show it once it ends.
     const started = new VoiceCall(target.id, () => {
+      if (disposed) return;
       if (chat.selected?.id === target.id) void chat.selectChat(target);
       if (!started.error) call = null;
     });
@@ -63,8 +64,13 @@
     if (call && chat.selected?.id !== call.chatId) call.hangUp();
   });
 
+  let disposed = false;
   onMount(chat.start);
-  onDestroy(chat.dispose);
+  onDestroy(() => {
+    disposed = true;
+    call?.hangUp();
+    chat.dispose();
+  });
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && (drawerOpen = false)} />

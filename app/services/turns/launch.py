@@ -16,6 +16,7 @@ from taskiq.exceptions import TaskiqError
 
 from app.db.base import SessionLocal
 from app.models import EventKind, MessageRole, TurnStatus, User, UserRole
+from app.services.chats.gate import hold_chat
 from app.services.codex.review import REVIEW_META_KEY, ReviewTarget
 from app.services.codex.sidecar import SidecarName
 from app.services.events.default import event_service
@@ -24,6 +25,7 @@ from app.services.turns.attachments import NO_UPLOADS, ResolvedUploads, resolve_
 from app.services.turns.default import turn_service
 from app.services.turns.schemas import TurnCreate, TurnRow
 from app.services.uploads.default import workspace_uploads
+from app.services.voice_calls.lock import CallLock
 
 FILES_ONLY_TEXT = "Open the attached files and answer based on them."
 ENQUEUE_FAILED_CODE = "enqueue_failed"
@@ -48,6 +50,14 @@ class PreparedTurn:
         return not self.has_uploads and self.review is None
 
     @property
+    def prompt(self) -> str:
+        """What Codex gets: the user's text and where their files lie in the workspace."""
+        mentions = workspace_uploads.format_mentions(self.uploads.file_paths)
+        if not mentions:
+            return self.text
+        return f"{self.text}\n\n{mentions}" if self.text else mentions
+
+    @property
     def voice_reply(self) -> bool:
         return bool(self.uploads.audio_ids)
 
@@ -69,6 +79,10 @@ class PreparedTurn:
         return meta or None
 
 
+class ChatInCall(Exception):
+    """A voice call holds the chat; text waits until it ends."""
+
+
 class EnqueueFailed(Exception):
     """The worker job was not accepted; the turn is already closed as failed."""
 
@@ -78,9 +92,11 @@ class TurnLauncher:
         self,
         task: AsyncTaskiqDecoratedTask[..., Any],
         broker: Callable[[], AsyncBroker],
+        calls: CallLock,
     ) -> None:
         self._task = task
         self._broker = broker
+        self._calls = calls
 
     async def prepare(
         self,
@@ -105,9 +121,6 @@ class TurnLauncher:
         uploads = await resolve_uploads(upload_ids, user_id=user.id, chat_id=chat_id)
         if not text and (uploads.image_urls or uploads.file_paths):
             text = FILES_ONLY_TEXT
-        mentions = workspace_uploads.format_mentions(uploads.file_paths)
-        if mentions:
-            text = f"{text}\n\n{mentions}" if text else mentions
         return PreparedTurn(
             chat_id=chat_id,
             user_id=user.id,
@@ -121,8 +134,11 @@ class TurnLauncher:
         """Adds the user's message and the turn; the caller commits.
 
         None means the chat already has an active turn, and the session has
-        been rolled back.
+        been rolled back. ChatInCall leaves the rollback to the caller.
         """
+        await hold_chat(db, prepared.chat_id)
+        if await self._calls.held(prepared.chat_id):
+            raise ChatInCall("a voice call is on in this chat")
         user_message = await message_service.append(
             db,
             prepared.chat_id,
@@ -163,7 +179,7 @@ class TurnLauncher:
                 .with_broker(self._broker())
                 .kiq(
                     turn_id,
-                    text=prepared.text,
+                    text=prepared.prompt,
                     image_urls=list(prepared.uploads.image_urls),
                     voice_reply=prepared.voice_reply,
                     client_id=prepared.client_id,

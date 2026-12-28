@@ -11,14 +11,16 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Chat, ChatSource, Message, MessageRole, Turn, TurnStatus, User, UserRole
+from app.services.chats.gate import hold_chat
 from app.services.chats.service import ChatService
 from app.services.codex.client import CodexClient
 from app.services.codex.shared import Method
 from app.services.turns.service import TurnService
+from app.services.voice_calls.lock import CallLock
 
 BRANCH_TITLE_SUFFIX = " · branch"
 UNTITLED = "Chat"
@@ -60,20 +62,24 @@ class ChatBranching:
         open_client: ClientOpener,
         chats: ChatService,
         turns: TurnService,
+        calls: CallLock,
     ) -> None:
         self._sessions = sessions
         self._open_client = open_client
         self._chats = chats
         self._turns = turns
+        self._calls = calls
 
     async def fork(self, user: User, chat_id: int, message_id: int) -> Chat:
         """A new chat holding this chat's messages up to and including `message_id`."""
         async with self._sessions() as db:
             source = await self._idle_chat(db, user, chat_id)
             point = await self._message_in(db, chat_id, message_id)
-            turn = await self._turn_before(db, chat_id, point.id)
+            turn = await self._turn_ending_at(db, chat_id, point)
             copied = await self._messages_through(db, chat_id, point.id)
 
+        # Without a Codex cut at this very message the branch starts a new
+        # thread, which is filled from the copied messages.
         thread_id: str | None = None
         at = _codex_point(source, turn)
         if at is not None:
@@ -99,8 +105,13 @@ class ChatBranching:
             return branch
 
     async def revert(self, user: User, chat_id: int, message_id: int) -> Reverted:
-        """Removes the user's message `message_id` and everything after it."""
+        """Removes the user's message `message_id` and everything after it.
+
+        The chat stays gated until the history is cut, so no reply or call
+        starts on what is being removed.
+        """
         async with self._sessions() as db:
+            await hold_chat(db, chat_id)
             chat = await self._idle_chat(db, user, chat_id)
             point = await self._message_in(db, chat_id, message_id)
             if point.role is not MessageRole.USER:
@@ -108,16 +119,21 @@ class ChatBranching:
             turn = await db.scalar(
                 select(Turn).where(Turn.chat_id == chat_id, Turn.user_message_id == point.id)
             )
+            reverted = Reverted(
+                text=point.text,
+                upload_ids=_ids(point.meta, _FILE_META_KEYS),
+                audio_upload_ids=_ids(point.meta, _AUDIO_META_KEYS),
+            )
 
-        at = _codex_point(chat, turn)
-        if at is not None:
-            async with self._open_client(self._is_admin(user)) as client:
-                await client.load_thread(at.thread_id)
-                await client.call(
-                    Method.THREAD_REVERT, {"threadId": at.thread_id, "beforeTurnId": at.turn_id}
-                )
+            at = _codex_point(chat, turn)
+            if at is not None:
+                async with self._open_client(self._is_admin(user)) as client:
+                    await client.load_thread(at.thread_id)
+                    await client.call(
+                        Method.THREAD_REVERT,
+                        {"threadId": at.thread_id, "beforeTurnId": at.turn_id},
+                    )
 
-        async with self._sessions() as db:
             # Turns go first: their link to the user's message cannot be
             # cleared, so the message could not be deleted under them.
             await db.execute(
@@ -129,11 +145,7 @@ class ChatBranching:
             if at is None:
                 await self._chats.set_codex_thread_id(db, chat_id, None)
             await db.commit()
-        return Reverted(
-            text=point.text,
-            upload_ids=_ids(point.meta, _FILE_META_KEYS),
-            audio_upload_ids=_ids(point.meta, _AUDIO_META_KEYS),
-        )
+        return reverted
 
     async def _idle_chat(self, db: AsyncSession, user: User, chat_id: int) -> Chat:
         chat = await self._chats.get(db, chat_id)
@@ -141,6 +153,8 @@ class ChatBranching:
             raise BranchChatMissing("chat not found")
         if await self._turns.get_active_for_chat(db, chat_id) is not None:
             raise BranchBusy("a turn is running in this chat")
+        if await self._calls.held(chat_id):
+            raise BranchBusy("a voice call is on in this chat")
         return chat
 
     @staticmethod
@@ -151,11 +165,22 @@ class ChatBranching:
         return message
 
     @staticmethod
-    async def _turn_before(db: AsyncSession, chat_id: int, message_id: int) -> Turn | None:
-        """The turn whose reply ends at or before `message_id`."""
+    async def _turn_ending_at(db: AsyncSession, chat_id: int, point: Message) -> Turn | None:
+        """The turn whose reply ends with `point`; None when `point` is inside or outside one."""
+        if point.role is MessageRole.USER:
+            return None
+        after = await db.scalar(
+            select(func.min(Message.id)).where(Message.chat_id == chat_id, Message.id > point.id)
+        )
+        if after is not None:
+            starts_turn = await db.scalar(
+                select(Turn.id).where(Turn.chat_id == chat_id, Turn.user_message_id == after)
+            )
+            if starts_turn is None:
+                return None
         return await db.scalar(
             select(Turn)
-            .where(Turn.chat_id == chat_id, Turn.user_message_id < message_id)
+            .where(Turn.chat_id == chat_id, Turn.user_message_id < point.id)
             .order_by(Turn.user_message_id.desc())
             .limit(1)
         )

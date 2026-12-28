@@ -19,6 +19,7 @@ import websockets
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ChatSource, MessageRole, User, UserRole
+from app.services.chats.gate import hold_chat
 from app.services.chats.service import ChatService
 from app.services.codex.client import CodexClient
 from app.services.codex.shared import Method
@@ -116,9 +117,8 @@ class VoiceCalls:
         """Runs until the caller stops iterating (hangs up), Codex ends it or time runs out."""
         if not user.can_call:
             raise CallNotAllowed("voice calls are not enabled for this account")
-        await self._check_chat(user, chat_id)
-        if not await self._lock.acquire(chat_id):
-            raise CallBusy("a voice call is already on in this chat")
+        await self._check_chat_owner(user, chat_id)
+        await self._admit(chat_id)
         try:
             async with self._open_client(chat_id, user.id, user.role is UserRole.ADMIN) as client:
                 thread_id = await client.ensure_thread()
@@ -161,11 +161,13 @@ class VoiceCalls:
             if chat is None or chat.user_id != user.id or chat.source is not ChatSource.WEB:
                 raise CallChatMissing("chat not found")
 
-    async def _check_chat(self, user: User, chat_id: int) -> None:
-        await self._check_chat_owner(user, chat_id)
+    async def _admit(self, chat_id: int) -> None:
         async with self._sessions() as db:
+            await hold_chat(db, chat_id)
             if await self._turns.get_active_for_chat(db, chat_id) is not None:
                 raise CallBusy("wait for the reply to finish before calling")
+            if not await self._lock.acquire(chat_id):
+                raise CallBusy("a voice call is already on in this chat")
 
     async def _follow(self, client: CodexClient, chat_id: int) -> AsyncGenerator[CallEvent]:
         progress = _Progress()

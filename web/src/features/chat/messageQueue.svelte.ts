@@ -20,18 +20,23 @@ export class MessageQueue {
 
   async add(chatId: bigint, text: string, uploadIds: bigint[]): Promise<void> {
     await queueClient.queueMessage({ chatId, text, uploadIds });
-    await this.load(chatId);
+    await this.#refresh(chatId);
   }
 
   async remove(chatId: bigint, id: bigint): Promise<void> {
     await queueClient.deleteQueuedMessage({ chatId, id });
-    await this.load(chatId);
+    await this.#refresh(chatId);
   }
 
   /** False when the server started nothing: the chat is busy or the limit is reached. */
   async sendNext(chatId: bigint): Promise<boolean> {
     const response = await queueClient.sendQueued({ chatId });
-    await this.load(chatId);
+    await this.#refresh(chatId);
     return response.started;
+  }
+
+  // A change finished after the user moved to another chat must not pull them back.
+  async #refresh(chatId: bigint): Promise<void> {
+    if (this.chatId === chatId) await this.load(chatId);
   }
 }

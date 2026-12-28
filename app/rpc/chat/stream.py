@@ -153,7 +153,7 @@ async def stream_turn(
                     flushed = coalescer.flush()
                     if flushed is not None:
                         yield flushed
-                    yield chat_event_to_pb(ev)
+                    yield chat_event_to_pb(ev, user_pk)
                     await _emit_event(
                         persisted_chat_id,
                         user_pk,
@@ -183,7 +183,7 @@ async def stream_turn(
                     flushed = coalescer.flush()
                     if flushed is not None:
                         yield flushed
-                    yield chat_event_to_pb(ev)
+                    yield chat_event_to_pb(ev, user_pk)
                     # Non-Token події рідкі (tool calls, attachments) — check без
                     # амортизації, latency Redis GET ~0.5ms прийнятна.
                     await _check_steer_boundary()

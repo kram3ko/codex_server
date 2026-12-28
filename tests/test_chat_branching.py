@@ -19,6 +19,7 @@ from app.services.chat_branching.service import (
 from app.services.chats.service import ChatService
 from app.services.codex.client import CodexClient
 from app.services.turns.service import TurnService
+from app.services.voice_calls.lock import CallLock
 
 THREAD = "thread-1"
 FORKED = "thread-2"
@@ -87,8 +88,10 @@ async def _seed(db, *, thread: str | None = THREAD) -> _Chat:
     return _Chat(user, chat, messages)
 
 
-def _branching(database_sessions, codex: _Codex) -> ChatBranching:
-    return ChatBranching(database_sessions, codex.open, ChatService(), TurnService())
+def _branching(database_sessions, codex: _Codex, *, in_call: bool = False) -> ChatBranching:
+    calls = create_autospec(CallLock, instance=True)
+    calls.held.return_value = in_call
+    return ChatBranching(database_sessions, codex.open, ChatService(), TurnService(), calls)
 
 
 async def test_a_branch_carries_the_messages_and_forks_the_codex_thread(database_sessions) -> None:
@@ -111,6 +114,34 @@ async def test_a_branch_carries_the_messages_and_forks_the_codex_thread(database
             )
         ).all()
     assert texts == ["question 1", "answer 1"]
+
+
+async def test_a_branch_from_a_question_starts_a_new_thread(database_sessions) -> None:
+    codex = _Codex()
+    async with database_sessions() as db:
+        seeded = await _seed(db)
+
+    branch = await _branching(database_sessions, codex).fork(
+        seeded.user, seeded.chat.id, seeded.messages[2].id
+    )
+
+    assert codex.calls == []
+    assert branch.codex_thread_id is None
+
+
+async def test_a_branch_from_inside_a_reply_starts_a_new_thread(database_sessions) -> None:
+    codex = _Codex()
+    async with database_sessions() as db:
+        seeded = await _seed(db)
+        db.add(Message(chat_id=seeded.chat.id, role=MessageRole.ASSISTANT, text="answer 2, more"))
+        await db.commit()
+
+    branch = await _branching(database_sessions, codex).fork(
+        seeded.user, seeded.chat.id, seeded.messages[3].id
+    )
+
+    assert codex.calls == []
+    assert branch.codex_thread_id is None
 
 
 async def test_a_chat_whose_thread_was_replaced_branches_without_codex(database_sessions) -> None:
@@ -182,6 +213,16 @@ async def test_nothing_changes_under_a_running_turn(database_sessions) -> None:
 
     with pytest.raises(BranchBusy):
         await _branching(database_sessions, _Codex()).revert(
+            seeded.user, seeded.chat.id, seeded.messages[2].id
+        )
+
+
+async def test_nothing_changes_during_a_voice_call(database_sessions) -> None:
+    async with database_sessions() as db:
+        seeded = await _seed(db)
+
+    with pytest.raises(BranchBusy):
+        await _branching(database_sessions, _Codex(), in_call=True).revert(
             seeded.user, seeded.chat.id, seeded.messages[2].id
         )
 

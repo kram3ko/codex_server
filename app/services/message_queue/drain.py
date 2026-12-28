@@ -9,10 +9,9 @@ from app.models import TurnStatus
 from app.services import rate_limit
 from app.services.message_queue.service import MessageQueueService
 from app.services.turns.attachments import UploadMissing
-from app.services.turns.launch import EnqueueFailed, TurnLauncher
+from app.services.turns.launch import ChatInCall, EnqueueFailed, TurnLauncher
 from app.services.turns.service import TurnService
 from app.services.users.service import UserService
-from app.services.voice_calls.lock import CallLock
 
 log = structlog.get_logger(__name__)
 
@@ -27,10 +26,8 @@ class QueueDrain:
         turns: TurnService,
         users: UserService,
         sessions: Callable[[], AsyncSession],
-        calls: CallLock,
     ) -> None:
         self._queue = queue
-        self._calls = calls
         self._launcher = launcher
         self._turns = turns
         self._users = users
@@ -51,10 +48,8 @@ class QueueDrain:
             log.exception("message_queue_drain_failed", turn_id=turn_id)
 
     async def send_next(self, chat_id: int) -> bool:
-        """False when no turn was started: nothing queued, the chat is busy,
-        or the user is over their limit. The message then stays queued."""
-        if await self._calls.held(chat_id):
-            return False
+        """False when no turn was started: nothing queued, the chat is busy
+        or in a call, or the user is over their limit. The message then stays queued."""
         async with self._sessions() as db:
             if await self._turns.get_active_for_chat(db, chat_id) is not None:
                 return False
@@ -94,7 +89,7 @@ class QueueDrain:
                 log.warning("message_queue_upload_missing", chat_id=chat_id, upload=exc.upload_id)
                 await db.commit()
                 return False
-            except EnqueueFailed:
+            except EnqueueFailed, ChatInCall:
                 return False
             finally:
                 if not handed_over:

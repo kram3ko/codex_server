@@ -12,10 +12,9 @@ from app.services.message_queue.drain import QueueDrain
 from app.services.message_queue.service import MessageQueueService
 from app.services.runtime_settings.schemas import UserKind
 from app.services.turns.attachments import UploadMissing
-from app.services.turns.launch import EnqueueFailed, TurnLauncher
+from app.services.turns.launch import ChatInCall, EnqueueFailed, TurnLauncher
 from app.services.turns.service import TurnService
 from app.services.users.service import UserService
-from app.services.voice_calls.lock import CallLock
 
 CHAT_ID = 7
 TURN_ID = 31
@@ -42,11 +41,9 @@ class _Parts:
         self.turns = create_autospec(TurnService, instance=True)
         self.turns.get_active_for_chat.return_value = SimpleNamespace(id=1) if active else None
         self.users = create_autospec(UserService, instance=True)
-        self.calls = create_autospec(CallLock, instance=True)
-        self.calls.held.return_value = False
         self.users.get.return_value = User(id=3, role=UserRole.ADMIN, email="owner@example.com")
         self.drain = QueueDrain(
-            self.queue, self.launcher, self.turns, self.users, lambda: self.session, self.calls
+            self.queue, self.launcher, self.turns, self.users, lambda: self.session
         )
 
     def ended_with(self, status: TurnStatus) -> None:
@@ -90,12 +87,13 @@ async def test_nothing_is_taken_while_the_chat_has_a_turn_running() -> None:
     parts.queue.take_next.assert_not_awaited()
 
 
-async def test_nothing_is_taken_while_a_voice_call_is_on() -> None:
+async def test_the_message_stays_queued_while_a_voice_call_is_on() -> None:
     parts = _Parts(_queued())
-    parts.calls.held.return_value = True
+    parts.launcher.create.side_effect = ChatInCall("a voice call is on in this chat")
 
     assert await parts.drain.send_next(CHAT_ID) is False
-    parts.queue.take_next.assert_not_awaited()
+    parts.session.commit.assert_not_awaited()
+    parts.launcher.enqueue.assert_not_awaited()
 
 
 async def test_an_empty_queue_starts_nothing() -> None:

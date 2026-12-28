@@ -54,6 +54,9 @@ export class VoiceCall {
     try {
       const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.#mic = mic;
+      // Hang-up and mute may come while the browser still asks for the microphone.
+      if (this.#hangUp.signal.aborted) return;
+      for (const track of mic.getAudioTracks()) track.enabled = !this.muted;
       const pc = new RTCPeerConnection();
       this.#pc = pc;
       for (const track of mic.getAudioTracks()) pc.addTrack(track, mic);

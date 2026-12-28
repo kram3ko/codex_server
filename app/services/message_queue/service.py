@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import QueuedMessage
+from app.models import Chat, QueuedMessage
 
 
 class QueueFull(Exception):
@@ -25,6 +25,8 @@ class MessageQueueService:
         text: str,
         upload_ids: list[int],
     ) -> QueuedMessage:
+        # Two adds racing for the last free place would both see it free.
+        await db.execute(select(Chat.id).where(Chat.id == chat_id).with_for_update())
         waiting = await db.scalar(
             select(func.count()).select_from(QueuedMessage).where(QueuedMessage.chat_id == chat_id)
         )
@@ -53,15 +55,16 @@ class MessageQueueService:
     async def take_next(self, db: AsyncSession, chat_id: int) -> QueuedMessage | None:
         """Removes the oldest message and returns it; it is gone once the caller commits.
 
-        A message another transaction is taking is skipped, so two drains
-        never start the same one.
+        A second drain waits for the first instead of passing it: once the
+        first commits it finds nothing, and if the first rolls back it takes
+        the same message, so messages go out in the order they came.
         """
         row = await db.scalar(
             select(QueuedMessage)
             .where(QueuedMessage.chat_id == chat_id)
             .order_by(QueuedMessage.id)
             .limit(1)
-            .with_for_update(skip_locked=True)
+            .with_for_update()
         )
         if row is None:
             return None
