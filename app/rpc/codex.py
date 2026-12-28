@@ -1,5 +1,6 @@
 """CodexService — model catalog + per-user preferences."""
 
+from collections.abc import AsyncIterator
 from typing import override
 
 import structlog
@@ -14,12 +15,13 @@ from redis.exceptions import RedisError
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import codex_pb2, common_pb2
 from app.grpc_generated.codex.v1.codex_connect import CodexService as CodexProtocol
+from app.http_runtime import draining
 from app.models import UserRole
 from app.rpc._auth import require_admin, require_user
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
 from app.services.codex_account.default import codex_accounts
-from app.services.codex_account.service import CODEX_ERRORS, CodexAccount
+from app.services.codex_account.service import CODEX_ERRORS, CodexAccount, SignInStatus
 from app.services.codex_bridge.catalog import BridgeMethod
 from app.services.codex_bridge.default import codex_bridge
 from app.services.codex_bridge.service import (
@@ -38,6 +40,7 @@ from app.services.codex_usage.default import usage_limits
 
 log = structlog.get_logger(__name__)
 
+_DRAIN_CHECK_SECONDS = 1.0
 _SIDECAR_ERRORS = (AppServerError, websockets.WebSocketException, OSError, TimeoutError)
 
 
@@ -227,17 +230,24 @@ class CodexRPC(CodexProtocol):
         )
 
     @override
-    async def get_sign_in(
+    async def watch_sign_in(
         self,
-        request: codex_pb2.GetSignInRequest,
+        request: codex_pb2.WatchSignInRequest,
         ctx: RequestContext,
-    ) -> codex_pb2.GetSignInResponse:
+    ) -> AsyncIterator[codex_pb2.SignInUpdate]:
         await require_admin(ctx)
         try:
-            status = await codex_accounts.sign_in_status(request.login_id)
+            async with codex_accounts.listen_sign_in(request.login_id) as updates:
+                status = await codex_accounts.sign_in_status(request.login_id)
+                yield codex_pb2.SignInUpdate(status=status)
+                while status is SignInStatus.PENDING and not draining.is_set():
+                    # Short waits only so a server shutting down ends the stream.
+                    payload = await updates.next(_DRAIN_CHECK_SECONDS)
+                    if payload is not None:
+                        status = SignInStatus(payload)
+                        yield codex_pb2.SignInUpdate(status=status)
         except RedisError as exc:
             raise ConnectError(Code.UNAVAILABLE, f"cache unavailable: {exc}") from exc
-        return codex_pb2.GetSignInResponse(status=status)
 
     @override
     async def cancel_sign_in(

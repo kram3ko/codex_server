@@ -1,166 +1,190 @@
-"""Speechmatics batch v2 STT backend, over its REST API."""
+"""Speechmatics STT over its realtime WebSocket API.
+
+The recording is decoded to raw samples and streamed as it decodes; the
+transcript arrives on the same socket, so nothing waits on a job or asks for
+its status. Audio goes only a few chunks ahead of what Speechmatics has
+acknowledged, so a long recording never floods its buffer. The multilingual
+model needs no language set: it follows Ukrainian, Russian and English as
+they come, mixed or not.
+"""
 
 import asyncio
-from enum import StrEnum
-from typing import BinaryIO
+import contextlib
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from enum import IntEnum, StrEnum
+from typing import BinaryIO, Protocol
 
-import httpx2
 import orjson
 import structlog
+import websockets
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
-from app.services.http.default import http_client
 from app.services.stt.base import AudioTranscriptionError
-from app.utils.loop_scoped import LoopScoped
+from app.services.stt.decode import (
+    ENCODING,
+    SAMPLE_RATE,
+    AudioDecodeError,
+    Decode,
+    pcm_chunks,
+)
 
 log = structlog.get_logger(__name__)
 
-_API_URL = "https://asr.api.speechmatics.com/v2"
-_UPLOAD_TIMEOUT_SECONDS = 120.0
-# The service works out the container itself; the part only has to be a file.
-_AUDIO_CONTENT_TYPE = "application/octet-stream"
-_TRANSCRIPT_FORMAT = "txt"
-_MAX_FAILED_POLLS = 3
-# A recording with nothing said in it is rejected with one of these; to us that
-# is an empty transcript, not a failure.
-_NO_SPEECH_MARKERS = ("no speech", "language identification")
+# Chunks sent but not yet acknowledged; about four seconds of audio.
+_IN_FLIGHT_CHUNKS = 16
+# The free plan allows two sessions at once; one over that is refused and
+# should be tried again after a few seconds.
+_BUSY_RETRY_SECONDS = 6.0
+_RAW_FORMAT = {"type": "raw", "encoding": ENCODING, "sample_rate": SAMPLE_RATE}
 
 
-class _JobStatus(StrEnum):
-    CREATED = "created"
-    RUNNING = "running"
-    DONE = "done"
-    REJECTED = "rejected"
-    DELETED = "deleted"
+class _Kind(StrEnum):
+    AUDIO_ADDED = "AudioAdded"
+    ADD_TRANSCRIPT = "AddTranscript"
+    END_OF_TRANSCRIPT = "EndOfTranscript"
+    WARNING = "Warning"
+    ERROR = "Error"
 
 
-_ACTIVE = frozenset({_JobStatus.CREATED, _JobStatus.RUNNING})
+class _BusyClose(IntEnum):
+    QUOTA_EXCEEDED = 4005
+    JOB_ERROR = 4013
 
 
-class _Submitted(BaseModel):
-    id: str
+_BUSY_ERRORS = frozenset({"quota_exceeded", "job_error"})
 
 
-class _JobError(BaseModel):
+class _Metadata(BaseModel):
+    transcript: str = ""
+
+
+class _Message(BaseModel):
     message: str
+    metadata: _Metadata | None = None
+    type: str | None = None
+    reason: str | None = None
 
 
-class _Job(BaseModel):
-    status: _JobStatus
-    errors: list[_JobError] = []
+class _Refused(Exception):
+    def __init__(self, kind: str, reason: str) -> None:
+        super().__init__(f"{kind}: {reason}")
+        self.busy = kind in _BUSY_ERRORS
 
 
-class _JobReply(BaseModel):
-    job: _Job
+class Socket(Protocol):
+    async def send(self, message: str | bytes) -> None: ...
+
+    def __aiter__(self) -> AsyncIterator[str | bytes]: ...
 
 
-class _JobFailed(Exception):
-    pass
+type Connect = Callable[[str, dict[str, str]], AbstractAsyncContextManager[Socket]]
+
+
+@asynccontextmanager
+async def _connect(url: str, headers: dict[str, str]) -> AsyncIterator[Socket]:
+    async with websockets.connect(url, additional_headers=headers) as socket:
+        yield socket
 
 
 class SpeechmaticsSTT:
-    def __init__(self, http: LoopScoped[httpx2.AsyncClient] = http_client) -> None:
-        self._http = http
+    def __init__(self, connect: Connect = _connect, decode: Decode = pcm_chunks) -> None:
+        self._connect = connect
+        self._decode = decode
         self._api_key = settings.SPEECHMATICS_API_KEY.strip()
-        self._language = settings.SPEECHMATICS_LANGUAGE.strip() or "auto"
-        self._operating_point = settings.SPEECHMATICS_OPERATING_POINT.strip() or "enhanced"
+        self._url = settings.SPEECHMATICS_REALTIME_URL
+        self._config = {
+            "language": settings.SPEECHMATICS_TRANSCRIBE_LANGUAGE,
+            "model": settings.SPEECHMATICS_MODEL,
+        }
 
     @property
     def enabled(self) -> bool:
         return bool(self._api_key)
 
     async def transcribe(self, audio: BinaryIO, filename: str) -> str:
-        """Returns transcript text; empty on silence/no-speech (not an error).
-
-        The transcript is asked for as plain text: the JSON one carries speaker
-        labels (UU for an unidentified speaker) even with diarization off.
-        """
+        """Returns transcript text; empty when nothing was said."""
         if not self.enabled:
             return ""
-
         audio.seek(0)
+        data = audio.read()
         try:
-            job_id = await self._submit(audio.read(), filename)
             async with asyncio.timeout(settings.STT_TIMEOUT_SECONDS):
-                await self._wait(job_id)
-            text = await self._transcript(job_id)
-        except _JobFailed as exc:
-            if _is_no_speech(str(exc)):
-                log.info("speechmatics_no_speech", reason=str(exc)[:120])
-                return ""
-            raise AudioTranscriptionError(f"Speechmatics job failed: {exc}") from exc
-        except (httpx2.HTTPError, ValidationError, TimeoutError) as exc:
+                text = await self._until_taken(data)
+        except _Refused as exc:
+            raise AudioTranscriptionError(f"Speechmatics refused the audio: {exc}") from exc
+        except AudioDecodeError as exc:
+            raise AudioTranscriptionError(f"The recording could not be decoded: {exc}") from exc
+        except (websockets.WebSocketException, OSError, ValidationError, TimeoutError) as exc:
             raise AudioTranscriptionError(f"Speechmatics transcription failed: {exc}") from exc
+        log.info("speechmatics_transcribed", filename=filename, length=len(text), empty=not text)
+        return text
 
-        clean = text.strip()
-        log.info(
-            "speechmatics_transcribed",
-            length=len(clean),
-            language=self._language,
-            empty=not clean,
-        )
-        return clean
-
-    @property
-    def _headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self._api_key}"}
-
-    async def _submit(self, data: bytes, filename: str) -> str:
-        config = {
-            "type": "transcription",
-            "transcription_config": {
-                "language": self._language,
-                "model": self._operating_point,
-            },
-        }
-        response = await self._http.current().post(
-            f"{_API_URL}/jobs",
-            headers=self._headers,
-            data={"config": orjson.dumps(config).decode()},
-            files={"data_file": (filename, data, _AUDIO_CONTENT_TYPE)},
-            timeout=_UPLOAD_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
-        return _Submitted.model_validate_json(response.content).id
-
-    async def _wait(self, job_id: str) -> None:
-        """A status that could not be read is asked for again: the job runs on
-        whether or not one poll got through."""
-        failed_polls = 0
+    async def _until_taken(self, data: bytes) -> str:
+        """A session over the plan's limit is tried again until the overall timeout."""
         while True:
             try:
-                job = await self._job(job_id)
-            except httpx2.TransportError:
-                failed_polls += 1
-                if failed_polls > _MAX_FAILED_POLLS:
+                return await self._session(data)
+            except _Refused as exc:
+                if not exc.busy:
                     raise
-            else:
-                failed_polls = 0
-                if job.status is _JobStatus.DONE:
-                    return
-                if job.status not in _ACTIVE:
-                    reasons = "; ".join(error.message for error in job.errors)
-                    raise _JobFailed(reasons or f"job {job.status}")
-            await asyncio.sleep(settings.STT_POLL_INTERVAL_SECONDS)
+            except websockets.ConnectionClosedError as exc:
+                if exc.rcvd is None or exc.rcvd.code not in _BusyClose:
+                    raise
+            log.info("speechmatics_busy_retry")
+            await asyncio.sleep(_BUSY_RETRY_SECONDS)
 
-    async def _job(self, job_id: str) -> _Job:
-        response = await self._http.current().get(
-            f"{_API_URL}/jobs/{job_id}", headers=self._headers
-        )
-        response.raise_for_status()
-        return _JobReply.model_validate_json(response.content).job
+    async def _session(self, data: bytes) -> str:
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        async with self._connect(self._url, headers) as socket:
+            await socket.send(
+                orjson.dumps(
+                    {
+                        "message": "StartRecognition",
+                        "audio_format": _RAW_FORMAT,
+                        "transcription_config": self._config,
+                    }
+                ).decode()
+            )
+            window = asyncio.Semaphore(_IN_FLIGHT_CHUNKS)
+            sender = asyncio.create_task(self._send_audio(socket, data, window))
+            try:
+                return await _read_transcript(socket, window)
+            finally:
+                if not sender.done():
+                    sender.cancel()
+                # A send cut off by the socket breaks the read too, and that is
+                # the error told; a recording that would not decode is told as is.
+                with contextlib.suppress(
+                    asyncio.CancelledError, websockets.WebSocketException, OSError
+                ):
+                    await sender
 
-    async def _transcript(self, job_id: str) -> str:
-        response = await self._http.current().get(
-            f"{_API_URL}/jobs/{job_id}/transcript",
-            headers=self._headers,
-            params={"format": _TRANSCRIPT_FORMAT},
-        )
-        response.raise_for_status()
-        return response.text
+    async def _send_audio(self, socket: Socket, data: bytes, window: asyncio.Semaphore) -> None:
+        chunks = 0
+        async for chunk in self._decode(data):
+            await window.acquire()
+            await socket.send(chunk)
+            chunks += 1
+        await socket.send(orjson.dumps({"message": "EndOfStream", "last_seq_no": chunks}).decode())
 
 
-def _is_no_speech(msg: str) -> bool:
-    low = msg.lower()
-    return any(marker in low for marker in _NO_SPEECH_MARKERS)
+async def _read_transcript(socket: Socket, window: asyncio.Semaphore) -> str:
+    """Final segments come already punctuated; they are joined with a space."""
+    segments: list[str] = []
+    async for raw in socket:
+        message = _Message.model_validate(orjson.loads(raw))
+        match message.message:
+            case _Kind.AUDIO_ADDED:
+                window.release()
+            case _Kind.ADD_TRANSCRIPT if message.metadata is not None:
+                if segment := message.metadata.transcript.strip():
+                    segments.append(segment)
+            case _Kind.END_OF_TRANSCRIPT:
+                return " ".join(segments)
+            case _Kind.ERROR:
+                raise _Refused(message.type or "error", message.reason or "")
+            case _Kind.WARNING:
+                log.warning("speechmatics_warning", kind=message.type, reason=message.reason)
+    raise _Refused("closed", "the session ended before the transcript did")

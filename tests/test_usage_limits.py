@@ -1,12 +1,14 @@
 """`UsageLimits` against a real Redis-like store, and `limit_reset` on usage snapshots."""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import create_autospec
 
 import pytest
 
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage.limit import UsageLimits, limit_reset
 from app.services.codex_usage.service import CodexUsage, UsageWindow
+from app.services.signals import Signal
 
 NOW = datetime(2026, 12, 28, 20, 0, tzinfo=UTC)
 RETRY = timedelta(minutes=15)
@@ -44,8 +46,8 @@ class _Redis:
     async def set(self, key: str, value: str | int, exat: int | None = None) -> None:
         self.values[key] = str(value)
 
-    async def delete(self, key: str) -> None:
-        self.values.pop(key, None)
+    async def delete(self, key: str) -> int:
+        return 1 if self.values.pop(key, None) is not None else 0
 
     async def exists(self, key: str) -> int:
         return int(key in self.values)
@@ -68,7 +70,7 @@ class _Redis:
 
 async def test_held_chats_go_only_once_the_limit_has_passed() -> None:
     redis = _Redis()
-    limits = UsageLimits(lambda: redis)
+    limits = UsageLimits(lambda: redis, create_autospec(Signal, instance=True))
     later = datetime.now(UTC) + timedelta(hours=1)
 
     await limits.mark(SidecarName.ADMIN, later)
@@ -91,7 +93,7 @@ async def test_held_chats_go_only_once_the_limit_has_passed() -> None:
 
 async def test_a_limit_lifted_early_lets_held_chats_go() -> None:
     redis = _Redis()
-    limits = UsageLimits(lambda: redis)
+    limits = UsageLimits(lambda: redis, create_autospec(Signal, instance=True))
     await limits.mark(SidecarName.ADMIN, datetime.now(UTC) + timedelta(hours=1))
     await limits.hold(SidecarName.ADMIN, 7)
 
@@ -103,7 +105,7 @@ async def test_a_limit_lifted_early_lets_held_chats_go() -> None:
 
 async def test_reset_credits_are_kept_per_sidecar() -> None:
     redis = _Redis()
-    limits = UsageLimits(lambda: redis)
+    limits = UsageLimits(lambda: redis, create_autospec(Signal, instance=True))
 
     assert await limits.credits(SidecarName.ADMIN) == 0
 
@@ -115,7 +117,7 @@ async def test_reset_credits_are_kept_per_sidecar() -> None:
 
 async def test_a_signed_out_sidecar_keeps_its_chats_until_someone_signs_in() -> None:
     redis = _Redis()
-    limits = UsageLimits(lambda: redis)
+    limits = UsageLimits(lambda: redis, create_autospec(Signal, instance=True))
     await limits.hold(SidecarName.ADMIN, 7)
 
     await limits.mark_signed_out(SidecarName.ADMIN)
@@ -128,3 +130,36 @@ async def test_a_signed_out_sidecar_keeps_its_chats_until_someone_signs_in() -> 
 
     assert await limits.held_back(SidecarName.ADMIN) is False
     assert await limits.released() == [(SidecarName.ADMIN, 7)]
+
+
+async def test_every_change_to_a_limit_or_a_sign_in_wakes_the_worker() -> None:
+    redis = _Redis()
+    changes = create_autospec(Signal, instance=True)
+    limits = UsageLimits(lambda: redis, changes)
+
+    await limits.mark(SidecarName.GUEST, datetime.now(UTC) + timedelta(hours=1))
+    await limits.clear(SidecarName.GUEST)
+    await limits.mark_signed_out(SidecarName.ADMIN)
+    await limits.mark_signed_in(SidecarName.ADMIN)
+    await limits.mark_signed_in(SidecarName.ADMIN)
+    await limits.hold(SidecarName.ADMIN, 7)
+
+    assert [call.args for call in changes.send.await_args_list] == [
+        (SidecarName.GUEST,),
+        (SidecarName.GUEST,),
+        (SidecarName.ADMIN,),
+        (SidecarName.ADMIN,),
+    ]
+
+
+async def test_the_next_reset_is_the_soonest_spent_limit() -> None:
+    redis = _Redis()
+    limits = UsageLimits(lambda: redis, create_autospec(Signal, instance=True))
+    soon = datetime.now(UTC) + timedelta(minutes=10)
+
+    assert await limits.next_reset() is None
+
+    await limits.mark(SidecarName.ADMIN, soon + timedelta(hours=1))
+    await limits.mark(SidecarName.GUEST, soon)
+
+    assert await limits.next_reset() == soon

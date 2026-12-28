@@ -20,6 +20,7 @@ from redis.exceptions import RedisError
 from app.services.codex.client import CodexClient
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
+from app.services.signals import Listener, Signal
 
 log = structlog.get_logger(__name__)
 
@@ -30,6 +31,7 @@ type AccountChanged = Callable[[SidecarName], Awaitable[None]]
 _DEVICE_CODE = "chatgptDeviceCode"
 # Any server worker may be asked how a sign-in went, not only the one watching it.
 _STATUS_KEY = "codex:login:{login_id}"
+_STATUS_CHANNEL = "codex:login-changed:{login_id}"
 _STATUS_GRACE_SECONDS = 300
 CODEX_ERRORS = (
     AppServerError,
@@ -138,6 +140,10 @@ class CodexAccounts:
             await client.call(AccountMethod.LOGOUT, {})
         await self._signed_out(sidecar)
 
+    def listen_sign_in(self, login_id: str) -> AbstractAsyncContextManager[Listener]:
+        """Wakes with the new status each time the sign-in moves on."""
+        return self._status_signal(login_id).listen()
+
     async def sign_in_status(self, login_id: str) -> SignInStatus:
         """How a sign-in went; one nobody knows of any more counts as failed."""
         raw = await self._redis().get(_STATUS_KEY.format(login_id=login_id))
@@ -177,8 +183,12 @@ class CodexAccounts:
                 status,
                 ex=self._login_seconds + _STATUS_GRACE_SECONDS,
             )
+            await self._status_signal(login_id).send(status)
         except RedisError as exc:
             log.warning("codex_login_status_save_failed", login_id=login_id, error=str(exc))
+
+    def _status_signal(self, login_id: str) -> Signal:
+        return Signal(self._redis, _STATUS_CHANNEL.format(login_id=login_id))
 
     async def _completion(self, client: CodexClient, login_id: str) -> bool:
         try:

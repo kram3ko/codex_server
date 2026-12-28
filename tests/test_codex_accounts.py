@@ -29,12 +29,16 @@ _STARTED = {
 class _Redis:
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
+        self.published: list[tuple[str, str]] = []
 
     async def set(self, key: str, value: str, ex: int) -> None:
         self.values[key] = str(value)
 
     async def get(self, key: str) -> str | None:
         return self.values.get(key)
+
+    async def publish(self, channel: str, payload: str) -> None:
+        self.published.append((channel, str(payload)))
 
 
 class _Parts:
@@ -120,6 +124,7 @@ async def test_sign_in_gives_the_code_and_finishes_when_codex_says_so() -> None:
     )
     parts.signed_in.assert_awaited_once_with(SidecarName.ADMIN)
     assert await parts.accounts.sign_in_status("login-1") is SignInStatus.SUCCEEDED
+    assert [status for _, status in parts.redis.published] == ["pending", "succeeded"]
 
 
 async def test_a_sign_in_that_was_not_completed_changes_nothing() -> None:

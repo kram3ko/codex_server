@@ -2,16 +2,19 @@
 
 The limit belongs to a sidecar's account, so every user of that sidecar is
 held until it resets. Chats whose messages were held are kept in a set and
-let go by the worker, one by one, once the time has passed.
+let go by the worker, one by one, once the time has passed. Every change to
+a limit or a sign-in is signalled, so the worker sleeps until it matters.
 """
 
 from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
 
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage.service import CodexUsage
+from app.services.signals import Listener, Signal
 
 _UNTIL_KEY = "codex:usage:limited:{sidecar}"
 _WAITING_KEY = "codex:usage:waiting:{sidecar}"
@@ -35,13 +38,15 @@ def limit_reset(usage: CodexUsage | None, *, now: datetime, retry: timedelta) ->
 
 
 class UsageLimits:
-    def __init__(self, redis: Callable[[], Redis]) -> None:
+    def __init__(self, redis: Callable[[], Redis], changes: Signal) -> None:
         self._redis = redis
+        self._changes = changes
 
     async def mark(self, sidecar: SidecarName, until: datetime) -> None:
         await self._redis().set(
             _UNTIL_KEY.format(sidecar=sidecar), until.isoformat(), exat=int(until.timestamp()) + 1
         )
+        await self._changes.send(sidecar)
 
     async def until(self, sidecar: SidecarName) -> datetime | None:
         raw = await self._redis().get(_UNTIL_KEY.format(sidecar=sidecar))
@@ -51,8 +56,18 @@ class UsageLimits:
         return until if until > datetime.now(UTC) else None
 
     async def clear(self, sidecar: SidecarName) -> None:
-        """The limit was lifted early; held chats go out on the worker's next look."""
+        """The limit was lifted early; held chats go out at once."""
         await self._redis().delete(_UNTIL_KEY.format(sidecar=sidecar))
+        await self._changes.send(sidecar)
+
+    def listen(self) -> AbstractAsyncContextManager[Listener]:
+        """Wakes on any change to a limit or a sign-in."""
+        return self._changes.listen()
+
+    async def next_reset(self) -> datetime | None:
+        """The soonest time a spent limit resets, if any is spent."""
+        resets = [until for sidecar in SidecarName if (until := await self.until(sidecar))]
+        return min(resets, default=None)
 
     async def remember_credits(self, sidecar: SidecarName, count: int) -> None:
         # Live rate-limit pushes carry no credits, so the last full read is kept.
@@ -65,9 +80,12 @@ class UsageLimits:
     async def mark_signed_out(self, sidecar: SidecarName) -> None:
         """No account on the sidecar: held messages wait for a sign-in, not a reset."""
         await self._redis().set(_SIGNED_OUT_KEY.format(sidecar=sidecar), 1)
+        await self._changes.send(sidecar)
 
     async def mark_signed_in(self, sidecar: SidecarName) -> None:
-        await self._redis().delete(_SIGNED_OUT_KEY.format(sidecar=sidecar))
+        # Seen on every account read; only a real change wakes the worker.
+        if await self._redis().delete(_SIGNED_OUT_KEY.format(sidecar=sidecar)):
+            await self._changes.send(sidecar)
 
     async def held_back(self, sidecar: SidecarName) -> bool:
         """Codex cannot take work now: its limit is spent or nobody is signed in."""

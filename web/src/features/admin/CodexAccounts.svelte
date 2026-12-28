@@ -6,10 +6,6 @@
   import { codexClient } from "../../shared/lib/clients";
   import { accountLine, sidecarTitle } from "./codexAccounts";
 
-  const POLL_MS = 3_000;
-  // Codex keeps a device code valid for about 15 minutes.
-  const WAIT_MS = 15 * 60_000;
-
   const SIGN_IN_PENDING = "pending";
   const SIGN_IN_SUCCEEDED = "succeeded";
 
@@ -21,8 +17,7 @@
   let copied = $state(false);
   let error = $state("");
   let notice = $state("");
-  let poll: ReturnType<typeof setInterval> | null = null;
-  let giveUp: ReturnType<typeof setTimeout> | null = null;
+  let watch: AbortController | null = null;
 
   function messageOf(exc: unknown): string {
     return exc instanceof Error ? exc.message : "Request failed";
@@ -37,10 +32,8 @@
   }
 
   function stopWaiting() {
-    if (poll) clearInterval(poll);
-    if (giveUp) clearTimeout(giveUp);
-    poll = null;
-    giveUp = null;
+    watch?.abort();
+    watch = null;
     pending = null;
     copied = false;
   }
@@ -53,11 +46,7 @@
       const login = await codexClient.startSignIn({ sidecar });
       stopWaiting();
       pending = { sidecar, login };
-      poll = setInterval(() => void check(), POLL_MS);
-      giveUp = setTimeout(() => {
-        stopWaiting();
-        error = "The code expired. Start again to get a new one.";
-      }, WAIT_MS);
+      void follow(pending);
     } catch (exc) {
       error = messageOf(exc);
     } finally {
@@ -65,23 +54,33 @@
     }
   }
 
-  // The server watches the sign-in itself; the panel only asks how it went.
-  async function check() {
-    const waiting = pending;
-    if (!waiting) return;
+  // The server watches the sign-in and gives up on an unused code itself;
+  // the panel only hears how it went.
+  async function follow(waiting: Pending) {
+    const abort = new AbortController();
+    watch = abort;
+    let status = SIGN_IN_PENDING;
     try {
-      const { status } = await codexClient.getSignIn({ loginId: waiting.login.loginId });
-      if (status === SIGN_IN_PENDING) return;
-      stopWaiting();
-      await load();
-      const now = accounts.find((account) => account.sidecar === waiting.sidecar);
-      if (status === SIGN_IN_SUCCEEDED && now) {
-        notice = `${sidecarTitle(now.sidecar)} is signed in as ${accountLine(now)}.`;
-      } else {
-        error = "The sign-in did not complete. Start again to get a new code.";
+      for await (const update of codexClient.watchSignIn(
+        { loginId: waiting.login.loginId },
+        { signal: abort.signal }
+      )) {
+        status = update.status;
       }
     } catch (exc) {
+      if (abort.signal.aborted) return;
+      stopWaiting();
       error = messageOf(exc);
+      return;
+    }
+    if (abort.signal.aborted) return;
+    stopWaiting();
+    await load();
+    const now = accounts.find((account) => account.sidecar === waiting.sidecar);
+    if (status === SIGN_IN_SUCCEEDED && now) {
+      notice = `${sidecarTitle(now.sidecar)} is signed in as ${accountLine(now)}.`;
+    } else {
+      error = "The sign-in did not complete. Start again to get a new code.";
     }
   }
 

@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
+from redis.exceptions import RedisError
 from sqlalchemy import select
 
 from app.api.session import signed_in_user
 from app.db.base import SessionLocal
 from app.models import Integration, TelegramChat, User, UserRole
-from app.services.integrations.default import integration_service
+from app.services.integrations.default import integration_changes, integration_service
 from app.services.integrations.schemas import ChatUpdate, IntegrationInput, IntegrationView
 from app.services.runtime_settings.default import runtime_settings_service
 from app.services.runtime_settings.schemas import RuntimeSettings
@@ -35,9 +36,17 @@ async def save(data: IntegrationInput, entry_id: int | None):
         async with SessionLocal() as db:
             row = await integration_service.save(db, data, entry_id)
             await db.commit()
-            return integration_service.view(row)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    await _announce_change()
+    return integration_service.view(row)
+
+
+async def _announce_change() -> None:
+    try:
+        await integration_changes.send()
+    except RedisError as exc:
+        raise HTTPException(503, "Saved, but the server could not apply it; save again") from exc
 
 
 @router.post("/integrations", response_model=IntegrationView)
@@ -58,6 +67,7 @@ async def delete_integration(entry_id: int):
             raise HTTPException(404, "Integration not found")
         await db.delete(row)
         await db.commit()
+    await _announce_change()
     return {"ok": True}
 
 

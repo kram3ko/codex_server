@@ -24,10 +24,10 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 from pyqwest import Client, SyncClient
 
-from .codex_pb2 import CallRequest, CallResponse, CancelSignInRequest, CodexAccount, CodexPreferences, DESCRIPTOR, GetPreferencesRequest, GetSignInRequest, GetSignInResponse, ListAccountsRequest, ListAccountsResponse, ListModelsRequest, ListModelsResponse, SignOutRequest, StartSignInRequest, StartSignInResponse, UpdatePreferencesRequest
+from .codex_pb2 import CallRequest, CallResponse, CancelSignInRequest, CodexAccount, CodexPreferences, DESCRIPTOR, GetPreferencesRequest, ListAccountsRequest, ListAccountsResponse, ListModelsRequest, ListModelsResponse, SignInUpdate, SignOutRequest, StartSignInRequest, StartSignInResponse, UpdatePreferencesRequest, WatchSignInRequest
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Iterable, Mapping
+    from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Iterator, Mapping
 
     from connectrpc.codec import Codec
     from connectrpc.compression import Compression
@@ -62,7 +62,7 @@ class CodexService(Protocol):
     async def start_sign_in(self, request: StartSignInRequest, ctx: RequestContext[StartSignInRequest, StartSignInResponse], /) -> StartSignInResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    async def get_sign_in(self, request: GetSignInRequest, ctx: RequestContext[GetSignInRequest, GetSignInResponse], /) -> GetSignInResponse:
+    def watch_sign_in(self, request: WatchSignInRequest, ctx: RequestContext[WatchSignInRequest, SignInUpdate], /) -> AsyncIterator[SignInUpdate]:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def cancel_sign_in(self, request: CancelSignInRequest, ctx: RequestContext[CancelSignInRequest, Empty], /) -> Empty:
@@ -171,16 +171,16 @@ class CodexServiceASGIApplication(ConnectASGIApplication[CodexService]):
                 ),
                 function=service.start_sign_in,
             ),
-            "/codex.v1.CodexService/GetSignIn": Endpoint.unary(
+            "/codex.v1.CodexService/WatchSignIn": Endpoint.server_stream(
                 method=MethodInfo(
-                    name="GetSignIn",
+                    name="WatchSignIn",
                     service_name="codex.v1.CodexService",
-                    input=GetSignInRequest,
-                    output=GetSignInResponse,
+                    input=WatchSignInRequest,
+                    output=SignInUpdate,
                     idempotency_level=IdempotencyLevel.UNKNOWN,
-                    stream_type=StreamType.UNARY,
+                    stream_type=StreamType.SERVER_STREAM,
                 ),
-                function=service.get_sign_in,
+                function=service.watch_sign_in,
             ),
             "/codex.v1.CodexService/CancelSignIn": Endpoint.unary(
                 method=MethodInfo(
@@ -355,22 +355,22 @@ class CodexServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
-    async def get_sign_in(
+    def watch_sign_in(
         self,
-        request: GetSignInRequest,
+        request: WatchSignInRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetSignInResponse:
-        return await self.execute_unary(
+    ) -> AsyncIterator[SignInUpdate]:
+        return self.execute_server_stream(
             request=request,
             method=MethodInfo(
-                name="GetSignIn",
+                name="WatchSignIn",
                 service_name="codex.v1.CodexService",
-                input=GetSignInRequest,
-                output=GetSignInResponse,
+                input=WatchSignInRequest,
+                output=SignInUpdate,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
-                stream_type=StreamType.UNARY,
+                stream_type=StreamType.SERVER_STREAM,
             ),
             headers=headers,
             timeout_ms=timeout_ms,
@@ -438,7 +438,7 @@ class CodexServiceSync(Protocol):
     def start_sign_in(self, request: StartSignInRequest, ctx: RequestContext[StartSignInRequest, StartSignInResponse], /) -> StartSignInResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    def get_sign_in(self, request: GetSignInRequest, ctx: RequestContext[GetSignInRequest, GetSignInResponse], /) -> GetSignInResponse:
+    def watch_sign_in(self, request: WatchSignInRequest, ctx: RequestContext[WatchSignInRequest, SignInUpdate], /) -> Iterator[SignInUpdate]:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def cancel_sign_in(self, request: CancelSignInRequest, ctx: RequestContext[CancelSignInRequest, Empty], /) -> Empty:
@@ -541,16 +541,16 @@ class CodexServiceWSGIApplication(ConnectWSGIApplication[CodexServiceSync]):
                 ),
                 function=service.start_sign_in,
             ),
-            "/codex.v1.CodexService/GetSignIn": EndpointSync.unary(
+            "/codex.v1.CodexService/WatchSignIn": EndpointSync.server_stream(
                 method=MethodInfo(
-                    name="GetSignIn",
+                    name="WatchSignIn",
                     service_name="codex.v1.CodexService",
-                    input=GetSignInRequest,
-                    output=GetSignInResponse,
+                    input=WatchSignInRequest,
+                    output=SignInUpdate,
                     idempotency_level=IdempotencyLevel.UNKNOWN,
-                    stream_type=StreamType.UNARY,
+                    stream_type=StreamType.SERVER_STREAM,
                 ),
-                function=service.get_sign_in,
+                function=service.watch_sign_in,
             ),
             "/codex.v1.CodexService/CancelSignIn": EndpointSync.unary(
                 method=MethodInfo(
@@ -725,22 +725,22 @@ class CodexServiceClientSync(ConnectClientSync):
             headers=headers,
             timeout_ms=timeout_ms,
         )
-    def get_sign_in(
+    def watch_sign_in(
         self,
-        request: GetSignInRequest,
+        request: WatchSignInRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetSignInResponse:
-        return self.execute_unary(
+    ) -> Iterator[SignInUpdate]:
+        return self.execute_server_stream(
             request=request,
             method=MethodInfo(
-                name="GetSignIn",
+                name="WatchSignIn",
                 service_name="codex.v1.CodexService",
-                input=GetSignInRequest,
-                output=GetSignInResponse,
+                input=WatchSignInRequest,
+                output=SignInUpdate,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
-                stream_type=StreamType.UNARY,
+                stream_type=StreamType.SERVER_STREAM,
             ),
             headers=headers,
             timeout_ms=timeout_ms,

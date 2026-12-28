@@ -28,8 +28,9 @@ RUN uv sync --frozen --no-cache --no-install-project
 
 FROM debian:trixie-slim
 
+# ffmpeg decodes voice recordings to the raw audio realtime speech-to-text takes.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates libssl3 tzdata \
+        ca-certificates libssl3 tzdata ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /root/.local/share/uv/python /root/.local/share/uv/python

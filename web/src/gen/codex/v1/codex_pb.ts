@@ -14,7 +14,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file codex/v1/codex.proto.
  */
 export const file_codex_v1_codex: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2RleC92MS9jb2RleC5wcm90bxIIY29kZXgudjEiOwoVUmVhc29uaW5nRWZmb3J0T3B0aW9uEg0KBXZhbHVlGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIr8BCgpDb2RleE1vZGVsEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRISCgppc19kZWZhdWx0GAQgASgIEiAKGGRlZmF1bHRfcmVhc29uaW5nX2VmZm9ydBgFIAEoCRJEChtzdXBwb3J0ZWRfcmVhc29uaW5nX2VmZm9ydHMYBiADKAsyHy5jb2RleC52MS5SZWFzb25pbmdFZmZvcnRPcHRpb24iEwoRTGlzdE1vZGVsc1JlcXVlc3QiXQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiQKBm1vZGVscxgBIAMoCzIULmNvZGV4LnYxLkNvZGV4TW9kZWwSIQoZZmFsbGJhY2tfcmVhc29uaW5nX2VmZm9ydBgCIAEoCSJkChBDb2RleFByZWZlcmVuY2VzEhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QibAoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCJoCgtDYWxsUmVxdWVzdBIOCgZtZXRob2QYASABKAkSJwoGcGFyYW1zGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIUCgdjaGF0X2lkGAMgASgDSACIAQFCCgoIX2NoYXRfaWQiNgoMQ2FsbFJlc3BvbnNlEiYKBnJlc3VsdBgBIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZSKbAQoMQ29kZXhBY2NvdW50Eg8KB3NpZGVjYXIYASABKAkSEQoJc2lnbmVkX2luGAIgASgIEhEKBGtpbmQYAyABKAlIAIgBARISCgVlbWFpbBgEIAEoCUgBiAEBEhEKBHBsYW4YBSABKAlIAogBARIRCglyZWFjaGFibGUYBiABKAhCBwoFX2tpbmRCCAoGX2VtYWlsQgcKBV9wbGFuIhUKE0xpc3RBY2NvdW50c1JlcXVlc3QiQAoUTGlzdEFjY291bnRzUmVzcG9uc2USKAoIYWNjb3VudHMYASADKAsyFi5jb2RleC52MS5Db2RleEFjY291bnQiJQoSU3RhcnRTaWduSW5SZXF1ZXN0Eg8KB3NpZGVjYXIYASABKAkiVAoTU3RhcnRTaWduSW5SZXNwb25zZRIQCghsb2dpbl9pZBgBIAEoCRIYChB2ZXJpZmljYXRpb25fdXJsGAIgASgJEhEKCXVzZXJfY29kZRgDIAEoCSIkChBHZXRTaWduSW5SZXF1ZXN0EhAKCGxvZ2luX2lkGAEgASgJIiMKEUdldFNpZ25JblJlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCSI4ChNDYW5jZWxTaWduSW5SZXF1ZXN0Eg8KB3NpZGVjYXIYASABKAkSEAoIbG9naW5faWQYAiABKAkiIQoOU2lnbk91dFJlcXVlc3QSDwoHc2lkZWNhchgBIAEoCTKQBQoMQ29kZXhTZXJ2aWNlEkcKCkxpc3RNb2RlbHMSGy5jb2RleC52MS5MaXN0TW9kZWxzUmVxdWVzdBocLmNvZGV4LnYxLkxpc3RNb2RlbHNSZXNwb25zZRJNCg5HZXRQcmVmZXJlbmNlcxIfLmNvZGV4LnYxLkdldFByZWZlcmVuY2VzUmVxdWVzdBoaLmNvZGV4LnYxLkNvZGV4UHJlZmVyZW5jZXMSUwoRVXBkYXRlUHJlZmVyZW5jZXMSIi5jb2RleC52MS5VcGRhdGVQcmVmZXJlbmNlc1JlcXVlc3QaGi5jb2RleC52MS5Db2RleFByZWZlcmVuY2VzEjUKBENhbGwSFS5jb2RleC52MS5DYWxsUmVxdWVzdBoWLmNvZGV4LnYxLkNhbGxSZXNwb25zZRJNCgxMaXN0QWNjb3VudHMSHS5jb2RleC52MS5MaXN0QWNjb3VudHNSZXF1ZXN0Gh4uY29kZXgudjEuTGlzdEFjY291bnRzUmVzcG9uc2USSgoLU3RhcnRTaWduSW4SHC5jb2RleC52MS5TdGFydFNpZ25JblJlcXVlc3QaHS5jb2RleC52MS5TdGFydFNpZ25JblJlc3BvbnNlEkQKCUdldFNpZ25JbhIaLmNvZGV4LnYxLkdldFNpZ25JblJlcXVlc3QaGy5jb2RleC52MS5HZXRTaWduSW5SZXNwb25zZRI+CgxDYW5jZWxTaWduSW4SHS5jb2RleC52MS5DYW5jZWxTaWduSW5SZXF1ZXN0Gg8uY29kZXgudjEuRW1wdHkSOwoHU2lnbk91dBIYLmNvZGV4LnYxLlNpZ25PdXRSZXF1ZXN0GhYuY29kZXgudjEuQ29kZXhBY2NvdW50YgZwcm90bzM", [file_codex_v1_common, file_google_protobuf_struct]);
+  fileDesc("ChRjb2RleC92MS9jb2RleC5wcm90bxIIY29kZXgudjEiOwoVUmVhc29uaW5nRWZmb3J0T3B0aW9uEg0KBXZhbHVlGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIr8BCgpDb2RleE1vZGVsEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRISCgppc19kZWZhdWx0GAQgASgIEiAKGGRlZmF1bHRfcmVhc29uaW5nX2VmZm9ydBgFIAEoCRJEChtzdXBwb3J0ZWRfcmVhc29uaW5nX2VmZm9ydHMYBiADKAsyHy5jb2RleC52MS5SZWFzb25pbmdFZmZvcnRPcHRpb24iEwoRTGlzdE1vZGVsc1JlcXVlc3QiXQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiQKBm1vZGVscxgBIAMoCzIULmNvZGV4LnYxLkNvZGV4TW9kZWwSIQoZZmFsbGJhY2tfcmVhc29uaW5nX2VmZm9ydBgCIAEoCSJkChBDb2RleFByZWZlcmVuY2VzEhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QibAoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBW1vZGVsGAEgASgJSACIAQESHQoQcmVhc29uaW5nX2VmZm9ydBgCIAEoCUgBiAEBQggKBl9tb2RlbEITChFfcmVhc29uaW5nX2VmZm9ydCJoCgtDYWxsUmVxdWVzdBIOCgZtZXRob2QYASABKAkSJwoGcGFyYW1zGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIUCgdjaGF0X2lkGAMgASgDSACIAQFCCgoIX2NoYXRfaWQiNgoMQ2FsbFJlc3BvbnNlEiYKBnJlc3VsdBgBIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZSKbAQoMQ29kZXhBY2NvdW50Eg8KB3NpZGVjYXIYASABKAkSEQoJc2lnbmVkX2luGAIgASgIEhEKBGtpbmQYAyABKAlIAIgBARISCgVlbWFpbBgEIAEoCUgBiAEBEhEKBHBsYW4YBSABKAlIAogBARIRCglyZWFjaGFibGUYBiABKAhCBwoFX2tpbmRCCAoGX2VtYWlsQgcKBV9wbGFuIhUKE0xpc3RBY2NvdW50c1JlcXVlc3QiQAoUTGlzdEFjY291bnRzUmVzcG9uc2USKAoIYWNjb3VudHMYASADKAsyFi5jb2RleC52MS5Db2RleEFjY291bnQiJQoSU3RhcnRTaWduSW5SZXF1ZXN0Eg8KB3NpZGVjYXIYASABKAkiVAoTU3RhcnRTaWduSW5SZXNwb25zZRIQCghsb2dpbl9pZBgBIAEoCRIYChB2ZXJpZmljYXRpb25fdXJsGAIgASgJEhEKCXVzZXJfY29kZRgDIAEoCSImChJXYXRjaFNpZ25JblJlcXVlc3QSEAoIbG9naW5faWQYASABKAkiHgoMU2lnbkluVXBkYXRlEg4KBnN0YXR1cxgBIAEoCSI4ChNDYW5jZWxTaWduSW5SZXF1ZXN0Eg8KB3NpZGVjYXIYASABKAkSEAoIbG9naW5faWQYAiABKAkiIQoOU2lnbk91dFJlcXVlc3QSDwoHc2lkZWNhchgBIAEoCTKRBQoMQ29kZXhTZXJ2aWNlEkcKCkxpc3RNb2RlbHMSGy5jb2RleC52MS5MaXN0TW9kZWxzUmVxdWVzdBocLmNvZGV4LnYxLkxpc3RNb2RlbHNSZXNwb25zZRJNCg5HZXRQcmVmZXJlbmNlcxIfLmNvZGV4LnYxLkdldFByZWZlcmVuY2VzUmVxdWVzdBoaLmNvZGV4LnYxLkNvZGV4UHJlZmVyZW5jZXMSUwoRVXBkYXRlUHJlZmVyZW5jZXMSIi5jb2RleC52MS5VcGRhdGVQcmVmZXJlbmNlc1JlcXVlc3QaGi5jb2RleC52MS5Db2RleFByZWZlcmVuY2VzEjUKBENhbGwSFS5jb2RleC52MS5DYWxsUmVxdWVzdBoWLmNvZGV4LnYxLkNhbGxSZXNwb25zZRJNCgxMaXN0QWNjb3VudHMSHS5jb2RleC52MS5MaXN0QWNjb3VudHNSZXF1ZXN0Gh4uY29kZXgudjEuTGlzdEFjY291bnRzUmVzcG9uc2USSgoLU3RhcnRTaWduSW4SHC5jb2RleC52MS5TdGFydFNpZ25JblJlcXVlc3QaHS5jb2RleC52MS5TdGFydFNpZ25JblJlc3BvbnNlEkUKC1dhdGNoU2lnbkluEhwuY29kZXgudjEuV2F0Y2hTaWduSW5SZXF1ZXN0GhYuY29kZXgudjEuU2lnbkluVXBkYXRlMAESPgoMQ2FuY2VsU2lnbkluEh0uY29kZXgudjEuQ2FuY2VsU2lnbkluUmVxdWVzdBoPLmNvZGV4LnYxLkVtcHR5EjsKB1NpZ25PdXQSGC5jb2RleC52MS5TaWduT3V0UmVxdWVzdBoWLmNvZGV4LnYxLkNvZGV4QWNjb3VudGIGcHJvdG8z", [file_codex_v1_common, file_google_protobuf_struct]);
 
 /**
  * @generated from message codex.v1.ReasoningEffortOption
@@ -348,9 +348,9 @@ export const StartSignInResponseSchema: GenMessage<StartSignInResponse> = /*@__P
   messageDesc(file_codex_v1_codex, 13);
 
 /**
- * @generated from message codex.v1.GetSignInRequest
+ * @generated from message codex.v1.WatchSignInRequest
  */
-export type GetSignInRequest = Message<"codex.v1.GetSignInRequest"> & {
+export type WatchSignInRequest = Message<"codex.v1.WatchSignInRequest"> & {
   /**
    * @generated from field: string login_id = 1;
    */
@@ -358,16 +358,19 @@ export type GetSignInRequest = Message<"codex.v1.GetSignInRequest"> & {
 };
 
 /**
- * Describes the message codex.v1.GetSignInRequest.
- * Use `create(GetSignInRequestSchema)` to create a new message.
+ * Describes the message codex.v1.WatchSignInRequest.
+ * Use `create(WatchSignInRequestSchema)` to create a new message.
  */
-export const GetSignInRequestSchema: GenMessage<GetSignInRequest> = /*@__PURE__*/
+export const WatchSignInRequestSchema: GenMessage<WatchSignInRequest> = /*@__PURE__*/
   messageDesc(file_codex_v1_codex, 14);
 
 /**
- * @generated from message codex.v1.GetSignInResponse
+ * The current state first, then each change; the stream ends once the
+ * sign-in has finished.
+ *
+ * @generated from message codex.v1.SignInUpdate
  */
-export type GetSignInResponse = Message<"codex.v1.GetSignInResponse"> & {
+export type SignInUpdate = Message<"codex.v1.SignInUpdate"> & {
   /**
    * "pending", "succeeded" or "failed"; a sign-in nobody knows of any more
    * reads as failed.
@@ -378,10 +381,10 @@ export type GetSignInResponse = Message<"codex.v1.GetSignInResponse"> & {
 };
 
 /**
- * Describes the message codex.v1.GetSignInResponse.
- * Use `create(GetSignInResponseSchema)` to create a new message.
+ * Describes the message codex.v1.SignInUpdate.
+ * Use `create(SignInUpdateSchema)` to create a new message.
  */
-export const GetSignInResponseSchema: GenMessage<GetSignInResponse> = /*@__PURE__*/
+export const SignInUpdateSchema: GenMessage<SignInUpdate> = /*@__PURE__*/
   messageDesc(file_codex_v1_codex, 15);
 
 /**
@@ -478,12 +481,12 @@ export const CodexService: GenService<{
     output: typeof StartSignInResponseSchema;
   },
   /**
-   * @generated from rpc codex.v1.CodexService.GetSignIn
+   * @generated from rpc codex.v1.CodexService.WatchSignIn
    */
-  getSignIn: {
-    methodKind: "unary";
-    input: typeof GetSignInRequestSchema;
-    output: typeof GetSignInResponseSchema;
+  watchSignIn: {
+    methodKind: "server_streaming";
+    input: typeof WatchSignInRequestSchema;
+    output: typeof SignInUpdateSchema;
   },
   /**
    * @generated from rpc codex.v1.CodexService.CancelSignIn

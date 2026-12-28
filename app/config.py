@@ -22,7 +22,6 @@ class Settings(BaseSettings):
     # codex-server пише сюди; той самий volume змонтований у codex-cli як `~/.ssh`.
     SSH_VAULT_DIR: str = "/ssh-vault"
     INTEGRATIONS_KEY_FILE: str = "/integration-key/master.key"
-    INTEGRATIONS_REFRESH_SECONDS: float = 3.0
 
     # --- Codex sidecar ---
     CODEX_CLI_URL: str = "ws://localhost:4500"
@@ -37,8 +36,6 @@ class Settings(BaseSettings):
     MESSAGE_QUEUE_MAX_PER_CHAT: int = Field(default=20, ge=1)
     # A spent Codex limit that does not say when it resets is tried again after this.
     CODEX_USAGE_LIMIT_RETRY_SECONDS: int = Field(default=900, ge=60)
-    # How often the worker looks for chats whose held messages may go now.
-    CODEX_USAGE_LIMIT_CHECK_SECONDS: int = Field(default=30, ge=5)
     # A device code for signing Codex in stays valid about this long.
     CODEX_LOGIN_SECONDS: int = Field(default=900, ge=60)
     VOICE_CALL_MAX_SECONDS: int = Field(default=1800, ge=60)
@@ -72,12 +69,13 @@ class Settings(BaseSettings):
     CODEX_WS_AUDIENCE_ADMIN: str = "codex-cli-admin"
     CODEX_WS_AUDIENCE_GUEST: str = "codex-cli-guest"
 
-    # --- Speech-to-text (Speechmatics batch v2) ---
+    # --- Speech-to-text (Speechmatics realtime) ---
     SPEECHMATICS_API_KEY: str = ""
-    SPEECHMATICS_LANGUAGE: str = "auto"
-    SPEECHMATICS_OPERATING_POINT: str = "enhanced"
+    SPEECHMATICS_REALTIME_URL: str = "wss://eu.rt.speechmatics.com/v2"
+    # The multilingual model takes "multi" and follows mixed speech itself.
+    SPEECHMATICS_MODEL: str = "melia-1"
+    SPEECHMATICS_TRANSCRIBE_LANGUAGE: str = "multi"
     STT_TIMEOUT_SECONDS: float = 180.0
-    STT_POLL_INTERVAL_SECONDS: float = 1.5
 
     # --- Text-to-speech (Google Cloud TTS, REST + API key) ---
     GOOGLE_TTS_API_KEY: str = ""

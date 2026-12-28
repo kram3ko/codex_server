@@ -122,13 +122,13 @@ class StartSignInResponse(_message.Message):
     user_code: str
     def __init__(self, login_id: _Optional[str] = ..., verification_url: _Optional[str] = ..., user_code: _Optional[str] = ...) -> None: ...
 
-class GetSignInRequest(_message.Message):
+class WatchSignInRequest(_message.Message):
     __slots__ = ("login_id",)
     LOGIN_ID_FIELD_NUMBER: _ClassVar[int]
     login_id: str
     def __init__(self, login_id: _Optional[str] = ...) -> None: ...
 
-class GetSignInResponse(_message.Message):
+class SignInUpdate(_message.Message):
     __slots__ = ("status",)
     STATUS_FIELD_NUMBER: _ClassVar[int]
     status: str

@@ -16,13 +16,14 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import BotCommand, BotCommandScopeChat, MenuButtonWebApp, WebAppInfo
+from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.db.base import SessionLocal
 from app.services.cache.default import cache
 from app.services.chats.default import chat_service
-from app.services.integrations.default import integration_service
+from app.services.integrations.default import integration_changes, integration_service
 from app.services.integrations.runtime import materialize
 from app.services.integrations.schemas import IntegrationKind, TelegramOptions
 from app.services.projects.default import chat_projects, projects
@@ -40,6 +41,7 @@ from app.tg.turn import TurnRunner
 from app.utils.loop_scoped import LoopScoped
 
 WEB_APP_BUTTON = "Codex"
+_RELISTEN_SECONDS = 5.0
 
 log = structlog.get_logger(__name__)
 
@@ -78,16 +80,28 @@ class TGBotService:
     async def start(self) -> None:
         await self._refresh_settings()
         self._settings_task = asyncio.create_task(
-            self._watch_settings(), name="integration-settings"
+            self._follow_settings(), name="integration-settings"
         )
 
-    async def _watch_settings(self) -> None:
+    async def _follow_settings(self) -> None:
+        """Applies integrations again whenever any process saves them. After a
+        lost connection they are re-read once, for a change made meanwhile."""
         while True:
-            await asyncio.sleep(settings.INTEGRATIONS_REFRESH_SECONDS)
             try:
-                await self._refresh_settings()
-            except SQLAlchemyError, ValueError, OSError, TelegramAPIError:
-                log.warning("integration_refresh_failed")
+                async with integration_changes.listen() as changes:
+                    await self._apply_settings()
+                    while True:
+                        await changes.next(None)
+                        await self._apply_settings()
+            except RedisError, OSError:
+                log.warning("integration_changes_lost")
+                await asyncio.sleep(_RELISTEN_SECONDS)
+
+    async def _apply_settings(self) -> None:
+        try:
+            await self._refresh_settings()
+        except SQLAlchemyError, ValueError, OSError, TelegramAPIError:
+            log.warning("integration_refresh_failed")
 
     async def _refresh_settings(self) -> None:
         from sqlalchemy import text
