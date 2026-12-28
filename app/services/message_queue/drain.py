@@ -1,5 +1,6 @@
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from enum import StrEnum
 
 import structlog
 from redis.exceptions import RedisError
@@ -18,6 +19,16 @@ from app.services.turns.service import TurnService
 from app.services.users.service import UserService
 
 log = structlog.get_logger(__name__)
+
+
+class SendOutcome(StrEnum):
+    STARTED = "started"
+    # Nothing left that could ever go.
+    EMPTY = "empty"
+    # Codex's limit is spent; the chat is held until it resets.
+    HELD = "held"
+    # Not now: the chat is busy or in a call, or the user is over their limit.
+    REFUSED = "refused"
 
 
 class QueueDrain:
@@ -62,28 +73,26 @@ class QueueDrain:
         except SQLAlchemyError, RedisError, OSError:
             log.exception("message_queue_drain_failed", turn_id=turn_id)
 
-    async def send_next(self, chat_id: int) -> bool:
-        """False when no turn was started: nothing queued, the chat is busy
-        or in a call, the user is over their limit, or Codex's own limit is
-        spent. The message then stays queued."""
+    async def send_next(self, chat_id: int) -> SendOutcome:
+        """Unless a turn started, the message stays queued."""
         async with self._sessions() as db:
             if await self._turns.get_active_for_chat(db, chat_id) is not None:
-                return False
+                return SendOutcome.REFUSED
             queued = await self._queue.take_next(db, chat_id)
             if queued is None:
-                return False
+                return SendOutcome.EMPTY
             user = await self._users.get(db, queued.user_id)
             if user is None:
-                return False
+                return SendOutcome.EMPTY
             sidecar = SidecarName.for_admin(user.role == UserRole.ADMIN)
             if await self._limits.until(sidecar) is not None:
                 await self._limits.hold(sidecar, chat_id)
-                return False
+                return SendOutcome.HELD
             try:
                 await rate_limit.reserve_turn(user)
             except rate_limit.RateLimited:
                 log.info("message_queue_rate_limited", chat_id=chat_id)
-                return False
+                return SendOutcome.REFUSED
 
             bound_turn_id: int | None = None
             handed_over = False
@@ -97,20 +106,20 @@ class QueueDrain:
                 )
                 turn = await self._launcher.create(db, prepared)
                 if turn is None:
-                    return False
+                    return SendOutcome.REFUSED
                 await db.commit()
                 await rate_limit.bind_turn(user, turn.id)
                 bound_turn_id = turn.id
                 await self._launcher.enqueue(turn.id, prepared)
                 handed_over = True
-                return True
+                return SendOutcome.STARTED
             except UploadMissing as exc:
                 # Its file is gone, so it can never be sent and would block the rest.
                 log.warning("message_queue_upload_missing", chat_id=chat_id, upload=exc.upload_id)
                 await db.commit()
-                return False
+                return SendOutcome.REFUSED
             except EnqueueFailed, ChatInCall:
-                return False
+                return SendOutcome.REFUSED
             finally:
                 if not handed_over:
                     if bound_turn_id is None:

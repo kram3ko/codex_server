@@ -155,6 +155,24 @@ async def use_reset_credit(sidecar: SidecarName) -> ResetOutcome:
     return outcome
 
 
+async def forget_account(sidecar: SidecarName, *, lift_limit: bool) -> None:
+    """Another account (or none) took the sidecar: what was known of the old
+    one goes, and every panel sees that even if the new one cannot be read.
+
+    A spent limit is lifted only for a new account; signed out, held messages
+    keep waiting instead of going to a Codex that cannot answer.
+    """
+    try:
+        if lift_limit:
+            await usage_limits.clear(sidecar)
+        await usage_limits.remember_credits(sidecar, 0)
+        await cache.current().delete(snapshot_key(sidecar))
+    except RedisError as exc:
+        log.warning("codex_usage_forget_failed", sidecar=sidecar, error=str(exc))
+    await _publish(sidecar, CodexUsage(updated_at=datetime.now(UTC)))
+    await publish_for(sidecar)
+
+
 async def _bootstrap_once() -> None:
     for sidecar in SidecarName:
         await publish_for(sidecar)

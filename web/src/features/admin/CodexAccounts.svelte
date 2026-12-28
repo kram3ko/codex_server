@@ -4,13 +4,16 @@
 
   import type { CodexAccount, StartSignInResponse } from "../../gen/codex/v1/codex_pb";
   import { codexClient } from "../../shared/lib/clients";
-  import { accountLine, sidecarTitle, signedInSince } from "./codexAccounts";
+  import { accountLine, sidecarTitle } from "./codexAccounts";
 
   const POLL_MS = 3_000;
   // Codex keeps a device code valid for about 15 minutes.
   const WAIT_MS = 15 * 60_000;
 
-  type Pending = { sidecar: string; login: StartSignInResponse; before: CodexAccount | undefined };
+  const SIGN_IN_PENDING = "pending";
+  const SIGN_IN_SUCCEEDED = "succeeded";
+
+  type Pending = { sidecar: string; login: StartSignInResponse };
 
   let accounts = $state<CodexAccount[]>([]);
   let pending = $state<Pending | null>(null);
@@ -47,10 +50,9 @@
     error = "";
     notice = "";
     try {
-      const before = accounts.find((account) => account.sidecar === sidecar);
       const login = await codexClient.startSignIn({ sidecar });
       stopWaiting();
-      pending = { sidecar, login, before };
+      pending = { sidecar, login };
       poll = setInterval(() => void check(), POLL_MS);
       giveUp = setTimeout(() => {
         stopWaiting();
@@ -63,14 +65,23 @@
     }
   }
 
+  // The server watches the sign-in itself; the panel only asks how it went.
   async function check() {
     const waiting = pending;
     if (!waiting) return;
-    await load();
-    const now = accounts.find((account) => account.sidecar === waiting.sidecar);
-    if (now && signedInSince(waiting.before, now)) {
+    try {
+      const { status } = await codexClient.getSignIn({ loginId: waiting.login.loginId });
+      if (status === SIGN_IN_PENDING) return;
       stopWaiting();
-      notice = `${sidecarTitle(now.sidecar)} is signed in as ${accountLine(now)}.`;
+      await load();
+      const now = accounts.find((account) => account.sidecar === waiting.sidecar);
+      if (status === SIGN_IN_SUCCEEDED && now) {
+        notice = `${sidecarTitle(now.sidecar)} is signed in as ${accountLine(now)}.`;
+      } else {
+        error = "The sign-in did not complete. Start again to get a new code.";
+      }
+    } catch (exc) {
+      error = messageOf(exc);
     }
   }
 

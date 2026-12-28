@@ -39,7 +39,7 @@ from app.tg.media import PreparedTurn, UploadTooLarge, prepare_turn
 from app.tg.progress import TurnProgressReporter
 from app.tg.sessions import ChatSessionStore
 from app.tg.turn.control import auto_reset_thread, emit_failure
-from app.tg.turn.persistence import persist_user_turn
+from app.tg.turn.persistence import persist_user_turn, record_user_message
 from app.tg.turn.stream import stream_turn
 
 log = structlog.get_logger(__name__)
@@ -122,12 +122,13 @@ class TurnRunner:
             async with SessionLocal() as db:
                 # The chat is also open in the panel, where a voice call may be
                 # on in the same Codex thread; the gate holds until the turn
-                # row is in, so a call cannot start in between.
+                # row is in, so a call cannot start in between. The message is
+                # kept only with its turn: one that lost the race is not saved.
                 await hold_chat(db, session.db_chat_id)
                 if await self._calls.held(session.db_chat_id):
                     await message.answer(tg_markdown.escape(_IN_CALL_TEXT))
                     return
-                user_msg_id = await persist_user_turn(session, prepared)
+                user_msg_id = await record_user_message(db, session, prepared)
                 turn = await turn_service.try_create_starting(
                     db,
                     TurnCreate(

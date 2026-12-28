@@ -20,7 +20,7 @@ from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage.default import usage_limits
 from app.services.codex_usage.poller import limit_hit
 from app.services.message_queue.default import message_queue
-from app.services.message_queue.drain import QueueDrain
+from app.services.message_queue.drain import QueueDrain, SendOutcome
 from app.services.turns.default import turn_service
 from app.services.turns.launch import TurnLauncher
 from app.services.turns.runner import execute_turn_inner
@@ -66,13 +66,15 @@ async def _send_after_limits() -> None:
             log.exception("usage_limit_release_failed")
             continue
         # Let go first: a limit hit again meanwhile holds the chat anew inside
-        # `send_next`. A failed send puts it back for the next look.
+        # `send_next`. A send that could not go now is put back for the next look.
         for sidecar, chat_id in released:
             try:
                 await usage_limits.let_go(sidecar, chat_id)
-                await queue_drain.send_next(chat_id)
+                outcome = await queue_drain.send_next(chat_id)
             except SQLAlchemyError, RedisError, OSError:
                 log.exception("usage_limit_release_failed", chat_id=chat_id)
+                outcome = SendOutcome.REFUSED
+            if outcome is SendOutcome.REFUSED:
                 await _hold_again(sidecar, chat_id)
 
 

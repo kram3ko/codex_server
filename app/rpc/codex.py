@@ -8,6 +8,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
 from google.protobuf import json_format
 from google.protobuf.struct_pb2 import Value
+from redis.exceptions import RedisError
 
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import codex_pb2, common_pb2
@@ -208,6 +209,19 @@ class CodexRPC(CodexProtocol):
             verification_url=login.verification_url,
             user_code=login.user_code,
         )
+
+    @override
+    async def get_sign_in(
+        self,
+        request: codex_pb2.GetSignInRequest,
+        ctx: RequestContext,
+    ) -> codex_pb2.GetSignInResponse:
+        await require_admin(ctx)
+        try:
+            status = await codex_accounts.sign_in_status(request.login_id)
+        except RedisError as exc:
+            raise ConnectError(Code.UNAVAILABLE, f"cache unavailable: {exc}") from exc
+        return codex_pb2.GetSignInResponse(status=status)
 
     @override
     async def cancel_sign_in(

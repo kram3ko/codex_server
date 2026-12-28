@@ -377,18 +377,14 @@ test("reset credits read as a count the user can act on", async () => {
   assert.equal(creditsLabel(3), "3 reset credits");
 });
 
-test("a Codex account reads as who it is, and a sign-in counts once it changed", async () => {
-  const { accountLine, signedInSince, sidecarTitle } = await import("../src/features/admin/codexAccounts.ts");
+test("a Codex account reads as who it is", async () => {
+  const { accountLine, sidecarTitle } = await import("../src/features/admin/codexAccounts.ts");
   const out = { sidecar: "guest", signedIn: false, reachable: true };
   const me = { sidecar: "guest", signedIn: true, reachable: true, email: "me@example.com", plan: "plus" };
   assert.equal(sidecarTitle("admin"), "Admin Codex");
   assert.equal(accountLine(me), "me@example.com · plus");
   assert.equal(accountLine(out), "Signed out");
   assert.equal(accountLine({ ...out, reachable: false }), "Not reachable");
-  assert.equal(signedInSince(out, me), true);
-  assert.equal(signedInSince(me, me), false);
-  assert.equal(signedInSince(me, { ...me, email: "other@example.com" }), true);
-  assert.equal(signedInSince(me, out), false);
 });
 
 test("a chat without a title is named by where it lives", async () => {

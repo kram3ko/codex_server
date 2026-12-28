@@ -1,14 +1,19 @@
 from app.config import settings
+from app.services.cache.default import cache
 from app.services.codex.codex_remote import one_shot_client
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_account.service import CodexAccounts
-from app.services.codex_usage.default import usage_limits
-from app.services.codex_usage.poller import publish_for
+from app.services.codex_usage.poller import forget_account
 
 
-async def _account_changed(sidecar: SidecarName) -> None:
-    await usage_limits.clear(sidecar)
-    await publish_for(sidecar)
+async def _signed_in(sidecar: SidecarName) -> None:
+    await forget_account(sidecar, lift_limit=True)
 
 
-codex_accounts = CodexAccounts(one_shot_client, settings.CODEX_LOGIN_SECONDS, _account_changed)
+async def _signed_out(sidecar: SidecarName) -> None:
+    await forget_account(sidecar, lift_limit=False)
+
+
+codex_accounts = CodexAccounts(
+    one_shot_client, cache.current, settings.CODEX_LOGIN_SECONDS, _signed_in, _signed_out
+)

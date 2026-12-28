@@ -122,6 +122,18 @@ class StartSignInResponse(_message.Message):
     user_code: str
     def __init__(self, login_id: _Optional[str] = ..., verification_url: _Optional[str] = ..., user_code: _Optional[str] = ...) -> None: ...
 
+class GetSignInRequest(_message.Message):
+    __slots__ = ("login_id",)
+    LOGIN_ID_FIELD_NUMBER: _ClassVar[int]
+    login_id: str
+    def __init__(self, login_id: _Optional[str] = ...) -> None: ...
+
+class GetSignInResponse(_message.Message):
+    __slots__ = ("status",)
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    status: str
+    def __init__(self, status: _Optional[str] = ...) -> None: ...
+
 class CancelSignInRequest(_message.Message):
     __slots__ = ("sidecar", "login_id")
     SIDECAR_FIELD_NUMBER: _ClassVar[int]

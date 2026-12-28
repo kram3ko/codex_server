@@ -6,6 +6,8 @@
 
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.base import SessionLocal
 from app.models import EventKind, MessageRole
 from app.services.codex.error_codes import CodexErrorCode
@@ -19,7 +21,18 @@ from app.tg.media import PreparedTurn
 
 
 async def persist_user_turn(session: ChatSession, prepared: PreparedTurn) -> int:
-    """Returns USER message id — caller передає у `turn_service.create_starting`."""
+    """Saves the user's message on its own; returns its id."""
+    async with SessionLocal() as db:
+        message_id = await record_user_message(db, session, prepared)
+        await db.commit()
+        return message_id
+
+
+async def record_user_message(
+    db: AsyncSession, session: ChatSession, prepared: PreparedTurn
+) -> int:
+    """Adds the user's message to the caller's transaction, so it is kept only
+    together with the turn that answers it."""
     meta: dict[str, Any] = {}
     if prepared.upload_ids:
         meta["upload_ids"] = list(prepared.upload_ids)
@@ -27,26 +40,24 @@ async def persist_user_turn(session: ChatSession, prepared: PreparedTurn) -> int
         meta["reply_to_message_id"] = prepared.reply_to_message_id
     if prepared.quoted_text is not None:
         meta["quoted_text"] = prepared.quoted_text
-    async with SessionLocal() as db:
-        msg = await message_service.append(
-            db,
-            session.db_chat_id,
-            MessageRole.USER,
-            prepared.text,
-            meta=meta or None,
-        )
-        await event_service.emit(
-            db,
-            EventKind.TURN_STARTED,
-            chat_id=session.db_chat_id,
-            user_id=session.db_user_id,
-            payload={
-                "text_len": len(prepared.text),
-                "attachments": len(prepared.attachments),
-            },
-        )
-        await db.commit()
-        return msg.id
+    msg = await message_service.append(
+        db,
+        session.db_chat_id,
+        MessageRole.USER,
+        prepared.text,
+        meta=meta or None,
+    )
+    await event_service.emit(
+        db,
+        EventKind.TURN_STARTED,
+        chat_id=session.db_chat_id,
+        user_id=session.db_user_id,
+        payload={
+            "text_len": len(prepared.text),
+            "attachments": len(prepared.attachments),
+        },
+    )
+    return msg.id
 
 
 async def persist_assistant_turn(

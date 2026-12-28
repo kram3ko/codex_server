@@ -12,7 +12,7 @@ from app.services import rate_limit
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage.limit import UsageLimits
-from app.services.message_queue.drain import QueueDrain
+from app.services.message_queue.drain import QueueDrain, SendOutcome
 from app.services.message_queue.service import MessageQueueService
 from app.services.runtime_settings.schemas import UserKind
 from app.services.turns.attachments import UploadMissing
@@ -101,7 +101,7 @@ async def test_a_stopped_or_failed_reply_leaves_the_queue_waiting(status: TurnSt
 async def test_nothing_is_taken_while_the_chat_has_a_turn_running() -> None:
     parts = _Parts(_queued(), active=True)
 
-    assert await parts.drain.send_next(CHAT_ID) is False
+    assert await parts.drain.send_next(CHAT_ID) is SendOutcome.REFUSED
     parts.queue.take_next.assert_not_awaited()
 
 
@@ -109,7 +109,7 @@ async def test_the_message_stays_queued_while_a_voice_call_is_on() -> None:
     parts = _Parts(_queued())
     parts.launcher.create.side_effect = ChatInCall("a voice call is on in this chat")
 
-    assert await parts.drain.send_next(CHAT_ID) is False
+    assert await parts.drain.send_next(CHAT_ID) is SendOutcome.REFUSED
     parts.session.commit.assert_not_awaited()
     parts.launcher.enqueue.assert_not_awaited()
 
@@ -117,7 +117,7 @@ async def test_the_message_stays_queued_while_a_voice_call_is_on() -> None:
 async def test_an_empty_queue_starts_nothing() -> None:
     parts = _Parts(None)
 
-    assert await parts.drain.send_next(CHAT_ID) is False
+    assert await parts.drain.send_next(CHAT_ID) is SendOutcome.EMPTY
     parts.launcher.prepare.assert_not_awaited()
 
 
@@ -125,7 +125,7 @@ async def test_the_message_stays_queued_when_another_turn_got_there_first() -> N
     parts = _Parts(_queued())
     parts.launcher.create.return_value = None
 
-    assert await parts.drain.send_next(CHAT_ID) is False
+    assert await parts.drain.send_next(CHAT_ID) is SendOutcome.REFUSED
     parts.session.commit.assert_not_awaited()
     parts.launcher.enqueue.assert_not_awaited()
 
@@ -134,7 +134,7 @@ async def test_a_message_whose_file_is_gone_is_dropped() -> None:
     parts = _Parts(_queued(upload_ids=[11]))
     parts.launcher.prepare.side_effect = UploadMissing(11)
 
-    assert await parts.drain.send_next(CHAT_ID) is False
+    assert await parts.drain.send_next(CHAT_ID) is SendOutcome.REFUSED
     parts.session.commit.assert_awaited_once()
     parts.launcher.create.assert_not_awaited()
 
@@ -149,7 +149,7 @@ async def test_a_user_over_their_limit_keeps_the_message_queued(
         AsyncMock(side_effect=rate_limit.RateLimited(UserKind.WEB_USER, "active", 2)),
     )
 
-    assert await parts.drain.send_next(CHAT_ID) is False
+    assert await parts.drain.send_next(CHAT_ID) is SendOutcome.REFUSED
     parts.launcher.prepare.assert_not_awaited()
     parts.session.commit.assert_not_awaited()
 
@@ -162,16 +162,16 @@ async def test_a_job_the_worker_refused_gives_the_turn_slot_back(
     release = AsyncMock()
     monkeypatch.setattr(rate_limit, "release_bound_turn", release)
 
-    assert await parts.drain.send_next(CHAT_ID) is False
+    assert await parts.drain.send_next(CHAT_ID) is SendOutcome.REFUSED
     release.assert_awaited_once_with(TURN_ID)
 
 
 async def test_a_spent_codex_limit_holds_the_queue_until_it_resets() -> None:
     parts = _Parts(_queued(), limited=True)
 
-    started = await parts.drain.send_next(CHAT_ID)
+    outcome = await parts.drain.send_next(CHAT_ID)
 
-    assert started is False
+    assert outcome is SendOutcome.HELD
     parts.launcher.create.assert_not_awaited()
     parts.limits.hold.assert_awaited_once_with(SidecarName.ADMIN, CHAT_ID)
 

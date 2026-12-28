@@ -14,6 +14,8 @@ import structlog
 import websockets
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.services.codex.client import CodexClient
 from app.services.codex.sidecar import SidecarName
@@ -26,6 +28,9 @@ type ClientOpener = Callable[[bool], AbstractAsyncContextManager[CodexClient]]
 type AccountChanged = Callable[[SidecarName], Awaitable[None]]
 
 _DEVICE_CODE = "chatgptDeviceCode"
+# Any server worker may be asked how a sign-in went, not only the one watching it.
+_STATUS_KEY = "codex:login:{login_id}"
+_STATUS_GRACE_SECONDS = 300
 CODEX_ERRORS = (
     AppServerError,
     ValidationError,
@@ -33,6 +38,12 @@ CODEX_ERRORS = (
     OSError,
     TimeoutError,
 )
+
+
+class SignInStatus(StrEnum):
+    PENDING = "pending"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
 
 
 class AccountMethod(StrEnum):
@@ -79,11 +90,18 @@ class _AccountAnswer(BaseModel):
 
 class CodexAccounts:
     def __init__(
-        self, open_client: ClientOpener, login_seconds: int, changed: AccountChanged
+        self,
+        open_client: ClientOpener,
+        redis: Callable[[], Redis],
+        login_seconds: int,
+        signed_in: AccountChanged,
+        signed_out: AccountChanged,
     ) -> None:
         self._open_client = open_client
+        self._redis = redis
         self._login_seconds = login_seconds
-        self._changed = changed
+        self._signed_in = signed_in
+        self._signed_out = signed_out
         self._watches: dict[SidecarName, asyncio.Task[None]] = {}
 
     async def read(self, sidecar: SidecarName) -> CodexAccount:
@@ -118,13 +136,22 @@ class CodexAccounts:
     async def logout(self, sidecar: SidecarName) -> None:
         async with self._open(sidecar) as client:
             await client.call(AccountMethod.LOGOUT, {})
-        await self._changed(sidecar)
+        await self._signed_out(sidecar)
+
+    async def sign_in_status(self, login_id: str) -> SignInStatus:
+        """How a sign-in went; one nobody knows of any more counts as failed."""
+        raw = await self._redis().get(_STATUS_KEY.format(login_id=login_id))
+        if raw is None:
+            return SignInStatus.FAILED
+        return SignInStatus(raw.decode() if isinstance(raw, bytes) else raw)
 
     async def _watch(self, sidecar: SidecarName, started: asyncio.Future[DeviceLogin]) -> None:
+        login: DeviceLogin | None = None
         try:
             async with self._open(sidecar) as client:
                 answer = await client.call(AccountMethod.LOGIN_START, {"type": _DEVICE_CODE})
                 login = DeviceLogin.model_validate(answer)
+                await self._note(login.login_id, SignInStatus.PENDING)
                 started.set_result(login)
                 success = await self._completion(client, login.login_id)
         except CODEX_ERRORS as exc:
@@ -132,13 +159,26 @@ class CodexAccounts:
                 started.set_exception(exc)
             else:
                 log.warning("codex_login_watch_failed", sidecar=sidecar, error=str(exc))
+            if login is not None:
+                await self._note(login.login_id, SignInStatus.FAILED)
             return
         finally:
             if not started.done():
                 started.cancel()
         log.info("codex_login_finished", sidecar=sidecar, success=success)
         if success:
-            await self._changed(sidecar)
+            await self._signed_in(sidecar)
+        await self._note(login.login_id, SignInStatus.SUCCEEDED if success else SignInStatus.FAILED)
+
+    async def _note(self, login_id: str, status: SignInStatus) -> None:
+        try:
+            await self._redis().set(
+                _STATUS_KEY.format(login_id=login_id),
+                status,
+                ex=self._login_seconds + _STATUS_GRACE_SECONDS,
+            )
+        except RedisError as exc:
+            log.warning("codex_login_status_save_failed", login_id=login_id, error=str(exc))
 
     async def _completion(self, client: CodexClient, login_id: str) -> bool:
         try:

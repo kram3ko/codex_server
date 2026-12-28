@@ -14,6 +14,7 @@ from app.rpc._auth import require_user
 from app.rpc._mappers import to_ts
 from app.rpc.chat.guards import load_chat_owned
 from app.services.message_queue.default import message_queue
+from app.services.message_queue.drain import SendOutcome
 from app.services.message_queue.service import QueueFull
 from app.services.turns.default import turn_service
 from app.services.turns.tasks import queue_drain
@@ -87,8 +88,8 @@ class QueueRPC(QueueProtocol):
         user = await require_user(ctx)
         async with SessionLocal() as db:
             await load_chat_owned(db, request.chat_id, user.id, expected_source=ChatSource.WEB)
-        started = await queue_drain.send_next(request.chat_id)
-        return queue_pb2.SendQueuedResponse(started=started)
+        outcome = await queue_drain.send_next(request.chat_id)
+        return queue_pb2.SendQueuedResponse(started=outcome is SendOutcome.STARTED)
 
 
 def _to_pb(row: QueuedMessage) -> queue_pb2.QueuedMessage:

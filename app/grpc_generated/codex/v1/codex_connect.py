@@ -24,7 +24,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 from pyqwest import Client, SyncClient
 
-from .codex_pb2 import CallRequest, CallResponse, CancelSignInRequest, CodexAccount, CodexPreferences, DESCRIPTOR, GetPreferencesRequest, ListAccountsRequest, ListAccountsResponse, ListModelsRequest, ListModelsResponse, SignOutRequest, StartSignInRequest, StartSignInResponse, UpdatePreferencesRequest
+from .codex_pb2 import CallRequest, CallResponse, CancelSignInRequest, CodexAccount, CodexPreferences, DESCRIPTOR, GetPreferencesRequest, GetSignInRequest, GetSignInResponse, ListAccountsRequest, ListAccountsResponse, ListModelsRequest, ListModelsResponse, SignOutRequest, StartSignInRequest, StartSignInResponse, UpdatePreferencesRequest
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -60,6 +60,9 @@ class CodexService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def start_sign_in(self, request: StartSignInRequest, ctx: RequestContext[StartSignInRequest, StartSignInResponse], /) -> StartSignInResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_sign_in(self, request: GetSignInRequest, ctx: RequestContext[GetSignInRequest, GetSignInResponse], /) -> GetSignInResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def cancel_sign_in(self, request: CancelSignInRequest, ctx: RequestContext[CancelSignInRequest, Empty], /) -> Empty:
@@ -167,6 +170,17 @@ class CodexServiceASGIApplication(ConnectASGIApplication[CodexService]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.start_sign_in,
+            ),
+            "/codex.v1.CodexService/GetSignIn": Endpoint.unary(
+                method=MethodInfo(
+                    name="GetSignIn",
+                    service_name="codex.v1.CodexService",
+                    input=GetSignInRequest,
+                    output=GetSignInResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.get_sign_in,
             ),
             "/codex.v1.CodexService/CancelSignIn": Endpoint.unary(
                 method=MethodInfo(
@@ -341,6 +355,26 @@ class CodexServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def get_sign_in(
+        self,
+        request: GetSignInRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetSignInResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetSignIn",
+                service_name="codex.v1.CodexService",
+                input=GetSignInRequest,
+                output=GetSignInResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
     async def cancel_sign_in(
         self,
         request: CancelSignInRequest,
@@ -402,6 +436,9 @@ class CodexServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def start_sign_in(self, request: StartSignInRequest, ctx: RequestContext[StartSignInRequest, StartSignInResponse], /) -> StartSignInResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_sign_in(self, request: GetSignInRequest, ctx: RequestContext[GetSignInRequest, GetSignInResponse], /) -> GetSignInResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def cancel_sign_in(self, request: CancelSignInRequest, ctx: RequestContext[CancelSignInRequest, Empty], /) -> Empty:
@@ -503,6 +540,17 @@ class CodexServiceWSGIApplication(ConnectWSGIApplication[CodexServiceSync]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.start_sign_in,
+            ),
+            "/codex.v1.CodexService/GetSignIn": EndpointSync.unary(
+                method=MethodInfo(
+                    name="GetSignIn",
+                    service_name="codex.v1.CodexService",
+                    input=GetSignInRequest,
+                    output=GetSignInResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.get_sign_in,
             ),
             "/codex.v1.CodexService/CancelSignIn": EndpointSync.unary(
                 method=MethodInfo(
@@ -671,6 +719,26 @@ class CodexServiceClientSync(ConnectClientSync):
                 service_name="codex.v1.CodexService",
                 input=StartSignInRequest,
                 output=StartSignInResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_sign_in(
+        self,
+        request: GetSignInRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetSignInResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetSignIn",
+                service_name="codex.v1.CodexService",
+                input=GetSignInRequest,
+                output=GetSignInResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

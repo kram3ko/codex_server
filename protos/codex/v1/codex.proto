@@ -85,6 +85,16 @@ message StartSignInResponse {
   string user_code = 3;
 }
 
+message GetSignInRequest {
+  string login_id = 1;
+}
+
+message GetSignInResponse {
+  // "pending", "succeeded" or "failed"; a sign-in nobody knows of any more
+  // reads as failed.
+  string status = 1;
+}
+
 message CancelSignInRequest {
   string sidecar = 1;
   string login_id = 2;
@@ -102,6 +112,7 @@ service CodexService {
   // Admins: the accounts Codex works under, and signing them in or out.
   rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
   rpc StartSignIn(StartSignInRequest) returns (StartSignInResponse);
+  rpc GetSignIn(GetSignInRequest) returns (GetSignInResponse);
   rpc CancelSignIn(CancelSignInRequest) returns (Empty);
   rpc SignOut(SignOutRequest) returns (CodexAccount);
 }
