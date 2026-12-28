@@ -1,22 +1,17 @@
-"""`ChatProjects.assign`: saving a chat's projects and telling its live thread once."""
+"""`ChatProjects.assign`: saving a chat's projects and marking a live thread to be told."""
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, create_autospec
 
 import pytest
 
 from app.services.chats.service import ChatService
-from app.services.codex.client import CodexClient
 from app.services.projects.assign import ChatProjects, ProjectsBusy
 from app.services.projects.service import Projects
 from app.services.turns.service import TurnService
+from app.services.voice_calls.lock import CallLock
 
 CHAT_ID = 4
-USER_ID = 1
-ROOT = "/home/codex/projects"
-HOME = "/home/codex/workspace"
 
 
 class _Session:
@@ -32,7 +27,9 @@ class _Session:
 
 
 class _Parts:
-    def __init__(self, *, thread: str | None = "thread-1", busy: bool = False) -> None:
+    def __init__(
+        self, *, thread: str | None = "thread-1", busy: bool = False, in_call: bool = False
+    ) -> None:
         self.session = _Session()
         self.projects = create_autospec(Projects, instance=True)
         self.projects.choose.side_effect = lambda project, related: (project, list(related))
@@ -42,57 +39,47 @@ class _Parts:
         )
         self.turns = create_autospec(TurnService, instance=True)
         self.turns.get_active_for_chat.return_value = SimpleNamespace(id=9) if busy else None
-        self.client = create_autospec(CodexClient, instance=True)
-        self.opened: list[tuple[int, int]] = []
-
-        @asynccontextmanager
-        async def open_thread(chat_id: int, user_id: int) -> AsyncIterator[CodexClient]:
-            self.opened.append((chat_id, user_id))
-            yield self.client
-
+        self.calls = create_autospec(CallLock, instance=True)
+        self.calls.held.return_value = in_call
         self.assigner = ChatProjects(
-            lambda: self.session, self.projects, self.chats, self.turns, open_thread, ROOT, HOME
+            lambda: self.session, self.projects, self.chats, self.turns, self.calls
         )
 
 
-async def test_a_change_is_saved_and_written_into_the_live_thread_once() -> None:
+async def test_a_change_on_a_live_thread_is_saved_and_marked_to_be_told() -> None:
     parts = _Parts()
 
-    await parts.assigner.assign(CHAT_ID, USER_ID, "checker-backend", ["checker-frontend"])
+    await parts.assigner.assign(CHAT_ID, "checker-backend", ["checker-frontend"])
 
     parts.chats.set_projects.assert_awaited_once_with(
-        parts.session, CHAT_ID, "checker-backend", ["checker-frontend"]
+        parts.session, CHAT_ID, "checker-backend", ["checker-frontend"], tell_thread=True
     )
     parts.session.commit.assert_awaited_once()
-    (items,) = parts.client.inject_history.await_args.args
-    note = items[0]["content"][0]["text"]
-    assert items[0]["role"] == "developer"
-    assert f"{ROOT}/checker-backend" in note
-    assert f"{ROOT}/checker-frontend" in note
 
 
-async def test_a_chat_without_a_thread_gets_its_projects_when_one_starts() -> None:
+async def test_a_chat_without_a_thread_needs_no_telling() -> None:
     parts = _Parts(thread=None)
 
-    await parts.assigner.assign(CHAT_ID, USER_ID, "checker-backend", [])
+    await parts.assigner.assign(CHAT_ID, "checker-backend", [])
 
-    parts.chats.set_projects.assert_awaited_once()
-    assert parts.opened == []
+    parts.chats.set_projects.assert_awaited_once_with(
+        parts.session, CHAT_ID, "checker-backend", [], tell_thread=False
+    )
 
 
 async def test_the_same_choice_changes_nothing() -> None:
     parts = _Parts()
 
-    await parts.assigner.assign(CHAT_ID, USER_ID, None, [])
+    await parts.assigner.assign(CHAT_ID, None, [])
 
     parts.chats.set_projects.assert_not_awaited()
-    assert parts.opened == []
 
 
-async def test_projects_wait_for_a_running_reply() -> None:
-    parts = _Parts(busy=True)
+@pytest.mark.parametrize(("busy", "in_call"), [(True, False), (False, True)])
+async def test_projects_wait_for_a_running_reply_or_call(busy: bool, in_call: bool) -> None:
+    parts = _Parts(busy=busy, in_call=in_call)
 
     with pytest.raises(ProjectsBusy):
-        await parts.assigner.assign(CHAT_ID, USER_ID, "checker-backend", [])
+        await parts.assigner.assign(CHAT_ID, "checker-backend", [])
 
     parts.chats.set_projects.assert_not_awaited()

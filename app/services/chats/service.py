@@ -96,6 +96,7 @@ class ChatService:
                     .where(
                         Chat.source == ChatSource.WEB,
                         Chat.user_id == user_id,
+                        Chat.archived_at.is_(None),
                     )
                     .order_by(Chat.id.asc())
                     .limit(1)
@@ -119,11 +120,22 @@ class ChatService:
         )
 
     async def set_projects(
-        self, session: AsyncSession, chat_id: int, project: str | None, related: list[str]
+        self,
+        session: AsyncSession,
+        chat_id: int,
+        project: str | None,
+        related: list[str],
+        *,
+        tell_thread: bool,
     ) -> None:
         await session.execute(
-            update(Chat).where(Chat.id == chat_id).values(project=project, related_projects=related)
+            update(Chat)
+            .where(Chat.id == chat_id)
+            .values(project=project, related_projects=related, projects_changed=tell_thread)
         )
+
+    async def mark_projects_told(self, session: AsyncSession, chat_id: int) -> None:
+        await session.execute(update(Chat).where(Chat.id == chat_id).values(projects_changed=False))
 
     async def touch_last_msg_at(self, session: AsyncSession, chat_id: int) -> None:
         await session.execute(

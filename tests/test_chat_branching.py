@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import Chat, ChatSource, Message, MessageRole, Turn, TurnStatus, User, UserRole
+from app.models.chat import TITLE_MAX_LENGTH
 from app.services.chat_branching.service import (
     BRANCH_TITLE_SUFFIX,
     BranchBusy,
@@ -20,6 +21,7 @@ from app.services.chats.service import ChatService
 from app.services.codex.client import CodexClient
 from app.services.turns.service import TurnService
 from app.services.voice_calls.lock import CallLock
+from app.services.voice_calls.service import CALL_META_KEY
 
 THREAD = "thread-1"
 FORKED = "thread-2"
@@ -142,6 +144,58 @@ async def test_a_branch_from_inside_a_reply_starts_a_new_thread(database_session
 
     assert codex.calls == []
     assert branch.codex_thread_id is None
+
+
+async def test_a_branch_from_a_voice_call_after_a_reply_starts_a_new_thread(
+    database_sessions,
+) -> None:
+    codex = _Codex()
+    async with database_sessions() as db:
+        seeded = await _seed(db)
+        for role, text in ((MessageRole.USER, "spoken"), (MessageRole.ASSISTANT, "said back")):
+            db.add(Message(chat_id=seeded.chat.id, role=role, text=text, meta={CALL_META_KEY: 1}))
+            await db.flush()
+        said_back = (await db.scalars(select(Message).where(Message.text == "said back"))).one()
+        await db.commit()
+
+    branch = await _branching(database_sessions, codex).fork(
+        seeded.user, seeded.chat.id, said_back.id
+    )
+
+    assert codex.calls == []
+    assert branch.codex_thread_id is None
+
+
+async def test_a_forked_branch_hears_its_projects_before_its_first_turn(
+    database_sessions,
+) -> None:
+    async with database_sessions() as db:
+        seeded = await _seed(db)
+        seeded.chat.project = "checker-backend"
+        seeded.chat.related_projects = ["checker-frontend"]
+        await db.commit()
+
+    branch = await _branching(database_sessions, _Codex()).fork(
+        seeded.user, seeded.chat.id, seeded.messages[1].id
+    )
+
+    assert (branch.project, branch.related_projects) == ("checker-backend", ["checker-frontend"])
+    assert branch.projects_changed is True
+
+
+async def test_a_branch_of_a_long_title_stays_within_the_title_limit(database_sessions) -> None:
+    async with database_sessions() as db:
+        seeded = await _seed(db)
+        seeded.chat.title = "x" * TITLE_MAX_LENGTH
+        await db.commit()
+
+    branch = await _branching(database_sessions, _Codex()).fork(
+        seeded.user, seeded.chat.id, seeded.messages[1].id
+    )
+
+    assert branch.title is not None
+    assert len(branch.title) == TITLE_MAX_LENGTH
+    assert branch.title.endswith(BRANCH_TITLE_SUFFIX)
 
 
 async def test_a_chat_whose_thread_was_replaced_branches_without_codex(database_sessions) -> None:

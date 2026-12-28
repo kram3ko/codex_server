@@ -267,7 +267,11 @@ class ChatRPC(ChatProtocol):
                 return
             worker_owns_rate_limit = True
 
-            yield chat_pb2.ChatEvent(turn_started=chat_pb2.TurnStartedEvent(turn_id=turn.id))
+            yield chat_pb2.ChatEvent(
+                turn_started=chat_pb2.TurnStartedEvent(
+                    turn_id=turn.id, user_message_id=turn.user_message_id
+                )
+            )
 
             async for event in turn_stream.tail(turn.id, ""):
                 yield event

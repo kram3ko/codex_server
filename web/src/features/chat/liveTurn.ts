@@ -78,6 +78,11 @@ export function unshownTail(prefix: string, finalText: string, shown: string): s
 
 /** Puts the stored reply where its placeholder stood, or at the end when the
  * placeholder is gone; a reply with nothing to show leaves no row. */
+/** The user's own copy of a message takes the id it was stored under. */
+export function withStoredId(messages: ChatMessage[], localId: bigint, storedId: bigint): ChatMessage[] {
+  return messages.map((m) => (m.id === localId ? { ...m, id: storedId } : m));
+}
+
 export function withStoredReply(
   messages: ChatMessage[],
   clientId: string,

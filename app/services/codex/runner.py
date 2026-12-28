@@ -14,6 +14,8 @@ Caller тримає `thread_id` cache (Postgres `chats.codex_thread_id`); resume
 
 import contextlib
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Any
 
 import structlog
 from redis.exceptions import RedisError
@@ -26,12 +28,13 @@ from app.services.chats.default import chat_service
 from app.services.codex.client import CodexClient
 from app.services.codex.history import messages_to_history_items
 from app.services.codex.jwt import make_ws_token
+from app.services.codex.shared import Method
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_prefs.default import codex_prefs_service
 from app.services.codex_prefs.schemas import TurnOptions
 from app.services.mcp_authz.default import mcp_authz_service
 from app.services.messages.default import message_service
-from app.services.projects.service import project_cwd, related_note
+from app.services.projects.service import changed_note, project_cwd, related_note
 from app.services.runtime_settings.default import runtime_settings_service
 
 log = structlog.get_logger(__name__)
@@ -62,7 +65,8 @@ async def open_codex_turn(
     5. Yields живий клієнт, caller робить `run_turn(...)`.
     6. На exit — `close()` (включно з тим, що `run_turn` вилетів exception'ом).
     """
-    stored_thread_id, project, related = await _load_chat_place(db_chat_id)
+    place = await _load_chat_place(db_chat_id)
+    stored_thread_id = place.thread_id
     initial = stored_thread_id if settings.CODEX_THREAD_REUSE_ENABLED else None
     if initial is not None and await cache.current().get(quarantine_key(initial)):
         log.info("codex_thread_quarantined_skip", thread_id=initial)
@@ -74,12 +78,12 @@ async def open_codex_turn(
         url=settings.CODEX_CLI_URL if is_admin else settings.CODEX_CLI_GUEST_URL,
         # Guests have no projects; their Codex has only its own workspace.
         cwd=project_cwd(
-            project if is_admin else None,
+            place.project if is_admin else None,
             root=settings.CODEX_PROJECTS_DIR,
             home=settings.CODEX_CWD,
         ),
         developer_instructions=(
-            related_note(related, root=settings.CODEX_PROJECTS_DIR) if is_admin else None
+            related_note(place.related, root=settings.CODEX_PROJECTS_DIR) if is_admin else None
         ),
         approval_policy=settings.CODEX_APPROVAL_POLICY,
         sandbox=settings.CODEX_SANDBOX,
@@ -104,9 +108,19 @@ async def open_codex_turn(
     await client.connect()
     try:
         if seed_history:
-            await client.ensure_thread()
-            if client.current_thread_id != stored_thread_id:
+            thread_id = await client.ensure_thread()
+            resumed = thread_id == stored_thread_id
+            if not resumed:
                 await _seed_history(client, db_chat_id)
+            if place.projects_changed:
+                # A new thread started with the current projects; a resumed one
+                # hears the change now, before this turn runs.
+                if resumed and is_admin:
+                    await client.call(
+                        Method.THREAD_INJECT_ITEMS,
+                        {"threadId": thread_id, "items": [_projects_item(place)]},
+                    )
+                await _mark_projects_told(db_chat_id)
         yield client
     finally:
         await client.close()
@@ -127,15 +141,46 @@ async def _load_turn_options(user_id: int, sidecar: SidecarName) -> TurnOptions:
         return await codex_prefs_service.resolve_turn_options(db, user_id, sidecar)
 
 
-async def _load_chat_place(
-    db_chat_id: int,
-) -> tuple[str | None, str | None, list[str]]:
-    """The chat's Codex thread, its project and the other projects it works with."""
+@dataclass(frozen=True)
+class ChatPlace:
+    thread_id: str | None = None
+    project: str | None = None
+    related: tuple[str, ...] = ()
+    projects_changed: bool = False
+
+
+async def _load_chat_place(db_chat_id: int) -> ChatPlace:
+    """The chat's Codex thread and its projects."""
     async with SessionLocal() as db:
         chat = await chat_service.get(db, db_chat_id)
-        if chat is None:
-            return None, None, []
-        return chat.codex_thread_id, chat.project, list(chat.related_projects)
+    if chat is None:
+        return ChatPlace()
+    return ChatPlace(
+        thread_id=chat.codex_thread_id,
+        project=chat.project,
+        related=tuple(chat.related_projects),
+        projects_changed=chat.projects_changed,
+    )
+
+
+def _projects_item(place: ChatPlace) -> dict[str, Any]:
+    note = changed_note(
+        place.project,
+        place.related,
+        root=settings.CODEX_PROJECTS_DIR,
+        home=settings.CODEX_CWD,
+    )
+    return {
+        "type": "message",
+        "role": "developer",
+        "content": [{"type": "input_text", "text": note}],
+    }
+
+
+async def _mark_projects_told(db_chat_id: int) -> None:
+    async with SessionLocal() as db:
+        await chat_service.mark_projects_told(db, db_chat_id)
+        await db.commit()
 
 
 def _thread_change_callback(db_chat_id: int):

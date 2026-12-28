@@ -69,6 +69,20 @@ async def test_search_takes_percent_and_underscore_literally(database_sessions) 
     assert hits == []
 
 
+async def test_a_message_without_a_chat_never_goes_into_an_archived_one(database_sessions) -> None:
+    chats = ChatService()
+    async with database_sessions() as db:
+        user = await _user(db)
+        archived = await _chat(db, user, "put away")
+        archived.archived_at = datetime.now(UTC)
+        await db.flush()
+
+        chosen = await chats.get_or_create_for_web(db, user.id)
+
+    assert chosen.id != archived.id
+    assert chosen.archived_at is None
+
+
 def test_a_snippet_is_cut_around_the_match() -> None:
     text = "x" * 200 + "needle" + "y" * 200
     snippet = snippet_around(text, "NEEDLE")

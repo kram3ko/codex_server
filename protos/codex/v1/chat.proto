@@ -188,6 +188,9 @@ message ChatEvent {
 // Client зберігає до DoneEvent/ErrorEvent і шле у TailTurnRequest.turn_id.
 message TurnStartedEvent {
   int64 turn_id = 1;
+  // The stored id of the message that started the turn, so the client can
+  // give its own copy the real id at once.
+  int64 user_message_id = 2;
 }
 
 message TokenEvent {

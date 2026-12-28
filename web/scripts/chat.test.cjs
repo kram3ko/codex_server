@@ -316,3 +316,25 @@ test("with no search the chat's own projects come first", async () => {
 
   assert.deepEqual(rankProjects(["a", "b", "c"], "  ", ["c", "b"]), ["c", "b", "a"]);
 });
+
+test("a message that could not be queued goes back to its own draft with its attachments", async () => {
+  const { ComposerDrafts, restoreMessage } = await import("../src/features/chat/drafts.ts");
+  const drafts = new ComposerDrafts();
+  const own = drafts.of(1n);
+  const other = drafts.of(2n);
+  other.text = "typed in the other chat";
+
+  restoreMessage(own, { text: "check this", imageIds: [7n], audioIds: [9n] });
+
+  assert.equal(own.text, "check this");
+  assert.deepEqual(own.pending.map((item) => [item.uploadId, item.status]), [[7n, "ready"]]);
+  assert.deepEqual(own.audioUploadIds, [9n]);
+  assert.equal(other.text, "typed in the other chat");
+});
+
+test("a sent message takes its stored id so it can be edited or branched at once", async () => {
+  const { withStoredId } = await import("../src/features/chat/liveTurn.ts");
+  const rows = [{ id: 5n, text: "old" }, { id: -1n, text: "just sent" }];
+
+  assert.deepEqual(withStoredId(rows, -1n, 12n).map((m) => m.id), [5n, 12n]);
+});

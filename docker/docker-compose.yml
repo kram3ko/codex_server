@@ -27,6 +27,7 @@ services:
       - ../docker/codex/AGENTS-admin.md:/home/codex/.codex/AGENTS.md:ro
       - /var/run/docker.sock:/var/run/docker.sock
       - ..:/home/codex/workspace:rw
+      - codex_projects:/home/codex/projects
       - integration_runtime:/home/codex/.ssh
     tmpfs:
       - /codex-feedback:size=250m
@@ -381,6 +382,8 @@ services:
 # compose з іншим project (cwd folder name, custom -p), volume той самий →
 # дані не "зникають" як артефакт docker compose naming.
 volumes:
+  codex_projects:
+    name: codex_projects
   integration_key:
     name: codex_integration_key
   integration_runtime:

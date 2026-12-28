@@ -65,7 +65,7 @@ async def set_project(
     async with SessionLocal() as db:
         await load_chat_owned(db, chat_id, user.id, expected_source=ChatSource.WEB)
     try:
-        await chat_projects.assign(chat_id, user.id, project, related)
+        await chat_projects.assign(chat_id, project, related)
     except UnknownProject as exc:
         raise ConnectError(Code.INVALID_ARGUMENT, str(exc)) from exc
     except ProjectsBusy as exc:

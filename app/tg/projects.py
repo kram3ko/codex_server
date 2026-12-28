@@ -95,12 +95,12 @@ class TGProjectPicker:
             else:
                 page, name = _split(data.removeprefix(_MAIN))
                 project, related = name or None, list(chat.related_projects)
-            await self._assign.assign(chat.id, session.db_user_id, project, related)
+            await self._assign.assign(chat.id, project, related)
         except UnknownProject:
             await query.answer("Такой папки уже нет")
             return
         except ProjectsBusy:
-            await query.answer("Дождись конца ответа")
+            await query.answer("Дождись конца ответа или звонка")
             return
         except AppServerError as exc:
             log.warning("tg_projects_list_failed", error=str(exc))

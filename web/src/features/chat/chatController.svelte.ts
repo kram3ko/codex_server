@@ -6,7 +6,7 @@ import { ChatActivity } from "./chatActivity.svelte";
 import { MessageQueue } from "./messageQueue.svelte";
 import { ChatDirectory } from "./chatDirectory.svelte";
 import { ChatHistory } from "./chatHistory.svelte";
-import { ComposerDrafts, type OutgoingMessage, type ReviewTargetInit } from "./drafts";
+import { ComposerDrafts, restoreMessage, type OutgoingMessage, type ReviewTargetInit } from "./drafts";
 import { LiveReply } from "./liveReply.svelte";
 import {
   ChatView,
@@ -16,6 +16,7 @@ import {
   turnErrorText,
   unshownTail,
   withSteered,
+  withStoredId,
   withStoredReply,
   type LiveDraft,
   type ScrollIntent,
@@ -427,7 +428,8 @@ export function createChatController() {
     const clientId = randomUuid();
     const chatId = selected?.id ?? NO_CHAT_YET;
     live.begin(clientId);
-    history.append(local.outgoing(chatId, message), local.placeholder(chatId, clientId));
+    const sent = local.outgoing(chatId, message);
+    history.append(sent, local.placeholder(chatId, clientId));
     requestScroll("stream");
     const at: TurnPosition = { lastEventId: "", serverTurnId: null };
 
@@ -440,6 +442,9 @@ export function createChatController() {
     async function handle(event: ChatEvent): Promise<boolean> {
       live.apply(event);
       const kind = event.kind;
+      if (kind.case === "turnStarted" && kind.value.userMessageId > 0n) {
+        history.messages = withStoredId(history.messages, sent.id, kind.value.userMessageId);
+      }
       if (kind.case === "error") {
         error = turnErrorText(kind.value.code, kind.value.detail);
         abandon();
@@ -573,7 +578,7 @@ export function createChatController() {
       await queue.add(chat.id, message.text, [...message.imageIds, ...message.audioIds]);
     } catch (exc) {
       error = messageOf(exc, "Failed to queue the message");
-      if (!composerDraft.text) composerDraft.text = message.text;
+      restoreMessage(composerDrafts.of(chat.id), message);
     }
   }
 

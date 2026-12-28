@@ -48,4 +48,6 @@ def test_file_places_go_to_codex_and_stay_out_of_the_saved_message() -> None:
     )
 
     assert prepared.text == "summarise it"
-    assert prepared.prompt == "summarise it\n\nAttached files (open from cwd):\n- `uploads/a.txt`"
+    assert prepared.prompt == (
+        "summarise it\n\nAttached files:\n- `/home/codex/workspace/uploads/a.txt`"
+    )

@@ -23,6 +23,7 @@ services:
       - codex_generated_images:/home/codex/.codex/generated_images
       - ../docker/codex/AGENTS-admin.md:/home/codex/.codex/AGENTS.md:ro
       - codex_workspace:/home/codex/workspace
+      - codex_projects:/home/codex/projects
       - integration_runtime:/home/codex/.ssh
     tmpfs:
       - /codex-feedback:size=250m
@@ -410,6 +411,8 @@ networks:
     external: true
 
 volumes:
+  codex_projects:
+    name: codex_projects
   integration_key:
     name: codex_integration_key
   integration_runtime:

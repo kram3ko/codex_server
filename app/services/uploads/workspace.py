@@ -3,7 +3,8 @@
 Codex CLI 0.132 на wire-форматі приймає у `turn/start` лише
 `text | image | localImage | skill | mention`. PDF/DOCX/CSV/code/архіви
 доставляються через workspace: пишемо у `<root>/uploads/chat-<id>/`,
-у user-тексті згадуємо relative path, Codex читає через свій shell tool.
+у тексті для Codex згадуємо absolute path — чат може працювати в іншому
+проєкті, і відносний шлях там вказував би не туди.
 
 Папка `uploads/` уже у `.gitignore` репо.
 """
@@ -42,18 +43,13 @@ class WorkspaceUploads:
         await asyncio.to_thread(self._write, target, payload)
         return relative.as_posix()
 
-    @staticmethod
-    def format_mentions(paths: Iterable[str]) -> str:
-        """Build a user-text snippet that points Codex до файлів у `cwd`.
-
-        Codex читає через shell tool — рядок повинен бути однозначним, щоб модель
-        розпізнала що це paths під workspace root. Пустий iterable → "".
-        """
-        items = list(paths)
+    def format_mentions(self, paths: Iterable[str]) -> str:
+        """Lines that point Codex to the files, wherever its working folder is."""
+        items = [(self._root / path).as_posix() for path in paths]
         if not items:
             return ""
         bullets = "\n".join(f"- `{path}`" for path in items)
-        return f"Attached files (open from cwd):\n{bullets}"
+        return f"Attached files:\n{bullets}"
 
     @staticmethod
     def _safe_filename(filename: str) -> str:

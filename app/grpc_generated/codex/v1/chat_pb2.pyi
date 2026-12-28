@@ -257,10 +257,12 @@ class ChatEvent(_message.Message):
     def __init__(self, token: _Optional[_Union[TokenEvent, _Mapping]] = ..., tool_call: _Optional[_Union[ToolCallEvent, _Mapping]] = ..., tool_result: _Optional[_Union[ToolResultEvent, _Mapping]] = ..., done: _Optional[_Union[DoneEvent, _Mapping]] = ..., error: _Optional[_Union[ErrorEvent, _Mapping]] = ..., turn_started: _Optional[_Union[TurnStartedEvent, _Mapping]] = ..., reasoning: _Optional[_Union[ReasoningEvent, _Mapping]] = ..., plan: _Optional[_Union[PlanEvent, _Mapping]] = ..., output: _Optional[_Union[OutputEvent, _Mapping]] = ..., diff: _Optional[_Union[DiffEvent, _Mapping]] = ..., question: _Optional[_Union[QuestionEvent, _Mapping]] = ..., event_id: _Optional[str] = ...) -> None: ...
 
 class TurnStartedEvent(_message.Message):
-    __slots__ = ("turn_id",)
+    __slots__ = ("turn_id", "user_message_id")
     TURN_ID_FIELD_NUMBER: _ClassVar[int]
+    USER_MESSAGE_ID_FIELD_NUMBER: _ClassVar[int]
     turn_id: int
-    def __init__(self, turn_id: _Optional[int] = ...) -> None: ...
+    user_message_id: int
+    def __init__(self, turn_id: _Optional[int] = ..., user_message_id: _Optional[int] = ...) -> None: ...
 
 class TokenEvent(_message.Message):
     __slots__ = ("delta",)

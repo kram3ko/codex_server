@@ -11,16 +11,18 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Chat, ChatSource, Message, MessageRole, Turn, TurnStatus, User, UserRole
+from app.models.chat import TITLE_MAX_LENGTH
 from app.services.chats.gate import hold_chat
 from app.services.chats.service import ChatService
 from app.services.codex.client import CodexClient
 from app.services.codex.shared import Method
 from app.services.turns.service import TurnService
 from app.services.voice_calls.lock import CallLock
+from app.services.voice_calls.service import CALL_META_KEY
 
 BRANCH_TITLE_SUFFIX = " · branch"
 UNTITLED = "Chat"
@@ -92,10 +94,14 @@ class ChatBranching:
 
         async with self._sessions() as db:
             branch = await self._chats.create_web_chat(db, user.id)
-            branch.title = (source.title or UNTITLED) + BRANCH_TITLE_SUFFIX
+            base = (source.title or UNTITLED)[: TITLE_MAX_LENGTH - len(BRANCH_TITLE_SUFFIX)]
+            branch.title = base + BRANCH_TITLE_SUFFIX
             branch.codex_thread_id = thread_id
             branch.project = source.project
             branch.related_projects = list(source.related_projects)
+            # A forked thread was told the projects of its past; it hears the
+            # current ones before its first turn.
+            branch.projects_changed = thread_id is not None
             for message in copied:
                 db.add(
                     Message(
@@ -180,12 +186,27 @@ class ChatBranching:
             )
             if starts_turn is None:
                 return None
-        return await db.scalar(
+        turn = await db.scalar(
             select(Turn)
             .where(Turn.chat_id == chat_id, Turn.user_message_id < point.id)
             .order_by(Turn.user_message_id.desc())
             .limit(1)
         )
+        if turn is None:
+            return None
+        # Between that turn's question and `point` only its own reply may lie:
+        # a later question or a voice call has no turn and is not in its thread.
+        foreign = await db.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.chat_id == chat_id,
+                Message.id > turn.user_message_id,
+                Message.id <= point.id,
+                or_(Message.role == MessageRole.USER, Message.meta.has_key(CALL_META_KEY)),
+            )
+        )
+        return turn if not foreign else None
 
     @staticmethod
     async def _messages_through(

@@ -10,11 +10,13 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     Enum,
     ForeignKey,
     Index,
     String,
+    false,
     func,
     text,
 )
@@ -23,6 +25,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 from app.models.enums import ChatSource
+
+TITLE_MAX_LENGTH = 255
 
 
 class Chat(Base):
@@ -56,7 +60,7 @@ class Chat(Base):
     # token-економії поки sidecar живе; на restart валідація йде через
     # optimistic retry: -32600 thread not found → invalidate + open new.
     codex_thread_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(TITLE_MAX_LENGTH), nullable=True)
     last_msg_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -69,4 +73,9 @@ class Chat(Base):
     # More folders under CODEX_PROJECTS_DIR the chat works with besides `project`.
     related_projects: Mapped[list[str]] = mapped_column(
         ARRAY(String(255)), nullable=False, default=list, server_default="{}"
+    )
+    # Set when the projects change under a running thread; the next turn tells
+    # Codex and clears it, so a change is never lost or applied out of order.
+    projects_changed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
     )

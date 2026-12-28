@@ -17,6 +17,7 @@ _HIDDEN_PREFIX = "."
 # Codex keeps earlier instructions in the thread, so an empty list is said
 # out loud; otherwise a project dropped from the chat would still be "known".
 _NO_RELATED_NOTE = "This chat works only in its working folder; no other projects are linked to it."
+_CHANGED_NOTE = "This chat's projects changed. Working folder: {cwd}. {related}"
 _RELATED_NOTE = (
     "Besides the working folder, this chat works with these projects; read and "
     "change them whenever the request concerns them:\n{places}"
@@ -38,6 +39,13 @@ def related_note(related: Sequence[str], *, root: str) -> str:
         return _NO_RELATED_NOTE
     places = "\n".join(f"- {PurePosixPath(root, name)}" for name in related)
     return _RELATED_NOTE.format(places=places)
+
+
+def changed_note(project: str | None, related: Sequence[str], *, root: str, home: str) -> str:
+    """Written into a running thread when the chat's projects changed."""
+    return _CHANGED_NOTE.format(
+        cwd=project_cwd(project, root=root, home=home), related=related_note(related, root=root)
+    )
 
 
 class Projects:

@@ -30,6 +30,7 @@ export type OutgoingMessage = {
 type Reactive = <T extends object>(value: T) => T;
 
 const UNSAVED_CHAT = "new";
+const RESTORED_NAME = "attachment";
 
 // What is typed and attached belongs to the chat it was started in: an upload
 // that finishes after a switch still lands in its own chat's draft.
@@ -106,6 +107,26 @@ export function takeMessage(draft: ComposerDraft, extraAudio: bigint[] = []): Ou
   draft.pending = [];
   draft.audioUploadIds = [];
   return message;
+}
+
+/** Puts a message that could not be sent back into its draft, attachments included. */
+export function restoreMessage(draft: ComposerDraft, message: OutgoingMessage): void {
+  if (!draft.text.trim()) draft.text = message.text;
+  else if (message.text) draft.text = `${message.text}\n${draft.text}`;
+  const held = new Set(draft.pending.map((item) => item.uploadId));
+  draft.pending = [
+    ...message.imageIds
+      .filter((uploadId) => !held.has(uploadId))
+      .map((uploadId) => ({
+        key: `restored-${uploadId}`,
+        name: RESTORED_NAME,
+        previewUrl: "",
+        uploadId,
+        status: "ready" as const
+      })),
+    ...draft.pending
+  ];
+  draft.audioUploadIds = [...new Set([...message.audioIds, ...draft.audioUploadIds])];
 }
 
 function releasePreviews(items: PendingUpload[]): void {

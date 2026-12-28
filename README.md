@@ -207,6 +207,19 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --build
 підтримується (`/var/run/docker.sock` mount прибрано). Деплой на прод —
 через `git push` + Dokploy webhook, не зсередини агента.
 
+Проєкти, які можна прив'язати до чату, лежать у `/home/codex/projects`
+адмінського codex-cli (том `codex_projects`). Щоб працювати з папкою на
+хості, перекрийте цей шлях у `docker/docker-compose.override.yml`:
+
+```yaml
+services:
+  codex-cli:
+    volumes:
+      - /path/to/projects:/home/codex/projects:rw
+```
+
+і передавайте його другим `-f` разом з основним файлом.
+
 Перед першим запуском гостьового sidecar — авторизуватись окремо (alt-ChatGPT
 аккаунт, не admin):
 
