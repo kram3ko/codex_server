@@ -43,7 +43,8 @@ export default defineConfig(({ mode }) => {
         interval: 500
       },
       proxy: {
-        "/api": apiTarget,
+        // The microphone streams to the server over a WebSocket under /api.
+        "/api": { target: apiTarget, ws: true },
         "/health": apiTarget,
         "/mcp": apiTarget,
         "/minio": {

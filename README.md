@@ -328,7 +328,7 @@ Google озвучує без зірочок/backtick'ів.
   invite-перевірку — upsert на існуючий запис якщо він уже у БД. Решта
   юзерів — тільки за invite-токеном, який admin генерує через
   `AdminService.CreateInvite()` → `https://.../signup?invite=XYZ`. Endpoints
-  під `/api/codex.v1.AdminService/*` захищені `require_admin`.
+  під `/api/rpc/codex.v1.AdminService/*` захищені `require_admin`.
 - **Rate-limit (RunTurn):** sliding-window у Redis, per-user. Ліміти — у
   singleton-таблиці `runtime_settings`, редагуються в адмінці (вкладка Limits),
   читаються через in-process кеш (`RUNTIME_SETTINGS_TTL_S`) без рестарту.

@@ -1,17 +1,17 @@
 """Speechmatics STT over its realtime WebSocket API.
 
-The recording is decoded to raw samples and streamed as it decodes; the
-transcript arrives on the same socket, so nothing waits on a job or asks for
-its status. Audio goes only a few chunks ahead of what Speechmatics has
+One session type serves both sources: a recording decoded to raw samples as
+it streams (Telegram voice notes), and a microphone the browser streams live.
+The transcript arrives on the same socket, so nothing waits on a job or asks
+for its status. Audio goes only a few chunks ahead of what Speechmatics has
 acknowledged, so a long recording never floods its buffer. The multilingual
 model needs no language set: it follows Ukrainian, Russian and English as
 they come, mixed or not.
 """
 
 import asyncio
-import contextlib
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from enum import IntEnum, StrEnum
 from typing import BinaryIO, Protocol
 
@@ -21,27 +21,31 @@ import websockets
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
-from app.services.stt.base import AudioTranscriptionError
-from app.services.stt.decode import (
-    ENCODING,
-    SAMPLE_RATE,
-    AudioDecodeError,
-    Decode,
-    pcm_chunks,
+from app.services.stt.base import (
+    PCM_ENCODING,
+    PCM_SAMPLE_RATE,
+    AudioTranscriptionError,
+    Heard,
+    Phrase,
 )
+from app.services.stt.decode import AudioDecodeError, Decode, pcm_chunks
+from app.utils.together import together
 
 log = structlog.get_logger(__name__)
 
-# Chunks sent but not yet acknowledged; about four seconds of audio.
+# Chunks sent but not yet acknowledged; a few seconds of audio.
 _IN_FLIGHT_CHUNKS = 16
 # The free plan allows two sessions at once; one over that is refused and
 # should be tried again after a few seconds.
 _BUSY_RETRY_SECONDS = 6.0
-_RAW_FORMAT = {"type": "raw", "encoding": ENCODING, "sample_rate": SAMPLE_RATE}
+_RAW_FORMAT = {"type": "raw", "encoding": PCM_ENCODING, "sample_rate": PCM_SAMPLE_RATE}
+SOCKET_ERRORS = (websockets.WebSocketException, OSError, ValidationError)
 
 
 class _Kind(StrEnum):
+    RECOGNITION_STARTED = "RecognitionStarted"
     AUDIO_ADDED = "AudioAdded"
+    ADD_PARTIAL_TRANSCRIPT = "AddPartialTranscript"
     ADD_TRANSCRIPT = "AddTranscript"
     END_OF_TRANSCRIPT = "EndOfTranscript"
     WARNING = "Warning"
@@ -54,6 +58,10 @@ class _BusyClose(IntEnum):
 
 
 _BUSY_ERRORS = frozenset({"quota_exceeded", "job_error"})
+_HEARD: dict[str, Heard] = {
+    _Kind.ADD_PARTIAL_TRANSCRIPT: Heard.PARTIAL,
+    _Kind.ADD_TRANSCRIPT: Heard.FINAL,
+}
 
 
 class _Metadata(BaseModel):
@@ -67,16 +75,16 @@ class _Message(BaseModel):
     reason: str | None = None
 
 
-class _Refused(Exception):
+class Refused(AudioTranscriptionError):
     def __init__(self, kind: str, reason: str) -> None:
-        super().__init__(f"{kind}: {reason}")
+        super().__init__(f"Speechmatics refused: {kind}: {reason}")
         self.busy = kind in _BUSY_ERRORS
 
 
 class Socket(Protocol):
     async def send(self, message: str | bytes) -> None: ...
 
-    def __aiter__(self) -> AsyncIterator[str | bytes]: ...
+    async def recv(self) -> str | bytes: ...
 
 
 type Connect = Callable[[str, dict[str, str]], AbstractAsyncContextManager[Socket]]
@@ -86,6 +94,47 @@ type Connect = Callable[[str, dict[str, str]], AbstractAsyncContextManager[Socke
 async def _connect(url: str, headers: dict[str, str]) -> AsyncIterator[Socket]:
     async with websockets.connect(url, additional_headers=headers) as socket:
         yield socket
+
+
+async def _receive(socket: Socket) -> _Message:
+    try:
+        raw = await socket.recv()
+    except websockets.ConnectionClosedOK as exc:
+        raise Refused("closed", "the session ended before the transcript did") from exc
+    message = _Message.model_validate(orjson.loads(raw))
+    if message.message == _Kind.ERROR:
+        raise Refused(message.type or "error", message.reason or "")
+    if message.message == _Kind.WARNING:
+        log.warning("speechmatics_warning", kind=message.type, reason=message.reason)
+    return message
+
+
+class RealtimeSession:
+    def __init__(self, socket: Socket) -> None:
+        self._socket = socket
+        self._window = asyncio.Semaphore(_IN_FLIGHT_CHUNKS)
+        self._sent = 0
+
+    async def send(self, chunk: bytes) -> None:
+        await self._window.acquire()
+        await self._socket.send(chunk)
+        self._sent += 1
+
+    async def end(self) -> None:
+        await self._socket.send(
+            orjson.dumps({"message": "EndOfStream", "last_seq_no": self._sent}).decode()
+        )
+
+    async def phrases(self) -> AsyncIterator[Phrase]:
+        """What is heard, until the transcript ends; acknowledgements open the window."""
+        while True:
+            message = await _receive(self._socket)
+            if message.message == _Kind.AUDIO_ADDED:
+                self._window.release()
+            elif message.message == _Kind.END_OF_TRANSCRIPT:
+                return
+            elif (kind := _HEARD.get(message.message)) and message.metadata:
+                yield Phrase(kind, message.metadata.transcript.strip())
 
 
 class SpeechmaticsSTT:
@@ -109,82 +158,66 @@ class SpeechmaticsSTT:
             return ""
         audio.seek(0)
         data = audio.read()
+        finals: list[str] = []
         try:
             async with asyncio.timeout(settings.STT_TIMEOUT_SECONDS):
-                text = await self._until_taken(data)
-        except _Refused as exc:
-            raise AudioTranscriptionError(f"Speechmatics refused the audio: {exc}") from exc
+                async with self.session(partials=False) as live:
+                    await together(self._feed(live, data), _collect(live, finals))
         except AudioDecodeError as exc:
             raise AudioTranscriptionError(f"The recording could not be decoded: {exc}") from exc
-        except (websockets.WebSocketException, OSError, ValidationError, TimeoutError) as exc:
+        except (*SOCKET_ERRORS, TimeoutError) as exc:
             raise AudioTranscriptionError(f"Speechmatics transcription failed: {exc}") from exc
+        text = " ".join(part for part in finals if part)
         log.info("speechmatics_transcribed", filename=filename, length=len(text), empty=not text)
         return text
 
-    async def _until_taken(self, data: bytes) -> str:
-        """A session over the plan's limit is tried again until the overall timeout."""
+    @asynccontextmanager
+    async def session(self, *, partials: bool) -> AsyncIterator[RealtimeSession]:
+        """A started recognition; one over the plan's limit is tried again."""
+        async with AsyncExitStack() as stack:
+            socket = await self._started(stack, partials)
+            yield RealtimeSession(socket)
+
+    async def _started(self, stack: AsyncExitStack, partials: bool) -> Socket:
+        start = orjson.dumps(
+            {
+                "message": "StartRecognition",
+                "audio_format": _RAW_FORMAT,
+                "transcription_config": {**self._config, "enable_partials": partials},
+            }
+        ).decode()
+        headers = {"Authorization": f"Bearer {self._api_key}"}
         while True:
+            attempt = AsyncExitStack()
             try:
-                return await self._session(data)
-            except _Refused as exc:
+                socket = await attempt.enter_async_context(self._connect(self._url, headers))
+                await socket.send(start)
+                while (await _receive(socket)).message != _Kind.RECOGNITION_STARTED:
+                    pass
+            except Refused as exc:
+                await attempt.aclose()
                 if not exc.busy:
                     raise
             except websockets.ConnectionClosedError as exc:
+                await attempt.aclose()
                 if exc.rcvd is None or exc.rcvd.code not in _BusyClose:
                     raise
+            except BaseException:
+                await attempt.aclose()
+                raise
+            else:
+                stack.push_async_exit(attempt)
+                return socket
             log.info("speechmatics_busy_retry")
             await asyncio.sleep(_BUSY_RETRY_SECONDS)
 
-    async def _session(self, data: bytes) -> str:
-        headers = {"Authorization": f"Bearer {self._api_key}"}
-        async with self._connect(self._url, headers) as socket:
-            await socket.send(
-                orjson.dumps(
-                    {
-                        "message": "StartRecognition",
-                        "audio_format": _RAW_FORMAT,
-                        "transcription_config": self._config,
-                    }
-                ).decode()
-            )
-            window = asyncio.Semaphore(_IN_FLIGHT_CHUNKS)
-            sender = asyncio.create_task(self._send_audio(socket, data, window))
-            try:
-                return await _read_transcript(socket, window)
-            finally:
-                if not sender.done():
-                    sender.cancel()
-                # A send cut off by the socket breaks the read too, and that is
-                # the error told; a recording that would not decode is told as is.
-                with contextlib.suppress(
-                    asyncio.CancelledError, websockets.WebSocketException, OSError
-                ):
-                    await sender
-
-    async def _send_audio(self, socket: Socket, data: bytes, window: asyncio.Semaphore) -> None:
-        chunks = 0
+    async def _feed(self, live: RealtimeSession, data: bytes) -> None:
         async for chunk in self._decode(data):
-            await window.acquire()
-            await socket.send(chunk)
-            chunks += 1
-        await socket.send(orjson.dumps({"message": "EndOfStream", "last_seq_no": chunks}).decode())
+            await live.send(chunk)
+        await live.end()
 
 
-async def _read_transcript(socket: Socket, window: asyncio.Semaphore) -> str:
-    """Final segments come already punctuated; they are joined with a space."""
-    segments: list[str] = []
-    async for raw in socket:
-        message = _Message.model_validate(orjson.loads(raw))
-        match message.message:
-            case _Kind.AUDIO_ADDED:
-                window.release()
-            case _Kind.ADD_TRANSCRIPT if message.metadata is not None:
-                if segment := message.metadata.transcript.strip():
-                    segments.append(segment)
-            case _Kind.END_OF_TRANSCRIPT:
-                return " ".join(segments)
-            case _Kind.ERROR:
-                raise _Refused(message.type or "error", message.reason or "")
-            case _Kind.WARNING:
-                log.warning("speechmatics_warning", kind=message.type, reason=message.reason)
-    raise _Refused("closed", "the session ended before the transcript did")
+async def _collect(live: RealtimeSession, finals: list[str]) -> None:
+    async for phrase in live.phrases():
+        if phrase.kind is Heard.FINAL:
+            finals.append(phrase.text)

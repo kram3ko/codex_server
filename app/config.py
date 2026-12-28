@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     SPEECHMATICS_MODEL: str = "melia-1"
     SPEECHMATICS_TRANSCRIBE_LANGUAGE: str = "multi"
     STT_TIMEOUT_SECONDS: float = 180.0
+    # The longest a voice message may be recorded in the panel.
+    STT_LIVE_MAX_SECONDS: float = Field(default=600.0, gt=0)
 
     # --- Text-to-speech (Google Cloud TTS, REST + API key) ---
     GOOGLE_TTS_API_KEY: str = ""

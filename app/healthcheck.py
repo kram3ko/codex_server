@@ -7,7 +7,7 @@
     python -m app.healthcheck
 
 ENV:
-    HEALTHCHECK_URL          default "http://127.0.0.1:8000/api"
+    HEALTHCHECK_URL          default "http://127.0.0.1:8000/api/rpc"
     HEALTHCHECK_TIMEOUT_MS   default "3000"
 """
 
@@ -21,7 +21,7 @@ from app.grpc_generated.codex.v1.common_connect import HealthServiceClientSync
 
 
 def main() -> int:
-    address = os.environ.get("HEALTHCHECK_URL", "http://127.0.0.1:8000/api")
+    address = os.environ.get("HEALTHCHECK_URL", "http://127.0.0.1:8000/api/rpc")
     timeout_ms = int(os.environ.get("HEALTHCHECK_TIMEOUT_MS", "3000"))
 
     client = HealthServiceClientSync(address=address, timeout_ms=timeout_ms)

@@ -4,6 +4,7 @@
 
   import Spinner from "../../shared/components/Spinner.svelte";
   import { uploadsClient } from "../../shared/lib/clients";
+  import { MicrophoneTranscript, transcribeRecording } from "./liveTranscript.svelte";
 
   import {
     addPending,
@@ -38,12 +39,15 @@
   const FALLBACK_AUDIO_MIME = "audio/webm";
 
   let recorder = $state<MediaRecorder | null>(null);
+  let live = $state<MicrophoneTranscript | null>(null);
   let activeStream: MediaStream | null = null;
   let recording = $state(false);
   let transcribing = $state(false);
   // A recording left running after the component is gone keeps the microphone
   // open and the browser indicator lit.
   onDestroy(() => {
+    live?.cancel();
+    live = null;
     if (recorder && recorder.state !== "inactive") {
       recorder.stop();
     }
@@ -125,7 +129,7 @@
       if (file.type.startsWith("image/")) {
         void attach(target, file, FALLBACK_IMAGE, true);
       } else if (file.type.startsWith("audio/") || file.type.startsWith("video/")) {
-        void processAudio(target, file);
+        void processAudio(target, file, null);
       } else {
         void attach(target, file, FALLBACK_FILE, false);
       }
@@ -152,25 +156,33 @@
       return;
     }
     activeStream = stream;
+    // The server hears the words while they are spoken; the recording itself
+    // stays with the message. Without the live part the audio is still kept.
+    const heard = await MicrophoneTranscript.open(stream).catch(() => null);
+    live = heard;
     const mr = new MediaRecorder(stream);
     const chunks: Blob[] = [];
     mr.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
     };
     mr.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop());
-      activeStream = null;
+      transcribing = true;
       recording = false;
       recorder = null;
+      const transcript = heard ? await heard.finish() : "";
+      live = null;
+      stream.getTracks().forEach((t) => t.stop());
+      activeStream = null;
       const blob = new Blob(chunks, { type: mr.mimeType || FALLBACK_AUDIO_MIME });
-      await processAudio(target, blob);
+      await processAudio(target, blob, transcript);
     };
     recorder = mr;
     recording = true;
     mr.start();
   }
 
-  async function processAudio(target: ComposerDraft, blob: Blob) {
+  /** `heard` is what the microphone's live transcript caught; a picked file is transcribed here. */
+  async function processAudio(target: ComposerDraft, blob: Blob, heard: string | null) {
     transcribing = true;
     try {
       const mime = (blob.type.split(";")[0] || FALLBACK_AUDIO_MIME).trim();
@@ -181,13 +193,7 @@
         data: new Uint8Array(await blob.arrayBuffer())
       });
       if (!upload.upload) return;
-      let transcript = "";
-      try {
-        const resp = await uploadsClient.transcribeUpload({ uploadId: upload.upload.id });
-        transcript = resp.text.trim();
-      } catch {
-        /* Without a transcript the audio is still attached. */
-      }
+      const transcript = heard ?? (await transcribeRecording(blob));
       target.text = (target.text + (target.text && transcript ? " " : "") + transcript).trim();
       // Silence with nothing typed, a chat left meanwhile, or files still on
       // their way up: the audio waits in its own draft instead of going out
@@ -245,6 +251,10 @@
           </div>
         {/each}
       </div>
+    {/if}
+
+    {#if live?.text}
+      <p class="live-transcript px-4 pt-3 text-sm italic text-[var(--color-text-muted)]" aria-live="polite">{live.text}</p>
     {/if}
 
     {#if draft.audioUploadIds.length}

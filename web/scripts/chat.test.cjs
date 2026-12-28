@@ -434,3 +434,11 @@ test("a chat without a title is named by where it lives", async () => {
   assert.equal(chatName({ id: 15n, tgChatId: -100n, tgTopicId: 211n }, true), "Telegram · topic 211");
   assert.equal(chatName({ id: 15n, title: "Ops" }, true), "Ops");
 });
+
+test("audio for the transcription socket is mono 16-bit, in frames of 100 ms", async () => {
+  const { toPcm16, frames, PCM_FRAME_SAMPLES } = await import("../src/features/chat/pcm.ts");
+  const pcm = toPcm16([new Float32Array([1, -1, 0.5, 2]), new Float32Array([1, -1, -0.5, 2])]);
+  assert.deepEqual(Array.from(pcm), [32767, -32768, 0, 32767]);
+  const chunks = frames(new Int16Array(PCM_FRAME_SAMPLES * 2 + 10));
+  assert.deepEqual(chunks.map((chunk) => chunk.byteLength), [3200, 3200, 20]);
+});

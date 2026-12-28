@@ -1,4 +1,4 @@
-// Connect-RPC transport — JSON over HTTP/2 до /api.
+// Connect-RPC transport — JSON over HTTP/2 до /api/rpc.
 //
 // JWT живе у HttpOnly cookie `codex_jwt` — браузер додає його автоматично
 // (через `credentials: 'include'`), а JavaScript його не бачить (CLAUDE.md §5).
@@ -39,7 +39,7 @@ const refreshRetryInterceptor: Interceptor = (next) => async (req) => {
 };
 
 export const transport = createConnectTransport({
-  baseUrl: "/api",
+  baseUrl: "/api/rpc",
   useBinaryFormat: false,
   interceptors: [refreshRetryInterceptor],
   // Браузер шле HttpOnly cookie автоматично за умови credentials:'include'.

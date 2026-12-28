@@ -9,12 +9,12 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable
 
-SAMPLE_RATE = 16_000
-ENCODING = "pcm_s16le"
+from app.services.stt.base import PCM_SAMPLE_RATE
+
 _CHUNK_BYTES = 8192
 _FFMPEG = (
     "ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0",
-    "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1",
+    "-f", "s16le", "-ac", "1", "-ar", str(PCM_SAMPLE_RATE), "pipe:1",
 )  # fmt: skip
 
 type Decode = Callable[[bytes], AsyncIterator[bytes]]

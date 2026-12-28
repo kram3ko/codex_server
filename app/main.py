@@ -27,6 +27,7 @@ from app.api.generated import router as generated_router
 from app.api.health import router as health_router
 from app.api.settings import router as settings_router
 from app.api.tg_webhook import router as tg_webhook_router
+from app.api.voice import router as voice_router
 from app.config import settings
 from app.services.errors.scrub import DATA_COLLECTION, scrub_event
 
@@ -201,7 +202,10 @@ connect_router = ConnectRouter(
 )
 app.include_router(settings_router)
 app.include_router(generated_router)
-app.mount("/api", connect_router)
+app.include_router(voice_router)
+# Connect-RPC keeps a prefix of its own, so no plain route under /api can be
+# taken by the mount, whatever the order they are added in.
+app.mount("/api/rpc", connect_router)
 
 # FastMCP streamable-HTTP — URL: /mcp/streamable.
 app.mount("/mcp", mcp_endpoint)

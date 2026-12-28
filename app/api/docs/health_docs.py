@@ -15,7 +15,7 @@ HTTP щоб монітор міг тицнути будь-чим.
 ### Що НЕ перевіряється
 
 Це лише liveness, не readiness. Postgres/Redis/Codex sidecar НЕ опитуються.
-Для readiness див. RPC `HealthService.Check` (`/api/codex.v1.HealthService/Check`).
+Для readiness див. RPC `HealthService.Check` (`/api/rpc/codex.v1.HealthService/Check`).
 """
 
 HEALTH_RESPONSES: dict[int | str, dict[str, Any]] = {

@@ -6,7 +6,8 @@ import wave
 
 import pytest
 
-from app.services.stt.decode import SAMPLE_RATE, AudioDecodeError, pcm_chunks
+from app.services.stt.base import PCM_SAMPLE_RATE
+from app.services.stt.decode import AudioDecodeError, pcm_chunks
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 
@@ -24,7 +25,7 @@ def _wav(seconds: float, rate: int = 44_100) -> bytes:
 async def test_a_recording_becomes_mono_16_bit_samples_at_the_recogniser_rate() -> None:
     pcm = b"".join([chunk async for chunk in pcm_chunks(_wav(1.0))])
 
-    assert abs(len(pcm) - SAMPLE_RATE * 2) <= 64
+    assert abs(len(pcm) - PCM_SAMPLE_RATE * 2) <= 64
 
 
 async def test_something_that_is_not_audio_is_told() -> None:

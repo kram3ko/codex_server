@@ -1,4 +1,5 @@
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
+from starlette.requests import HTTPConnection
 
 from app.db.base import SessionLocal
 from app.models import User
@@ -8,7 +9,7 @@ from app.services.auth.service import InvalidToken
 from app.services.users.default import user_service
 
 
-async def signed_in_user(request: Request) -> User:
+async def signed_in_user(request: HTTPConnection) -> User:
     token = read_jwt(request.headers.get("cookie"))
     if token is None:
         raise HTTPException(401, "Sign in required")

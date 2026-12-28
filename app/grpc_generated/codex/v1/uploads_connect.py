@@ -24,7 +24,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 from pyqwest import Client, SyncClient
 
-from .uploads_pb2 import DESCRIPTOR, DeleteUploadRequest, GetPresignedRequest, GetPresignedResponse, ListUploadsRequest, ListUploadsResponse, TranscribeUploadRequest, TranscribeUploadResponse, UploadOnceRequest, UploadResponse
+from .uploads_pb2 import DESCRIPTOR, DeleteUploadRequest, GetPresignedRequest, GetPresignedResponse, ListUploadsRequest, ListUploadsResponse, UploadOnceRequest, UploadResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -51,9 +51,6 @@ class UploadsService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def delete_upload(self, request: DeleteUploadRequest, ctx: RequestContext[DeleteUploadRequest, Empty], /) -> Empty:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    async def transcribe_upload(self, request: TranscribeUploadRequest, ctx: RequestContext[TranscribeUploadRequest, TranscribeUploadResponse], /) -> TranscribeUploadResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -133,17 +130,6 @@ class UploadsServiceASGIApplication(ConnectASGIApplication[UploadsService]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.delete_upload,
-            ),
-            "/codex.v1.UploadsService/TranscribeUpload": Endpoint.unary(
-                method=MethodInfo(
-                    name="TranscribeUpload",
-                    service_name="codex.v1.UploadsService",
-                    input=TranscribeUploadRequest,
-                    output=TranscribeUploadResponse,
-                    idempotency_level=IdempotencyLevel.UNKNOWN,
-                    stream_type=StreamType.UNARY,
-                ),
-                function=service.transcribe_upload,
             ),
         }
 
@@ -253,26 +239,6 @@ class UploadsServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
-    async def transcribe_upload(
-        self,
-        request: TranscribeUploadRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> TranscribeUploadResponse:
-        return await self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="TranscribeUpload",
-                service_name="codex.v1.UploadsService",
-                input=TranscribeUploadRequest,
-                output=TranscribeUploadResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-                stream_type=StreamType.UNARY,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
 
 class UploadsServiceSync(Protocol):
     def upload_once(self, request: UploadOnceRequest, ctx: RequestContext[UploadOnceRequest, UploadResponse], /) -> UploadResponse:
@@ -285,9 +251,6 @@ class UploadsServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def delete_upload(self, request: DeleteUploadRequest, ctx: RequestContext[DeleteUploadRequest, Empty], /) -> Empty:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    def transcribe_upload(self, request: TranscribeUploadRequest, ctx: RequestContext[TranscribeUploadRequest, TranscribeUploadResponse], /) -> TranscribeUploadResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -361,17 +324,6 @@ class UploadsServiceWSGIApplication(ConnectWSGIApplication[UploadsServiceSync]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.delete_upload,
-            ),
-            "/codex.v1.UploadsService/TranscribeUpload": EndpointSync.unary(
-                method=MethodInfo(
-                    name="TranscribeUpload",
-                    service_name="codex.v1.UploadsService",
-                    input=TranscribeUploadRequest,
-                    output=TranscribeUploadResponse,
-                    idempotency_level=IdempotencyLevel.UNKNOWN,
-                    stream_type=StreamType.UNARY,
-                ),
-                function=service.transcribe_upload,
             ),
         }
 
@@ -475,26 +427,6 @@ class UploadsServiceClientSync(ConnectClientSync):
                 service_name="codex.v1.UploadsService",
                 input=DeleteUploadRequest,
                 output=Empty,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-                stream_type=StreamType.UNARY,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-    def transcribe_upload(
-        self,
-        request: TranscribeUploadRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> TranscribeUploadResponse:
-        return self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="TranscribeUpload",
-                service_name="codex.v1.UploadsService",
-                input=TranscribeUploadRequest,
-                output=TranscribeUploadResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),
