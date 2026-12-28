@@ -5,6 +5,8 @@
   import type { CodexUsage, UsageWindow } from "../../gen/codex/v1/chat_pb";
   import { chatClient } from "../../shared/lib/clients";
   import ModelPicker from "./ModelPicker.svelte";
+  import { codexLimit } from "./codexLimit.svelte";
+  import { limitClock } from "./limitTime";
 
   let usage = $state<CodexUsage | null>(null);
   let loading = $state(false);
@@ -29,7 +31,7 @@
         {},
         { signal: abort.signal }
       )) {
-        usage = snapshot;
+        take(snapshot);
         loadedAt = new Date();
         pulseKey += 1;
         loading = false;
@@ -47,10 +49,25 @@
     reconnectTimer = setTimeout(() => consumeStream(attempt + 1), delay);
   }
 
+  let limitEnds: ReturnType<typeof setTimeout> | null = null;
+
+  // The limit lifts on its own time even if no new snapshot comes.
+  function take(snapshot: CodexUsage) {
+    usage = snapshot;
+    const until = snapshot.limitedUntil ? new Date(Number(snapshot.limitedUntil.seconds) * 1000) : null;
+    if (limitEnds) clearTimeout(limitEnds);
+    limitEnds = null;
+    codexLimit.until = until && until.getTime() > Date.now() ? until : null;
+    if (codexLimit.until) {
+      limitEnds = setTimeout(() => (codexLimit.until = null), codexLimit.until.getTime() - Date.now());
+    }
+  }
+
   onMount(() => void consumeStream());
   onDestroy(() => {
     destroyed = true;
     if (reconnectTimer) clearTimeout(reconnectTimer);
+    if (limitEnds) clearTimeout(limitEnds);
     abort?.abort();
   });
 
@@ -61,7 +78,7 @@
     loading = true;
     try {
       const snapshot = await chatClient.refreshCodexUsage({});
-      usage = snapshot;
+      take(snapshot);
       loadedAt = new Date();
       pulseKey += 1;
     } finally {
@@ -127,6 +144,9 @@
     </button>
   </div>
 
+  {#if codexLimit.until}
+    <p class="limit-line">Limit reached · back at {limitClock(codexLimit.until, new Date())}</p>
+  {/if}
   {#if windows.length}
     {#key pulseKey}
       <div class="space-y-2">
@@ -166,6 +186,15 @@
 </div>
 
 <style>
+  .limit-line {
+    margin-bottom: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.375rem;
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    color: var(--color-danger);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
   .usage-panel {
     --usage-text: var(--color-text);
     --usage-muted: var(--color-text-muted);

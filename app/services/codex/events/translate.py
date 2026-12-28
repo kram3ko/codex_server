@@ -51,6 +51,7 @@ class CodexNotif(StrEnum):
 # readable on screen, and each copy goes through the turn stream.
 DIFF_MAX_CHARS = 200_000
 REASONING_PARAGRAPH = "\n\n"
+_USAGE_LIMIT_INFO = "usageLimitExceeded"
 
 
 class CodexItem(StrEnum):
@@ -274,7 +275,12 @@ def translate_notification(note: Notification, accumulated: str) -> ChatEvent | 
             turn = note.params.get("turn", {})
             error = turn.get("error")
             if error:
-                return ErrorEvent(code=CodexErrorCode.CODEX_ERROR, detail=error.get("message"))
+                code = (
+                    CodexErrorCode.USAGE_LIMIT
+                    if error.get("codexErrorInfo") == _USAGE_LIMIT_INFO
+                    else CodexErrorCode.CODEX_ERROR
+                )
+                return ErrorEvent(code=code, detail=error.get("message"))
             if turn.get("status") == "failed":
                 return ErrorEvent(code=CodexErrorCode.CODEX_ERROR, detail="Codex turn failed")
             return DoneEvent(final_text=note.params.get("finalText", accumulated))

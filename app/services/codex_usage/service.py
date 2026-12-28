@@ -39,6 +39,9 @@ class CodexUsage(BaseModel):
         default=None, description="Основне rate-limit вікно (зазвичай 5 hours)."
     )
     secondary: UsageWindow | None = Field(default=None, description="Додаткове вікно (weekly).")
+    limited_until: datetime | None = Field(
+        default=None, description="Until when Codex refuses work because the limit is spent."
+    )
 
 
 class RateLimitWindowIn(BaseModel):

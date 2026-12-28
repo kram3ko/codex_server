@@ -15,6 +15,10 @@ class SidecarName(enum.StrEnum):
     GUEST = "guest"
 
     @classmethod
+    def for_admin(cls, is_admin: bool) -> SidecarName:
+        return cls.ADMIN if is_admin else cls.GUEST
+
+    @classmethod
     def normalize(cls, value: str | None) -> SidecarName:
         """`ADMIN` fallback на None або невідоме значення — admin sidecar є
         завжди у будь-якому setup-у, guest опціональний."""

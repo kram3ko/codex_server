@@ -5,6 +5,7 @@ Termin shape: stream_turn раз і завжди завершується `Codex
 COMPLETED після будь-якого return.
 """
 
+from datetime import datetime
 from typing import Any
 
 import structlog
@@ -43,6 +44,14 @@ from app.tg.turn.outcomes import handle_done, handle_dropped_stream
 from app.tg.turn.persistence import persist_assistant_turn
 
 log = structlog.get_logger(__name__)
+
+_LIMIT_TEXT = "⏳ Лимит Codex исчерпан. Снова доступен в {at}."
+_LIMIT_TIME_FORMAT = "%H:%M %d.%m"
+
+
+def limit_text(until: datetime) -> str:
+    """When Codex may answer again, in the server's local time."""
+    return _LIMIT_TEXT.format(at=until.astimezone().strftime(_LIMIT_TIME_FORMAT))
 
 
 async def stream_turn(
@@ -108,6 +117,13 @@ async def stream_turn(
                     await progress.note_tool(name)
                 case ToolResultEvent(name=name, error=error):
                     await progress.mark_tool_done(name, error=bool(error))
+                case ErrorEvent(code=CodexErrorCode.USAGE_LIMIT, detail=detail):
+                    until = await usage_poller.limit_hit(sidecar)
+                    await message.answer(tg_markdown.escape(limit_text(until)))
+                    await emit_failure(session, code=CodexErrorCode.USAGE_LIMIT, detail=detail)
+                    raise CodexTurnTerminal(
+                        TurnStatus.FAILED, error_code=CodexErrorCode.USAGE_LIMIT, detail=detail
+                    )
                 case ErrorEvent(code=code, detail=detail):
                     await message.answer(
                         tg_markdown.escape(f"Codex error [{code}]: {detail or 'unknown error'}"),

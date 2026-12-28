@@ -138,6 +138,8 @@ def codex_usage_to_pb(u: CodexUsage) -> chat_pb2.CodexUsage:
         msg.primary.CopyFrom(_usage_window_to_pb(u.primary))
     if u.secondary is not None:
         msg.secondary.CopyFrom(_usage_window_to_pb(u.secondary))
+    if u.limited_until is not None:
+        msg.limited_until.CopyFrom(to_ts(u.limited_until))
     return msg
 
 

@@ -1,5 +1,6 @@
 """`QueueDrain` — which queued message becomes a turn, and when it stays put."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, create_autospec
@@ -8,6 +9,9 @@ import pytest
 
 from app.models import QueuedMessage, TurnStatus, User, UserRole
 from app.services import rate_limit
+from app.services.codex.error_codes import CodexErrorCode
+from app.services.codex.sidecar import SidecarName
+from app.services.codex_usage.limit import UsageLimits
 from app.services.message_queue.drain import QueueDrain
 from app.services.message_queue.service import MessageQueueService
 from app.services.runtime_settings.schemas import UserKind
@@ -18,6 +22,7 @@ from app.services.users.service import UserService
 
 CHAT_ID = 7
 TURN_ID = 31
+RESET = datetime(2026, 12, 28, 22, 23, tzinfo=UTC)
 
 
 class _Session:
@@ -32,7 +37,9 @@ class _Session:
 
 
 class _Parts:
-    def __init__(self, queued: QueuedMessage | None, *, active: bool = False) -> None:
+    def __init__(
+        self, queued: QueuedMessage | None, *, active: bool = False, limited: bool = False
+    ) -> None:
         self.session = _Session()
         self.queue = create_autospec(MessageQueueService, instance=True)
         self.queue.take_next.return_value = queued
@@ -42,12 +49,23 @@ class _Parts:
         self.turns.get_active_for_chat.return_value = SimpleNamespace(id=1) if active else None
         self.users = create_autospec(UserService, instance=True)
         self.users.get.return_value = User(id=3, role=UserRole.ADMIN, email="owner@example.com")
+        self.limits = create_autospec(UsageLimits, instance=True)
+        self.limits.until.return_value = RESET if limited else None
+        self.limit_hit = AsyncMock(return_value=RESET)
         self.drain = QueueDrain(
-            self.queue, self.launcher, self.turns, self.users, lambda: self.session
+            self.queue,
+            self.launcher,
+            self.turns,
+            self.users,
+            lambda: self.session,
+            self.limits,
+            self.limit_hit,
         )
 
-    def ended_with(self, status: TurnStatus) -> None:
-        self.turns.get_by_id.return_value = SimpleNamespace(chat_id=CHAT_ID, status=status)
+    def ended_with(self, status: TurnStatus, error_code: str | None = None) -> None:
+        self.turns.get_by_id.return_value = SimpleNamespace(
+            chat_id=CHAT_ID, status=status, error_code=error_code, sidecar="admin"
+        )
 
 
 def _queued(text: str = "next step", upload_ids: list[int] | None = None) -> QueuedMessage:
@@ -146,3 +164,24 @@ async def test_a_job_the_worker_refused_gives_the_turn_slot_back(
 
     assert await parts.drain.send_next(CHAT_ID) is False
     release.assert_awaited_once_with(TURN_ID)
+
+
+async def test_a_spent_codex_limit_holds_the_queue_until_it_resets() -> None:
+    parts = _Parts(_queued(), limited=True)
+
+    started = await parts.drain.send_next(CHAT_ID)
+
+    assert started is False
+    parts.launcher.create.assert_not_awaited()
+    parts.limits.hold.assert_awaited_once_with(SidecarName.ADMIN, CHAT_ID)
+
+
+async def test_a_reply_refused_for_the_limit_marks_it_and_holds_the_chat() -> None:
+    parts = _Parts(_queued())
+    parts.ended_with(TurnStatus.FAILED, CodexErrorCode.USAGE_LIMIT)
+
+    await parts.drain.after_turn(TURN_ID)
+
+    parts.limit_hit.assert_awaited_once_with(SidecarName.ADMIN)
+    parts.limits.hold.assert_awaited_once_with(SidecarName.ADMIN, CHAT_ID)
+    parts.queue.take_next.assert_not_awaited()

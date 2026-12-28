@@ -18,12 +18,15 @@
 
   let {
     busy,
+    limited = false,
     draft,
     onsend,
     onqueue,
     oninterrupt
   }: {
     busy: boolean;
+    /** Codex's limit is spent: what is sent waits in the queue. */
+    limited?: boolean;
     draft: ComposerDraft;
     onsend: (message: OutgoingMessage) => Promise<void>;
     onqueue: (message: OutgoingMessage) => Promise<void>;
@@ -53,7 +56,7 @@
 
   async function send() {
     if (!canSend) return;
-    await onsend(takeMessage(draft));
+    await (limited && !busy ? onqueue : onsend)(takeMessage(draft));
   }
 
   async function queue() {
@@ -194,7 +197,7 @@
         return;
       }
       // A voice message is complete in itself, so it goes out at once.
-      await onsend(takeMessage(target, [upload.upload.id]));
+      await (limited && !busy ? onqueue : onsend)(takeMessage(target, [upload.upload.id]));
     } catch {
       /* The upload itself failed. */
     } finally {
@@ -257,7 +260,7 @@
       bind:value={draft.text}
       onkeydown={keydown}
       {onpaste}
-      placeholder={busy ? "Add to the running reply" : "Message Codex"}
+      placeholder={busy ? "Add to the running reply" : limited ? "Codex is out of limit: this waits in the queue" : "Message Codex"}
     ></textarea>
 
     <div class="flex items-center gap-1 px-2 pb-2">
@@ -297,10 +300,10 @@
         <button
           class="grid size-8 place-items-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[var(--color-surface-2)] disabled:text-[var(--color-text-muted)] disabled:hover:brightness-100"
           disabled={!canSend}
-          title={uploadingNow ? "Uploading…" : busy ? "Add to the running reply (Enter)" : "Send (Enter)"}
+          title={uploadingNow ? "Uploading…" : busy ? "Add to the running reply (Enter)" : limited ? "Queue until the limit resets (Enter)" : "Send (Enter)"}
           type="submit"
         >
-          <ArrowUp size={18} />
+          {#if limited && !busy}<ListPlus size={17} />{:else}<ArrowUp size={18} />{/if}
         </button>
       {/if}
     </div>

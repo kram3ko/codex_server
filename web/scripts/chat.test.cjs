@@ -338,3 +338,14 @@ test("a sent message takes its stored id so it can be edited or branched at once
 
   assert.deepEqual(withStoredId(rows, -1n, 12n).map((m) => m.id), [5n, 12n]);
 });
+
+test("the limit notice says when Codex is back and how long is left", async () => {
+  const { limitClock, limitLeft } = await import("../src/features/chat/limitTime.ts");
+  const now = new Date(2026, 11, 28, 21, 11, 30);
+
+  assert.equal(limitClock(new Date(2026, 11, 28, 22, 23), now), "22:23");
+  assert.equal(limitClock(new Date(2026, 11, 29, 9, 5), now), "Tue 09:05");
+  assert.equal(limitLeft(new Date(2026, 11, 28, 22, 23), now), "1 h 12 min");
+  assert.equal(limitLeft(new Date(2026, 11, 28, 21, 12), now), "1 min");
+  assert.equal(limitLeft(new Date(2026, 11, 31, 0, 11, 30), now), "2 d 3 h");
+});

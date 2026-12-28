@@ -1,12 +1,16 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from datetime import datetime
 
 import structlog
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import TurnStatus
+from app.models import TurnStatus, UserRole
 from app.services import rate_limit
+from app.services.codex.error_codes import CodexErrorCode
+from app.services.codex.sidecar import SidecarName
+from app.services.codex_usage.limit import UsageLimits
 from app.services.message_queue.service import MessageQueueService
 from app.services.turns.attachments import UploadMissing
 from app.services.turns.launch import ChatInCall, EnqueueFailed, TurnLauncher
@@ -26,30 +30,42 @@ class QueueDrain:
         turns: TurnService,
         users: UserService,
         sessions: Callable[[], AsyncSession],
+        limits: UsageLimits,
+        limit_hit: Callable[[SidecarName], Awaitable[datetime]],
     ) -> None:
         self._queue = queue
         self._launcher = launcher
         self._turns = turns
         self._users = users
         self._sessions = sessions
+        self._limits = limits
+        self._limit_hit = limit_hit
 
     async def after_turn(self, turn_id: int) -> None:
         """A reply that ended on its own lets the next message go.
 
         After a stop or a failure the queue waits for the user instead of
-        firing into the same trouble.
+        firing into the same trouble; a spent Codex limit holds it until
+        the limit resets.
         """
         try:
             async with self._sessions() as db:
                 turn = await self._turns.get_by_id(db, turn_id)
-            if turn is not None and turn.status is TurnStatus.COMPLETED:
+            if turn is None:
+                return
+            if turn.status is TurnStatus.COMPLETED:
                 await self.send_next(turn.chat_id)
+            elif turn.error_code == CodexErrorCode.USAGE_LIMIT:
+                sidecar = SidecarName.normalize(turn.sidecar)
+                await self._limit_hit(sidecar)
+                await self._limits.hold(sidecar, turn.chat_id)
         except SQLAlchemyError, RedisError, OSError:
             log.exception("message_queue_drain_failed", turn_id=turn_id)
 
     async def send_next(self, chat_id: int) -> bool:
         """False when no turn was started: nothing queued, the chat is busy
-        or in a call, or the user is over their limit. The message then stays queued."""
+        or in a call, the user is over their limit, or Codex's own limit is
+        spent. The message then stays queued."""
         async with self._sessions() as db:
             if await self._turns.get_active_for_chat(db, chat_id) is not None:
                 return False
@@ -58,6 +74,10 @@ class QueueDrain:
                 return False
             user = await self._users.get(db, queued.user_id)
             if user is None:
+                return False
+            sidecar = SidecarName.for_admin(user.role == UserRole.ADMIN)
+            if await self._limits.until(sidecar) is not None:
+                await self._limits.hold(sidecar, chat_id)
                 return False
             try:
                 await rate_limit.reserve_turn(user)

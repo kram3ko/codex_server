@@ -6,7 +6,7 @@
 
 import asyncio
 import contextlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import orjson
@@ -20,7 +20,8 @@ from app.services.codex.client import CodexClient
 from app.services.codex.jwt import make_ws_token
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
-from app.services.codex_usage.default import codex_usage_service
+from app.services.codex_usage.default import codex_usage_service, usage_limits
+from app.services.codex_usage.limit import limit_reset
 from app.services.codex_usage.service import CodexUsage
 
 log = structlog.get_logger(__name__)
@@ -84,7 +85,12 @@ async def _fetch_once(sidecar: SidecarName) -> CodexUsage | None:
 
 
 async def _publish(sidecar: SidecarName, usage: CodexUsage) -> None:
-    payload = serialize(usage)
+    try:
+        until = await usage_limits.until(sidecar)
+    except RedisError as exc:
+        log.warning("codex_usage_limit_read_failed", sidecar=sidecar, error=str(exc))
+        until = None
+    payload = serialize(usage.model_copy(update={"limited_until": until}))
     try:
         await cache.current().set(snapshot_key(sidecar), payload, ex=_SNAPSHOT_TTL_S)
         await cache.current().publish(channel_for(sidecar), payload)
@@ -107,6 +113,19 @@ async def publish_for(sidecar: SidecarName) -> None:
         return
     usage = usage.model_copy(update={"updated_at": datetime.now(UTC)})
     await _publish(sidecar, usage)
+
+
+async def limit_hit(sidecar: SidecarName) -> datetime:
+    """Codex refused for the spent limit: remember until when, and tell every panel."""
+    now = datetime.now(UTC)
+    usage = await _fetch_once(sidecar)
+    until = limit_reset(
+        usage, now=now, retry=timedelta(seconds=settings.CODEX_USAGE_LIMIT_RETRY_SECONDS)
+    )
+    await usage_limits.mark(sidecar, until)
+    await _publish(sidecar, usage or CodexUsage(updated_at=now))
+    log.info("codex_usage_limit_hit", sidecar=sidecar, until=until.isoformat())
+    return until
 
 
 async def _bootstrap_once() -> None:

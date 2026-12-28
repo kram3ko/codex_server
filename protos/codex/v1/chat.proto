@@ -357,6 +357,8 @@ message CodexUsage {
   optional string plan_type = 1;
   optional UsageWindow primary = 2;
   optional UsageWindow secondary = 3;
+  // Set while Codex refuses work because the account's limit is spent.
+  optional google.protobuf.Timestamp limited_until = 4;
 }
 
 service ChatService {

@@ -16,3 +16,4 @@ class CodexErrorCode(StrEnum):
     STALE_ACTIVE_TURN = "stale_active_turn"
     STREAM_DROPPED = "stream_dropped"
     RATE_LIMITED = "rate_limited"
+    USAGE_LIMIT = "usage_limit"

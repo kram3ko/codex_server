@@ -1,0 +1,64 @@
+"""When Codex says its usage limit is spent, and which chats wait for it.
+
+The limit belongs to a sidecar's account, so every user of that sidecar is
+held until it resets. Chats whose messages were held are kept in a set and
+let go by the worker once the time has passed.
+"""
+
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+from redis.asyncio import Redis
+
+from app.services.codex.sidecar import SidecarName
+from app.services.codex_usage.service import CodexUsage
+
+_UNTIL_KEY = "codex:usage:limited:{sidecar}"
+_WAITING_KEY = "codex:usage:waiting:{sidecar}"
+_SPENT_PERCENT = 100
+
+
+def limit_reset(usage: CodexUsage | None, *, now: datetime, retry: timedelta) -> datetime:
+    """The latest reset among the spent windows; a retry later when none says."""
+    windows = [usage.primary, usage.secondary] if usage is not None else []
+    resets = [
+        window.resets_at
+        for window in windows
+        if window is not None
+        and window.used_percent >= _SPENT_PERCENT
+        and window.resets_at is not None
+        and window.resets_at > now
+    ]
+    return max(resets, default=now + retry)
+
+
+class UsageLimits:
+    def __init__(self, redis: Callable[[], Redis]) -> None:
+        self._redis = redis
+
+    async def mark(self, sidecar: SidecarName, until: datetime) -> None:
+        await self._redis().set(
+            _UNTIL_KEY.format(sidecar=sidecar), until.isoformat(), exat=int(until.timestamp()) + 1
+        )
+
+    async def until(self, sidecar: SidecarName) -> datetime | None:
+        raw = await self._redis().get(_UNTIL_KEY.format(sidecar=sidecar))
+        if raw is None:
+            return None
+        until = datetime.fromisoformat(raw.decode() if isinstance(raw, bytes) else raw)
+        return until if until > datetime.now(UTC) else None
+
+    async def hold(self, sidecar: SidecarName, chat_id: int) -> None:
+        await self._redis().sadd(_WAITING_KEY.format(sidecar=sidecar), chat_id)
+
+    async def released(self) -> list[int]:
+        """Chats held by a limit that has now passed; each is handed out once."""
+        chats: list[int] = []
+        for sidecar in SidecarName:
+            if await self.until(sidecar) is not None:
+                continue
+            key = _WAITING_KEY.format(sidecar=sidecar)
+            size = await self._redis().scard(key)
+            if size:
+                chats += [int(chat_id) for chat_id in await self._redis().spop(key, size) or []]
+        return chats

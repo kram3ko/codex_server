@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     CODEX_REQUEST_TIMEOUT_SECONDS: float = 600.0
     CODEX_BRIDGE_MAX_ANSWER_BYTES: int = 4 * 1024 * 1024
     MESSAGE_QUEUE_MAX_PER_CHAT: int = Field(default=20, ge=1)
+    # A spent Codex limit that does not say when it resets is tried again after this.
+    CODEX_USAGE_LIMIT_RETRY_SECONDS: int = Field(default=900, ge=60)
+    # How often the worker looks for chats whose held messages may go now.
+    CODEX_USAGE_LIMIT_CHECK_SECONDS: int = Field(default=30, ge=5)
     VOICE_CALL_MAX_SECONDS: int = Field(default=1800, ge=60)
     API_WORKERS: int = Field(default=2, ge=1)
     API_LOOP_STALL_SECONDS: float = Field(default=30.0, ge=0)

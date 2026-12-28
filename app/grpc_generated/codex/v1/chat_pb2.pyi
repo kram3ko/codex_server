@@ -459,11 +459,13 @@ class UsageWindow(_message.Message):
     def __init__(self, used_percent: _Optional[float] = ..., window_minutes: _Optional[int] = ..., resets_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CodexUsage(_message.Message):
-    __slots__ = ("plan_type", "primary", "secondary")
+    __slots__ = ("plan_type", "primary", "secondary", "limited_until")
     PLAN_TYPE_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     SECONDARY_FIELD_NUMBER: _ClassVar[int]
+    LIMITED_UNTIL_FIELD_NUMBER: _ClassVar[int]
     plan_type: str
     primary: UsageWindow
     secondary: UsageWindow
-    def __init__(self, plan_type: _Optional[str] = ..., primary: _Optional[_Union[UsageWindow, _Mapping]] = ..., secondary: _Optional[_Union[UsageWindow, _Mapping]] = ...) -> None: ...
+    limited_until: _timestamp_pb2.Timestamp
+    def __init__(self, plan_type: _Optional[str] = ..., primary: _Optional[_Union[UsageWindow, _Mapping]] = ..., secondary: _Optional[_Union[UsageWindow, _Mapping]] = ..., limited_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...

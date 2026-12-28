@@ -6,7 +6,18 @@ A finished turn starts the next queued message and that message starts a
 turn, so the task, the launcher and the drain are wired together here.
 """
 
+import asyncio
+import contextlib
+
+import structlog
+from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
+from taskiq import TaskiqEvents
+
+from app.config import settings
 from app.db.base import SessionLocal
+from app.services.codex_usage.default import usage_limits
+from app.services.codex_usage.poller import limit_hit
 from app.services.message_queue.default import message_queue
 from app.services.message_queue.drain import QueueDrain
 from app.services.turns.default import turn_service
@@ -36,4 +47,37 @@ async def execute_turn(
 
 
 turn_launcher = TurnLauncher(execute_turn, enqueue_broker.current, call_lock)
-queue_drain = QueueDrain(message_queue, turn_launcher, turn_service, user_service, SessionLocal)
+queue_drain = QueueDrain(
+    message_queue, turn_launcher, turn_service, user_service, SessionLocal, usage_limits, limit_hit
+)
+
+log = structlog.get_logger(__name__)
+_watch: dict[str, asyncio.Task[None] | None] = {"task": None}
+
+
+async def _send_after_limits() -> None:
+    """Lets held messages go once Codex's limit has reset."""
+    while True:
+        await asyncio.sleep(settings.CODEX_USAGE_LIMIT_CHECK_SECONDS)
+        try:
+            for chat_id in await usage_limits.released():
+                await queue_drain.send_next(chat_id)
+        except SQLAlchemyError, RedisError, OSError:
+            log.exception("usage_limit_release_failed")
+
+
+@broker.on_event(TaskiqEvents.WORKER_STARTUP)
+async def _start_limit_watch(_state: object) -> None:
+    task = _watch["task"]
+    if task is None or task.done():
+        _watch["task"] = asyncio.create_task(_send_after_limits(), name="usage-limit-watch")
+
+
+@broker.on_event(TaskiqEvents.WORKER_SHUTDOWN)
+async def _stop_limit_watch(_state: object) -> None:
+    task = _watch["task"]
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        _watch["task"] = None

@@ -117,7 +117,8 @@ export function withSteered(
 const TURN_ERRORS: Record<string, string> = {
   "turn_timeout:stale-turn-notifications":
     "Codex завис — thread скинуто, історію (20 останніх повідомлень) буде відновлено на наступному turn'і. Повтори запит.",
-  "turn_busy:": "Інший turn у цьому чаті вже активний — почекай завершення."
+  "turn_busy:": "Інший turn у цьому чаті вже активний — почекай завершення.",
+  "usage_limit:": "Codex limit reached. Send again after it resets, or queue the message."
 };
 
 export function turnErrorText(code: string, detail: string | undefined): string {

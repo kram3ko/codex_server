@@ -10,6 +10,8 @@
   import ChatList from "./ChatList.svelte";
   import Composer from "./Composer.svelte";
   import MessageList from "./MessageList.svelte";
+  import LimitNotice from "./LimitNotice.svelte";
+  import { codexLimit } from "./codexLimit.svelte";
   import ProjectPicker from "./ProjectPicker.svelte";
   import QueuedMessages from "./QueuedMessages.svelte";
   import ThreadMenu from "./ThreadMenu.svelte";
@@ -151,12 +153,15 @@
           <Spinner />
         </div>
       {:else}
-        <MessageList loading={chat.loading} chatId={chat.selected?.id ?? null} messages={chat.messages} scrollIntent={chat.scrollIntent} streamingClientId={chat.streamingClientId} tools={chat.tools} attachments={chat.attachments} progress={chat.progress} draftStartedAt={chat.draftStartedAt} lastActivityAt={chat.lastActivityAt} idleTimeoutMs={chat.idleTimeoutMs} loadingOlder={chat.loadingOlder} hasMoreOlder={chat.hasMoreOlder} onloadolder={chat.loadOlderMessages} onbranch={chat.busy ? undefined : chat.branchFrom} onrevert={chat.busy ? undefined : chat.revertTo} onanswer={(text) => void chat.send({ text, imageIds: [], audioIds: [] })} />
+        <div class="relative flex min-h-0 flex-1 flex-col">
+          <MessageList loading={chat.loading} chatId={chat.selected?.id ?? null} messages={chat.messages} scrollIntent={chat.scrollIntent} streamingClientId={chat.streamingClientId} tools={chat.tools} attachments={chat.attachments} progress={chat.progress} draftStartedAt={chat.draftStartedAt} lastActivityAt={chat.lastActivityAt} idleTimeoutMs={chat.idleTimeoutMs} loadingOlder={chat.loadingOlder} hasMoreOlder={chat.hasMoreOlder} onloadolder={chat.loadOlderMessages} onbranch={chat.busy ? undefined : chat.branchFrom} onrevert={chat.busy ? undefined : chat.revertTo} onanswer={(text) => void chat.send({ text, imageIds: [], audioIds: [] })} />
+          <LimitNotice />
+        </div>
         {#if call}
           <CallPanel {call} onclose={() => (call = null)} />
         {/if}
         <QueuedMessages items={chat.queued} idle={!chat.busy} onremove={chat.removeQueued} onsend={chat.sendQueued} />
-        <Composer busy={chat.busy} draft={chat.composerDraft} onsend={chat.send} onqueue={chat.queueMessage} oninterrupt={chat.interrupt} />
+        <Composer busy={chat.busy} limited={codexLimit.until !== null} draft={chat.composerDraft} onsend={chat.send} onqueue={chat.queueMessage} oninterrupt={chat.interrupt} />
       {/if}
     {/if}
   </section>

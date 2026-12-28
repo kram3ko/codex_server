@@ -30,6 +30,20 @@ def test_failed_turn_preserves_error() -> None:
     assert _translate(note, "") == ErrorEvent(code=CodexErrorCode.CODEX_ERROR, detail=detail)
 
 
+def test_a_turn_refused_for_the_spent_limit_says_so() -> None:
+    detail = "You've hit your usage limit."
+    note = Notification(
+        method=CodexNotif.TURN_COMPLETED,
+        params={
+            "turn": {
+                "status": "failed",
+                "error": {"message": detail, "codexErrorInfo": "usageLimitExceeded"},
+            }
+        },
+    )
+    assert _translate(note, "") == ErrorEvent(code=CodexErrorCode.USAGE_LIMIT, detail=detail)
+
+
 def test_failed_turn_without_details_is_not_success() -> None:
     note = Notification(method=CodexNotif.TURN_COMPLETED, params={"turn": {"status": "failed"}})
     assert isinstance(_translate(note, "partial"), ErrorEvent)
