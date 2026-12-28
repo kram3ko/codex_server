@@ -5,11 +5,11 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
-from sqlalchemy import CursorResult, event, select, update
+from sqlalchemy import CursorResult, delete, event, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Turn, TurnStatus
+from app.models import Message, Turn, TurnStatus
 from app.services.chat_activity import publish_turn_ended, publish_turn_started
 from app.services.turns.schemas import TurnCreate, TurnRow
 
@@ -223,6 +223,16 @@ class TurnService:
     ) -> TurnRow | None:
         turn = await session.get(Turn, turn_id)
         return TurnRow.model_validate(turn) if turn is not None else None
+
+    async def discard_unsent(self, session: AsyncSession, turn_id: int) -> None:
+        """Removes a turn the worker never took, with the message that opened it."""
+        turn = await session.get(Turn, turn_id)
+        if turn is None:
+            return
+        message_id = turn.user_message_id
+        await session.delete(turn)
+        await session.flush()
+        await session.execute(delete(Message).where(Message.id == message_id))
 
     async def find_stale_active(
         self,

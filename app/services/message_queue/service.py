@@ -71,3 +71,17 @@ class MessageQueueService:
         await db.delete(row)
         await db.flush()
         return row
+
+    async def put_back(self, db: AsyncSession, taken: QueuedMessage) -> None:
+        """Returns a taken message to its old place: the queue goes by id."""
+        db.add(
+            QueuedMessage(
+                id=taken.id,
+                chat_id=taken.chat_id,
+                user_id=taken.user_id,
+                text=taken.text,
+                upload_ids=list(taken.upload_ids),
+                created_at=taken.created_at,
+            )
+        )
+        await db.flush()

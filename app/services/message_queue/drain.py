@@ -7,7 +7,7 @@ from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import TurnStatus, UserRole
+from app.models import QueuedMessage, TurnStatus, UserRole
 from app.services import rate_limit
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.sidecar import SidecarName
@@ -25,7 +25,7 @@ class SendOutcome(StrEnum):
     STARTED = "started"
     # Nothing left that could ever go.
     EMPTY = "empty"
-    # Codex's limit is spent; the chat is held until it resets.
+    # Codex's limit is spent or nobody is signed in; the chat waits for that to end.
     HELD = "held"
     # Not now: the chat is busy or in a call, or the user is over their limit.
     REFUSED = "refused"
@@ -85,7 +85,7 @@ class QueueDrain:
             if user is None:
                 return SendOutcome.EMPTY
             sidecar = SidecarName.for_admin(user.role == UserRole.ADMIN)
-            if await self._limits.until(sidecar) is not None:
+            if await self._limits.held_back(sidecar):
                 await self._limits.hold(sidecar, chat_id)
                 return SendOutcome.HELD
             try:
@@ -118,7 +118,12 @@ class QueueDrain:
                 log.warning("message_queue_upload_missing", chat_id=chat_id, upload=exc.upload_id)
                 await db.commit()
                 return SendOutcome.REFUSED
-            except EnqueueFailed, ChatInCall:
+            except EnqueueFailed:
+                # The turn never reached Codex: the message goes back to its
+                # place in the queue instead of standing in the chat as failed.
+                await self._put_back(db, queued, bound_turn_id)
+                return SendOutcome.REFUSED
+            except ChatInCall:
                 return SendOutcome.REFUSED
             finally:
                 if not handed_over:
@@ -126,3 +131,12 @@ class QueueDrain:
                         await rate_limit.release_turn(user)
                     else:
                         await rate_limit.release_bound_turn(bound_turn_id)
+
+    async def _put_back(self, db: AsyncSession, queued: QueuedMessage, turn_id: int | None) -> None:
+        try:
+            if turn_id is not None:
+                await self._turns.discard_unsent(db, turn_id)
+            await self._queue.put_back(db, queued)
+            await db.commit()
+        except SQLAlchemyError:
+            log.exception("message_queue_put_back_failed", chat_id=queued.chat_id)

@@ -155,16 +155,19 @@ async def use_reset_credit(sidecar: SidecarName) -> ResetOutcome:
     return outcome
 
 
-async def forget_account(sidecar: SidecarName, *, lift_limit: bool) -> None:
+async def forget_account(sidecar: SidecarName, *, signed_in: bool) -> None:
     """Another account (or none) took the sidecar: what was known of the old
     one goes, and every panel sees that even if the new one cannot be read.
 
-    A spent limit is lifted only for a new account; signed out, held messages
-    keep waiting instead of going to a Codex that cannot answer.
+    Signed out, held messages wait for the next sign-in instead of going to a
+    Codex that cannot answer; a sign-in lifts that and the old spent limit.
     """
     try:
-        if lift_limit:
+        if signed_in:
             await usage_limits.clear(sidecar)
+            await usage_limits.mark_signed_in(sidecar)
+        else:
+            await usage_limits.mark_signed_out(sidecar)
         await usage_limits.remember_credits(sidecar, 0)
         await cache.current().delete(snapshot_key(sidecar))
     except RedisError as exc:

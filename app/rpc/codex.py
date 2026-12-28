@@ -2,6 +2,7 @@
 
 from typing import override
 
+import structlog
 import websockets
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
@@ -33,6 +34,9 @@ from app.services.codex_prefs.service import (
     UnknownModelError,
     UnsupportedReasoningEffortError,
 )
+from app.services.codex_usage.default import usage_limits
+
+log = structlog.get_logger(__name__)
 
 _SIDECAR_ERRORS = (AppServerError, websockets.WebSocketException, OSError, TimeoutError)
 
@@ -46,6 +50,14 @@ def _sidecar_named(name: str) -> SidecarName:
         return SidecarName(name)
     except ValueError as exc:
         raise ConnectError(Code.INVALID_ARGUMENT, "unknown Codex instance") from exc
+
+
+async def _seen_signed_in(sidecar: SidecarName) -> None:
+    """An account signed in elsewhere (say, in the CLI) lets held messages go too."""
+    try:
+        await usage_limits.mark_signed_in(sidecar)
+    except RedisError as exc:
+        log.warning("codex_signed_in_mark_failed", sidecar=sidecar, error=str(exc))
 
 
 def _account_to_pb(account: CodexAccount) -> codex_pb2.CodexAccount:
@@ -186,9 +198,13 @@ class CodexRPC(CodexProtocol):
         accounts: list[codex_pb2.CodexAccount] = []
         for sidecar in SidecarName:
             try:
-                accounts.append(_account_to_pb(await codex_accounts.read(sidecar)))
+                account = await codex_accounts.read(sidecar)
             except CODEX_ERRORS:
                 accounts.append(codex_pb2.CodexAccount(sidecar=sidecar, reachable=False))
+                continue
+            if account.signed_in:
+                await _seen_signed_in(sidecar)
+            accounts.append(_account_to_pb(account))
         return codex_pb2.ListAccountsResponse(accounts=accounts)
 
     @override

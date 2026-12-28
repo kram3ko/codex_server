@@ -10,9 +10,10 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
-from app.models import Turn, TurnStatus
+from app.models import Chat, ChatSource, Message, MessageRole, Turn, TurnStatus, User, UserRole
 from app.services.codex.sidecar import SidecarName
 from app.services.turns.schemas import TurnCreate
 from app.services.turns.service import TurnService
@@ -253,3 +254,35 @@ async def test_find_stale_active_uses_threshold() -> None:
     sql = _sql(session.executed[0])
     assert "turns.status IN ('STARTING', 'RUNNING')" in sql
     assert "turns.heartbeat_at <" in sql
+
+
+async def test_an_unsent_turn_goes_with_the_message_that_opened_it(
+    database_sessions, monkeypatch
+) -> None:
+    monkeypatch.setattr("app.services.turns.service._publish_after_commit", lambda *_: None)
+    service = TurnService()
+    async with database_sessions() as db:
+        user = User(role=UserRole.USER, email="unsent@example.com")
+        db.add(user)
+        await db.flush()
+        chat = Chat(user_id=user.id, source=ChatSource.WEB)
+        db.add(chat)
+        await db.flush()
+        message = Message(chat_id=chat.id, role=MessageRole.USER, text="queued one")
+        db.add(message)
+        await db.flush()
+        turn = await service.create_starting(
+            db,
+            TurnCreate(
+                chat_id=chat.id,
+                user_id=user.id,
+                user_message_id=message.id,
+                sidecar=SidecarName.ADMIN,
+            ),
+        )
+
+        await service.discard_unsent(db, turn.id)
+
+        assert await db.get(Turn, turn.id) is None
+        left = await db.scalars(select(Message).where(Message.chat_id == chat.id))
+        assert left.all() == []

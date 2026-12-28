@@ -47,6 +47,9 @@ class _Redis:
     async def delete(self, key: str) -> None:
         self.values.pop(key, None)
 
+    async def exists(self, key: str) -> int:
+        return int(key in self.values)
+
     async def get(self, key: str) -> str | None:
         return self.values.get(key)
 
@@ -108,3 +111,20 @@ async def test_reset_credits_are_kept_per_sidecar() -> None:
 
     assert await limits.credits(SidecarName.ADMIN) == 2
     assert await limits.credits(SidecarName.GUEST) == 0
+
+
+async def test_a_signed_out_sidecar_keeps_its_chats_until_someone_signs_in() -> None:
+    redis = _Redis()
+    limits = UsageLimits(lambda: redis)
+    await limits.hold(SidecarName.ADMIN, 7)
+
+    await limits.mark_signed_out(SidecarName.ADMIN)
+
+    assert await limits.held_back(SidecarName.ADMIN) is True
+    assert await limits.held_back(SidecarName.GUEST) is False
+    assert await limits.released() == []
+
+    await limits.mark_signed_in(SidecarName.ADMIN)
+
+    assert await limits.held_back(SidecarName.ADMIN) is False
+    assert await limits.released() == [(SidecarName.ADMIN, 7)]

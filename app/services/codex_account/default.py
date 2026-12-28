@@ -7,11 +7,11 @@ from app.services.codex_usage.poller import forget_account
 
 
 async def _signed_in(sidecar: SidecarName) -> None:
-    await forget_account(sidecar, lift_limit=True)
+    await forget_account(sidecar, signed_in=True)
 
 
 async def _signed_out(sidecar: SidecarName) -> None:
-    await forget_account(sidecar, lift_limit=False)
+    await forget_account(sidecar, signed_in=False)
 
 
 codex_accounts = CodexAccounts(

@@ -52,3 +52,17 @@ async def test_a_message_is_removed_only_from_its_own_chat(database_sessions) ->
         assert await queue.remove(db, chat.id + 1, queued.id) is False
         assert await queue.remove(db, chat.id, queued.id) is True
         assert await queue.list(db, chat.id) == []
+
+
+async def test_a_message_put_back_takes_its_old_place(database_sessions) -> None:
+    queue = MessageQueueService(max_per_chat=5)
+    async with database_sessions() as db:
+        chat = await _chat(db)
+        await _add(queue, db, chat, "first")
+        await _add(queue, db, chat, "second")
+        taken = await queue.take_next(db, chat.id)
+        assert taken is not None
+
+        await queue.put_back(db, taken)
+
+        assert [row.text for row in await queue.list(db, chat.id)] == ["first", "second"]

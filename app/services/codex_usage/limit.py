@@ -16,6 +16,7 @@ from app.services.codex_usage.service import CodexUsage
 _UNTIL_KEY = "codex:usage:limited:{sidecar}"
 _WAITING_KEY = "codex:usage:waiting:{sidecar}"
 _CREDITS_KEY = "codex:usage:reset-credits:{sidecar}"
+_SIGNED_OUT_KEY = "codex:account:signed-out:{sidecar}"
 _SPENT_PERCENT = 100
 
 
@@ -61,15 +62,28 @@ class UsageLimits:
         raw = await self._redis().get(_CREDITS_KEY.format(sidecar=sidecar))
         return int(raw) if raw is not None else 0
 
+    async def mark_signed_out(self, sidecar: SidecarName) -> None:
+        """No account on the sidecar: held messages wait for a sign-in, not a reset."""
+        await self._redis().set(_SIGNED_OUT_KEY.format(sidecar=sidecar), 1)
+
+    async def mark_signed_in(self, sidecar: SidecarName) -> None:
+        await self._redis().delete(_SIGNED_OUT_KEY.format(sidecar=sidecar))
+
+    async def held_back(self, sidecar: SidecarName) -> bool:
+        """Codex cannot take work now: its limit is spent or nobody is signed in."""
+        if await self.until(sidecar) is not None:
+            return True
+        return bool(await self._redis().exists(_SIGNED_OUT_KEY.format(sidecar=sidecar)))
+
     async def hold(self, sidecar: SidecarName, chat_id: int) -> None:
         await self._redis().sadd(_WAITING_KEY.format(sidecar=sidecar), chat_id)
 
     async def released(self) -> list[tuple[SidecarName, int]]:
-        """Chats held by a limit that has now passed. Each stays held until
+        """Chats held by a limit that has now passed, on a signed-in sidecar. Each stays held until
         `let_go`, so one that fails to go out is tried again."""
         chats: list[tuple[SidecarName, int]] = []
         for sidecar in SidecarName:
-            if await self.until(sidecar) is not None:
+            if await self.held_back(sidecar):
                 continue
             members = await self._redis().smembers(_WAITING_KEY.format(sidecar=sidecar))
             chats += [(sidecar, int(chat_id)) for chat_id in members]

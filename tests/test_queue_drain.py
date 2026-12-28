@@ -50,7 +50,7 @@ class _Parts:
         self.users = create_autospec(UserService, instance=True)
         self.users.get.return_value = User(id=3, role=UserRole.ADMIN, email="owner@example.com")
         self.limits = create_autospec(UsageLimits, instance=True)
-        self.limits.until.return_value = RESET if limited else None
+        self.limits.held_back.return_value = limited
         self.limit_hit = AsyncMock(return_value=RESET)
         self.drain = QueueDrain(
             self.queue,
@@ -164,6 +164,9 @@ async def test_a_job_the_worker_refused_gives_the_turn_slot_back(
 
     assert await parts.drain.send_next(CHAT_ID) is SendOutcome.REFUSED
     release.assert_awaited_once_with(TURN_ID)
+    # The turn never reached Codex: it goes, and the message returns to its place.
+    parts.turns.discard_unsent.assert_awaited_once_with(parts.session, TURN_ID)
+    parts.queue.put_back.assert_awaited_once()
 
 
 async def test_a_spent_codex_limit_holds_the_queue_until_it_resets() -> None:
