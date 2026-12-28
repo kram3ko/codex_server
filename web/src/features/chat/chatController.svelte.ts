@@ -46,7 +46,7 @@ export function createChatController() {
   let scrollIntent = $state<ScrollIntent>({ seq: 0, target: "bottom" });
 
   const directory = new ChatDirectory();
-  const activity = new ChatActivity();
+  const activity = new ChatActivity(chatClient);
   const composerDrafts = new ComposerDrafts((value) => {
     const reactive = $state(value);
     return reactive;
@@ -115,8 +115,9 @@ export function createChatController() {
     if (!silent) loading = true;
     error = "";
     try {
-      await directory.load();
-      activity.sync(directory.chats);
+      const chats = await activity.sync(directory.load());
+      if (!chats) return;
+      directory.chats = chats;
       if (!selected && directory.first) await selectChat(directory.first);
     } catch (exc) {
       error = messageOf(exc, "Failed to load chats");
@@ -261,7 +262,7 @@ export function createChatController() {
       live.restore(draft);
       busy = true;
       requestScroll("stream");
-      activity.busy.add(chat.id);
+      activity.started(chat.id);
       void resumeTurn(chat, signal, draft);
       return;
     }
@@ -293,7 +294,7 @@ export function createChatController() {
       history.append(local.placeholder(chat.id, clientId));
       live.begin(clientId);
       busy = true;
-      activity.busy.add(chat.id);
+      activity.started(chat.id);
       requestScroll("stream");
     }
 
@@ -307,7 +308,7 @@ export function createChatController() {
 
     function finish() {
       liveDrafts.delete(chat.id);
-      activity.shown(chat.id, turnId);
+      activity.shown(chat.id, at.serverTurnId ?? turnId);
       release();
       followServerTurn();
     }
@@ -335,12 +336,15 @@ export function createChatController() {
     }
 
     try {
-      await readTurn(chatClient.tailTurn(tailRequest(chat.id, at), { signal }), signal, at, handle);
+      const stream = chatClient.tailTurn(tailRequest(chat.id, at), { signal });
+      if (await readTurn(stream, signal, at, handle)) return;
     } catch {
-      if (signal.aborted) return;
-      history.dropClient(clientId);
-      release();
+      // A dropped tail may have missed the terminal event.
     }
+    if (signal.aborted) return;
+    history.dropClient(clientId);
+    release();
+    void loadChats(true);
   }
 
   async function loadOlderMessages() {
@@ -430,7 +434,7 @@ export function createChatController() {
     history.loadingOlder = false;
     busy = true;
     const chatAtSend = selected;
-    if (chatAtSend) activity.busy.add(chatAtSend.id);
+    if (chatAtSend) activity.started(chatAtSend.id);
     error = "";
     const clientId = randomUuid();
     const chatId = selected?.id ?? NO_CHAT_YET;

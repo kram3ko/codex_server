@@ -1,6 +1,45 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
+test("late chat snapshots cannot revive a finished turn or erase a new one", async () => {
+  const { ChatActivity } = await import("../src/features/chat/chatActivity.svelte.ts");
+  const activity = new ChatActivity({
+    async *streamChatActivity() {
+      yield { chatId: 23n, kind: { case: "turnEnded", value: { turnId: 10n } } };
+      yield { chatId: 30n, kind: { case: "turnStarted", value: { turnId: 12n } } };
+    }
+  });
+  const old = [{ id: 23n, activeTurnId: 10n }, { id: 30n }, { id: 42n, activeTurnId: 11n }];
+  await activity.sync(Promise.resolve(old.slice(0, 1)));
+  const response = Promise.withResolvers();
+  const pending = activity.sync(response.promise);
+  const events = activity.follow(assert.fail, (id) => {
+    if (id === 30n) response.resolve(old);
+  });
+  await pending;
+  activity.shown(30n, 9n);
+  assert.equal(activity.busy.has(23n), false);
+  assert.equal(activity.turnOf(30n), 12n);
+  assert.equal(activity.busy.has(42n), true);
+  activity.stop();
+  await events;
+});
+
+test("activity reconnects and refreshes after a clean EOF", { timeout: 4000 }, async () => {
+  const { ChatActivity } = await import("../src/features/chat/chatActivity.svelte.ts");
+  let connections = 0;
+  let refreshes = 0;
+  const activity = new ChatActivity({
+    async *streamChatActivity() {
+      if (++connections === 1) return;
+      yield { chatId: 23n, kind: { case: "turnEnded", value: { turnId: 10n } } };
+    }
+  });
+  await activity.follow(() => refreshes++, () => activity.stop());
+  assert.equal(connections, 2);
+  assert.equal(refreshes, 1);
+});
+
 test("switching chats while typing discards old completions, even on return", async () => {
   const { ChatView } = await import("../src/features/chat/liveTurn.ts");
   const view = new ChatView();

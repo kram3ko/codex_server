@@ -19,9 +19,9 @@ export class ChatDirectory {
     return this.chats[0] ?? null;
   }
 
-  async load(): Promise<void> {
+  async load(): Promise<Chat[]> {
     const response = await chatClient.listChats({ pagination: { limit: CHAT_LIST_LIMIT } });
-    this.chats = [...response.chats];
+    return [...response.chats];
   }
 
   async create(title: string): Promise<Chat> {
