@@ -33,7 +33,9 @@ _WORKER_HEARTBEAT_TTL_S = 90
 
 
 def _build_broker() -> RedisStreamBroker:
-    return RedisStreamBroker(url=settings.REDIS_URL)
+    return RedisStreamBroker(
+        url=settings.REDIS_URL, socket_timeout=settings.REDIS_SOCKET_TIMEOUT_SECONDS
+    )
 
 
 broker = _build_broker()

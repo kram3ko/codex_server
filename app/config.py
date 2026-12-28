@@ -81,6 +81,9 @@ class Settings(BaseSettings):
 
     # --- Redis ---
     REDIS_URL: str = "redis://localhost:6379/0"
+    # Above every blocking read (turn stream tails, pub/sub waits); redis-py 8
+    # would otherwise cut them at its own 5 s default.
+    REDIS_SOCKET_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
     REDIS_PASSWORD: str = ""
 
     # One UploadOnce message as it arrives: over JSON the file is base64, a

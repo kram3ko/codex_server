@@ -24,4 +24,5 @@ def build_cache(*, decode_responses: bool = True) -> Redis:
         password=settings.REDIS_PASSWORD or None,
         decode_responses=decode_responses,
         health_check_interval=30,
+        socket_timeout=settings.REDIS_SOCKET_TIMEOUT_SECONDS,
     )

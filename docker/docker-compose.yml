@@ -197,6 +197,7 @@ services:
 
   redis:
     image: redis:alpine
+    pull_policy: always
     container_name: codex-redis
     restart: always
     command:
