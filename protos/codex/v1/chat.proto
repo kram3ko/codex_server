@@ -34,6 +34,8 @@ message Chat {
   optional google.protobuf.Timestamp pinned_at = 10;
   // An archived chat is listed only when archived chats are asked for.
   optional google.protobuf.Timestamp archived_at = 11;
+  // The project folder the chat's Codex works in; absent means Codex Server itself.
+  optional string project = 12;
 }
 
 message ListChatsRequest {
@@ -45,6 +47,18 @@ message ListChatsRequest {
 message SetChatPinnedRequest {
   int64 chat_id = 1;
   bool pinned = 2;
+}
+
+message ListProjectsRequest {}
+
+message ListProjectsResponse {
+  repeated string projects = 1;
+}
+
+message SetChatProjectRequest {
+  int64 chat_id = 1;
+  // One of ListProjects; absent puts the chat back on Codex Server.
+  optional string project = 2;
 }
 
 message SetChatArchivedRequest {
@@ -346,6 +360,9 @@ service ChatService {
   rpc DeleteChat(DeleteChatRequest) returns (Empty);
   rpc SetChatPinned(SetChatPinnedRequest) returns (Chat);
   rpc SetChatArchived(SetChatArchivedRequest) returns (Chat);
+  // Projects are for admins: a guest's Codex has none.
+  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
+  rpc SetChatProject(SetChatProjectRequest) returns (Chat);
   rpc SearchChats(SearchChatsRequest) returns (SearchChatsResponse);
   rpc ForkChat(ForkChatRequest) returns (Chat);
   rpc RevertChat(RevertChatRequest) returns (RevertChatResponse);

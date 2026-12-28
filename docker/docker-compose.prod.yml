@@ -21,6 +21,7 @@ services:
     volumes:
       - codex_admin_home:/home/codex/.codex
       - codex_generated_images:/home/codex/.codex/generated_images
+      - ../docker/codex/AGENTS-admin.md:/home/codex/.codex/AGENTS.md:ro
       - codex_workspace:/home/codex/workspace
       - integration_runtime:/home/codex/.ssh
     tmpfs:

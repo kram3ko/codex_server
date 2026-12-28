@@ -107,6 +107,19 @@ class ChatRPC(ChatProtocol):
         return await manage.set_archived(await require_user(ctx), request.chat_id, request.archived)
 
     @override
+    async def list_projects(
+        self, request: chat_pb2.ListProjectsRequest, ctx: RequestContext
+    ) -> chat_pb2.ListProjectsResponse:
+        return await manage.list_projects(await require_user(ctx))
+
+    @override
+    async def set_chat_project(
+        self, request: chat_pb2.SetChatProjectRequest, ctx: RequestContext
+    ) -> chat_pb2.Chat:
+        project = request.project if request.HasField("project") else None
+        return await manage.set_project(await require_user(ctx), request.chat_id, project)
+
+    @override
     async def search_chats(
         self, request: chat_pb2.SearchChatsRequest, ctx: RequestContext
     ) -> chat_pb2.SearchChatsResponse:

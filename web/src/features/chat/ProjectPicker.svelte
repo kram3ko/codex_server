@@ -1,0 +1,103 @@
+<script lang="ts">
+  import { Popover } from "bits-ui";
+  import { Check, FolderGit2 } from "lucide-svelte";
+
+  import type { Chat } from "../../gen/codex/v1/chat_pb";
+  import { chatClient } from "../../shared/lib/clients";
+
+  const HOME = "Codex Server";
+
+  let { chat, onpick }: { chat: Chat; onpick: (chat: Chat, project: string | null) => void } = $props();
+
+  let open = $state(false);
+  let projects = $state<string[] | null>(null);
+  let query = $state("");
+  let error = $state("");
+
+  const shown = $derived(
+    (projects ?? []).filter((name) => name.toLowerCase().includes(query.trim().toLowerCase()))
+  );
+
+  // The folders are read through Codex, so they are fetched when first opened.
+  async function load() {
+    query = "";
+    if (projects) return;
+    error = "";
+    try {
+      projects = [...(await chatClient.listProjects({})).projects];
+    } catch (exc) {
+      error = exc instanceof Error ? exc.message : "Projects are unavailable";
+    }
+  }
+
+  function pick(project: string | null) {
+    open = false;
+    if ((chat.project ?? null) !== project) onpick(chat, project);
+  }
+</script>
+
+<Popover.Root bind:open onOpenChange={(next) => next && void load()}>
+  <Popover.Trigger class="project-trigger" title="The project Codex works in">
+    <FolderGit2 size={15} class="shrink-0" />
+    <span class="truncate">{chat.project ?? HOME}</span>
+  </Popover.Trigger>
+  <Popover.Portal>
+    <Popover.Content class="popover projects" align="end" sideOffset={4}>
+      <input class="project-search" placeholder="Find a project" bind:value={query} />
+      {#if error}
+        <p class="px-2 py-1.5 text-sm text-[var(--color-danger)]">{error}</p>
+      {/if}
+      <ul>
+        <li>
+          <button class="popover-item w-full" type="button" onclick={() => pick(null)}>
+            <Check size={14} class={chat.project ? "invisible shrink-0" : "shrink-0"} />
+            <span class="truncate">{HOME}</span>
+          </button>
+        </li>
+        {#each shown as name (name)}
+          <li>
+            <button class="popover-item w-full" type="button" onclick={() => pick(name)}>
+              <Check size={14} class={chat.project === name ? "shrink-0" : "invisible shrink-0"} />
+              <span class="truncate">{name}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if !projects && !error}
+        <p class="px-2 py-1.5 text-sm text-[var(--color-text-muted)]">Loading…</p>
+      {/if}
+    </Popover.Content>
+  </Popover.Portal>
+</Popover.Root>
+
+<style>
+  :global(.project-trigger) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    max-width: 11rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--color-text-muted);
+  }
+  :global(.project-trigger:hover) {
+    color: var(--color-text);
+    background: var(--color-surface);
+  }
+  :global(.popover.projects) {
+    width: min(18rem, calc(100vw - 16px));
+    max-height: min(24rem, 70dvh);
+    overflow-y: auto;
+  }
+  .project-search {
+    width: 100%;
+    margin-bottom: 0.25rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--color-border);
+    background: transparent;
+    font-size: 0.875rem;
+  }
+</style>

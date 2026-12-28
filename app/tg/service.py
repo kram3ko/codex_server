@@ -21,14 +21,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import settings
 from app.db.base import SessionLocal
 from app.services.cache.default import cache
+from app.services.chats.default import chat_service
 from app.services.integrations.default import integration_service
 from app.services.integrations.runtime import materialize
 from app.services.integrations.schemas import IntegrationKind, TelegramOptions
+from app.services.projects.default import projects
 from app.services.stt.default import stt_service
 from app.tg.albums import AlbumCollector
 from app.tg.dedupe import UpdateDeduper
 from app.tg.handlers import TGHandlers
 from app.tg.polling import PollingMode
+from app.tg.projects import PAGE_PREFIX, PICK_PREFIX, TGProjectPicker
 from app.tg.registration import register_webhook
 from app.tg.registry import ChatRegistry, membership_changed
 from app.tg.sessions import ChatSessionStore
@@ -50,6 +53,7 @@ class TGBotService:
         self._stt = stt_service
         self._runner = TurnRunner(self._sessions, self._stt)
         self._handlers = self._build_handlers()
+        self._projects = TGProjectPicker(self._sessions, projects, chat_service)
         self._settings_task: asyncio.Task | None = None
         self._revision: str | None = None
         self._runtime_revision: str | None = None
@@ -108,6 +112,7 @@ class TGBotService:
         self._sessions = ChatSessionStore()
         self._runner = TurnRunner(self._sessions, self._stt)
         self._handlers = self._build_handlers()
+        self._projects = TGProjectPicker(self._sessions, projects, chat_service)
         token = webhook_secret = webhook_url = ""
         admin_ids: set[int] = set()
         enabled = row is not None and row.enabled
@@ -254,6 +259,7 @@ class TGBotService:
             admin_commands = [
                 *base_commands,
                 BotCommand(command="codex_usage", description="Codex ліміти"),
+                BotCommand(command="project", description="Проект цього чату"),
             ]
             for admin_id in settings.TG_ADMIN_USER_IDS:
                 await self._bot.set_my_commands(
@@ -289,7 +295,12 @@ class TGBotService:
         dispatcher.message.register(self._handlers.on_reset, Command("reset"))
         dispatcher.message.register(self._handlers.on_stop, Command("stop"))
         dispatcher.message.register(self._handlers.on_codex_usage, Command("codex_usage"))
+        dispatcher.message.register(self._projects.on_command, Command("project"))
         dispatcher.message.register(self._handlers.on_incoming, incoming_filter)
+        dispatcher.callback_query.register(
+            self._projects.on_callback,
+            F.data.startswith(PICK_PREFIX) | F.data.startswith(PAGE_PREFIX),
+        )
         dispatcher.callback_query.register(self._handlers.on_callback, F.data)
         return dispatcher
 

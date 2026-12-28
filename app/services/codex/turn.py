@@ -292,7 +292,11 @@ class CodexTurnSession:
         thread_id: str,
         input_payload: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        params: dict[str, Any] = {"threadId": thread_id, "input": input_payload}
+        params: dict[str, Any] = {
+            "threadId": thread_id,
+            "input": input_payload,
+            "cwd": self._threads.cwd,
+        }
         if self._model:
             params["model"] = self._model
         if self._reasoning_effort:

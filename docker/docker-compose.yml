@@ -24,6 +24,7 @@ services:
       CODEX_WS_AUDIENCE: codex-cli-admin
     volumes:
       - ../.codex:/home/codex/.codex:rw
+      - ../docker/codex/AGENTS-admin.md:/home/codex/.codex/AGENTS.md:ro
       - /var/run/docker.sock:/var/run/docker.sock
       - ..:/home/codex/workspace:rw
       - integration_runtime:/home/codex/.ssh

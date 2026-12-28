@@ -247,6 +247,9 @@
                   <Loader2 size={14} class="shrink-0 animate-spin text-[var(--color-accent)]" />
                 {/if}
                 <span class="truncate text-sm">{titleOf(chat)}</span>
+                {#if chat.project}
+                  <span class="project-tag" title="Works in {chat.project}">{chat.project}</span>
+                {/if}
               </button>
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger class="row-menu icon-btn" title="Chat actions">
@@ -370,6 +373,19 @@
     color: var(--color-text-muted);
   }
 
+  .project-tag {
+    flex-shrink: 0;
+    max-width: 6.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 0.375rem;
+    border-radius: 0.375rem;
+    background: var(--color-accent-soft);
+    color: var(--color-text-muted);
+    font-size: 0.6875rem;
+    line-height: 1.125rem;
+  }
   .chat-row {
     display: flex;
     align-items: center;

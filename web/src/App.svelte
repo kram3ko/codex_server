@@ -138,6 +138,6 @@
       <AdminPanel />
     {/if}
     {/snippet}
-    <Chat {navigation} {account} {canCall} title={route === "notes" ? "Notes" : route === "admin" ? "Settings" : undefined} content={route === "chat" ? undefined : workspaceContent} onopenchat={() => navigate("chat")} />
+    <Chat {navigation} {account} {canCall} {isAdmin} title={route === "notes" ? "Notes" : route === "admin" ? "Settings" : undefined} content={route === "chat" ? undefined : workspaceContent} onopenchat={() => navigate("chat")} />
   </div>
 {/if}

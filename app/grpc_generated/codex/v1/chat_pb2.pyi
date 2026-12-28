@@ -47,7 +47,7 @@ PLAN_STEP_STATUS_IN_PROGRESS: PlanStepStatus
 PLAN_STEP_STATUS_COMPLETED: PlanStepStatus
 
 class Chat(_message.Message):
-    __slots__ = ("id", "user_id", "source", "tg_chat_id", "codex_thread_id", "title", "created_at", "last_msg_at", "active_turn_id", "pinned_at", "archived_at")
+    __slots__ = ("id", "user_id", "source", "tg_chat_id", "codex_thread_id", "title", "created_at", "last_msg_at", "active_turn_id", "pinned_at", "archived_at", "project")
     ID_FIELD_NUMBER: _ClassVar[int]
     USER_ID_FIELD_NUMBER: _ClassVar[int]
     SOURCE_FIELD_NUMBER: _ClassVar[int]
@@ -59,6 +59,7 @@ class Chat(_message.Message):
     ACTIVE_TURN_ID_FIELD_NUMBER: _ClassVar[int]
     PINNED_AT_FIELD_NUMBER: _ClassVar[int]
     ARCHIVED_AT_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
     id: int
     user_id: int
     source: ChatSource
@@ -70,7 +71,8 @@ class Chat(_message.Message):
     active_turn_id: int
     pinned_at: _timestamp_pb2.Timestamp
     archived_at: _timestamp_pb2.Timestamp
-    def __init__(self, id: _Optional[int] = ..., user_id: _Optional[int] = ..., source: _Optional[_Union[ChatSource, str]] = ..., tg_chat_id: _Optional[int] = ..., codex_thread_id: _Optional[str] = ..., title: _Optional[str] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_msg_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., active_turn_id: _Optional[int] = ..., pinned_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., archived_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    project: str
+    def __init__(self, id: _Optional[int] = ..., user_id: _Optional[int] = ..., source: _Optional[_Union[ChatSource, str]] = ..., tg_chat_id: _Optional[int] = ..., codex_thread_id: _Optional[str] = ..., title: _Optional[str] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_msg_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., active_turn_id: _Optional[int] = ..., pinned_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., archived_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., project: _Optional[str] = ...) -> None: ...
 
 class ListChatsRequest(_message.Message):
     __slots__ = ("pagination", "archived")
@@ -87,6 +89,24 @@ class SetChatPinnedRequest(_message.Message):
     chat_id: int
     pinned: bool
     def __init__(self, chat_id: _Optional[int] = ..., pinned: _Optional[bool] = ...) -> None: ...
+
+class ListProjectsRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListProjectsResponse(_message.Message):
+    __slots__ = ("projects",)
+    PROJECTS_FIELD_NUMBER: _ClassVar[int]
+    projects: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, projects: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class SetChatProjectRequest(_message.Message):
+    __slots__ = ("chat_id", "project")
+    CHAT_ID_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    chat_id: int
+    project: str
+    def __init__(self, chat_id: _Optional[int] = ..., project: _Optional[str] = ...) -> None: ...
 
 class SetChatArchivedRequest(_message.Message):
     __slots__ = ("chat_id", "archived")

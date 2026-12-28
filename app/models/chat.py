@@ -63,3 +63,5 @@ class Chat(Base):
     )
     pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A folder under CODEX_PROJECTS_DIR; none means Codex Server itself.
+    project: Mapped[str | None] = mapped_column(String(255), nullable=True)

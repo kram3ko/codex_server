@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file codex/v1/chat.proto.
  */
 export const file_codex_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2RleC92MS9jaGF0LnByb3RvEghjb2RleC52MSLaAwoEQ2hhdBIKCgJpZBgBIAEoAxIPCgd1c2VyX2lkGAIgASgDEiQKBnNvdXJjZRgDIAEoDjIULmNvZGV4LnYxLkNoYXRTb3VyY2USFwoKdGdfY2hhdF9pZBgEIAEoA0gAiAEBEhwKD2NvZGV4X3RocmVhZF9pZBgFIAEoCUgBiAEBEhIKBXRpdGxlGAYgASgJSAKIAQESLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLbGFzdF9tc2dfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKDmFjdGl2ZV90dXJuX2lkGAkgASgDSAOIAQESMgoJcGlubmVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgEiAEBEjQKC2FyY2hpdmVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgFiAEBQg0KC190Z19jaGF0X2lkQhIKEF9jb2RleF90aHJlYWRfaWRCCAoGX3RpdGxlQhEKD19hY3RpdmVfdHVybl9pZEIMCgpfcGlubmVkX2F0Qg4KDF9hcmNoaXZlZF9hdCJOChBMaXN0Q2hhdHNSZXF1ZXN0EigKCnBhZ2luYXRpb24YASABKAsyFC5jb2RleC52MS5QYWdpbmF0aW9uEhAKCGFyY2hpdmVkGAIgASgIIjcKFFNldENoYXRQaW5uZWRSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAMSDgoGcGlubmVkGAIgASgIIjsKFlNldENoYXRBcmNoaXZlZFJlcXVlc3QSDwoHY2hhdF9pZBgBIAEoAxIQCghhcmNoaXZlZBgCIAEoCCJNChJTZWFyY2hDaGF0c1JlcXVlc3QSDQoFcXVlcnkYASABKAkSKAoKcGFnaW5hdGlvbhgCIAEoCzIULmNvZGV4LnYxLlBhZ2luYXRpb24iUgoNQ2hhdFNlYXJjaEhpdBIcCgRjaGF0GAEgASgLMg4uY29kZXgudjEuQ2hhdBISCgptZXNzYWdlX2lkGAIgASgDEg8KB3NuaXBwZXQYAyABKAkiPAoTU2VhcmNoQ2hhdHNSZXNwb25zZRIlCgRoaXRzGAEgAygLMhcuY29kZXgudjEuQ2hhdFNlYXJjaEhpdCI2Cg9Gb3JrQ2hhdFJlcXVlc3QSDwoHY2hhdF9pZBgBIAEoAxISCgptZXNzYWdlX2lkGAIgASgDIjgKEVJldmVydENoYXRSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAMSEgoKbWVzc2FnZV9pZBgCIAEoAyJQChJSZXZlcnRDaGF0UmVzcG9uc2USDAoEdGV4dBgBIAEoCRISCgp1cGxvYWRfaWRzGAIgAygDEhgKEGF1ZGlvX3VwbG9hZF9pZHMYAyADKAMiMgoRTGlzdENoYXRzUmVzcG9uc2USHQoFY2hhdHMYASADKAsyDi5jb2RleC52MS5DaGF0IjEKEUNyZWF0ZUNoYXRSZXF1ZXN0EhIKBXRpdGxlGAEgASgJSACIAQFCCAoGX3RpdGxlIiEKDkdldENoYXRSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAMiMwoRUmVuYW1lQ2hhdFJlcXVlc3QSDwoHY2hhdF9pZBgBIAEoAxINCgV0aXRsZRgCIAEoCSIkChFEZWxldGVDaGF0UmVxdWVzdBIPCgdjaGF0X2lkGAEgASgDIp8BCg5SdW5UdXJuUmVxdWVzdBIUCgdjaGF0X2lkGAEgASgDSACIAQESDAoEdGV4dBgCIAEoCRISCgp1cGxvYWRfaWRzGAMgAygDEhEKCWNsaWVudF9pZBgEIAEoCRIrCgZyZXZpZXcYBSABKAsyFi5jb2RleC52MS5SZXZpZXdUYXJnZXRIAYgBAUIKCghfY2hhdF9pZEIJCgdfcmV2aWV3ImUKDFJldmlld1RhcmdldBIiCgRraW5kGAEgASgOMhQuY29kZXgudjEuUmV2aWV3S2luZBIOCgZicmFuY2gYAiABKAkSCwoDc2hhGAMgASgJEhQKDGluc3RydWN0aW9ucxgEIAEoCSL7AwoJQ2hhdEV2ZW50EiUKBXRva2VuGAEgASgLMhQuY29kZXgudjEuVG9rZW5FdmVudEgAEiwKCXRvb2xfY2FsbBgCIAEoCzIXLmNvZGV4LnYxLlRvb2xDYWxsRXZlbnRIABIwCgt0b29sX3Jlc3VsdBgDIAEoCzIZLmNvZGV4LnYxLlRvb2xSZXN1bHRFdmVudEgAEiMKBGRvbmUYBCABKAsyEy5jb2RleC52MS5Eb25lRXZlbnRIABIlCgVlcnJvchgFIAEoCzIULmNvZGV4LnYxLkVycm9yRXZlbnRIABIyCgx0dXJuX3N0YXJ0ZWQYByABKAsyGi5jb2RleC52MS5UdXJuU3RhcnRlZEV2ZW50SAASLQoJcmVhc29uaW5nGAggASgLMhguY29kZXgudjEuUmVhc29uaW5nRXZlbnRIABIjCgRwbGFuGAkgASgLMhMuY29kZXgudjEuUGxhbkV2ZW50SAASJwoGb3V0cHV0GAogASgLMhUuY29kZXgudjEuT3V0cHV0RXZlbnRIABIjCgRkaWZmGAsgASgLMhMuY29kZXgudjEuRGlmZkV2ZW50SAASKwoIcXVlc3Rpb24YDCABKAsyFy5jb2RleC52MS5RdWVzdGlvbkV2ZW50SAASEAoIZXZlbnRfaWQYBiABKAlCBgoEa2luZCIjChBUdXJuU3RhcnRlZEV2ZW50Eg8KB3R1cm5faWQYASABKAMiGwoKVG9rZW5FdmVudBINCgVkZWx0YRgBIAEoCSJECg1Ub29sQ2FsbEV2ZW50EgwKBG5hbWUYASABKAkSJQoEYXJncxgCIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiOwoKQXR0YWNobWVudBIMCgRraW5kGAEgASgJEg4KBnNvdXJjZRgCIAEoCRIPCgdjYXB0aW9uGAMgASgJIjgKCVRvb2xFcnJvchIPCgdtZXNzYWdlGAEgASgJEhEKBGNvZGUYAiABKAlIAIgBAUIHCgVfY29kZSIfCg5SZWFzb25pbmdFdmVudBINCgVkZWx0YRgBIAEoCSJCCghQbGFuU3RlcBIMCgRzdGVwGAEgASgJEigKBnN0YXR1cxgCIAEoDjIYLmNvZGV4LnYxLlBsYW5TdGVwU3RhdHVzIkMKCVBsYW5FdmVudBIhCgVzdGVwcxgBIAMoCzISLmNvZGV4LnYxLlBsYW5TdGVwEhMKC2V4cGxhbmF0aW9uGAIgASgJIjAKC091dHB1dEV2ZW50Eg0KBWRlbHRhGAEgASgJEhIKCmNvbW1hbmRfaWQYAiABKAkiLAoJRGlmZkV2ZW50EgwKBGRpZmYYASABKAkSEQoJdHJ1bmNhdGVkGAIgASgIIi8KDUFnZW50UXVlc3Rpb24SDQoFdGl0bGUYASABKAkSDwoHb3B0aW9ucxgCIAMoCSI7Cg1RdWVzdGlvbkV2ZW50EioKCXF1ZXN0aW9ucxgBIAMoCzIXLmNvZGV4LnYxLkFnZW50UXVlc3Rpb24iiwEKD1Rvb2xSZXN1bHRFdmVudBIMCgRuYW1lGAEgASgJEgwKBHRleHQYAiABKAkSKQoLYXR0YWNobWVudHMYAyADKAsyFC5jb2RleC52MS5BdHRhY2htZW50EicKBWVycm9yGAQgASgLMhMuY29kZXgudjEuVG9vbEVycm9ySACIAQFCCAoGX2Vycm9yIm4KCURvbmVFdmVudBIPCgdjaGF0X2lkGAEgASgDEhIKCmZpbmFsX3RleHQYAiABKAkSIgoHbWVzc2FnZRgDIAEoCzIRLmNvZGV4LnYxLk1lc3NhZ2USGAoQc3RlZXJlZF9mYWxsYmFjaxgEIAEoCCI6CgpFcnJvckV2ZW50EgwKBGNvZGUYASABKAkSEwoGZGV0YWlsGAIgASgJSACIAQFCCQoHX2RldGFpbCInChRJbnRlcnJ1cHRUdXJuUmVxdWVzdBIPCgdjaGF0X2lkGAEgASgDIhcKFUludGVycnVwdFR1cm5SZXNwb25zZSJWCg9UYWlsVHVyblJlcXVlc3QSDwoHY2hhdF9pZBgBIAEoAxIQCghhZnRlcl9pZBgCIAEoCRIUCgd0dXJuX2lkGAMgASgDSACIAQFCCgoIX3R1cm5faWQiMQoQU3RlZXJUdXJuUmVxdWVzdBIPCgdjaGF0X2lkGAEgASgDEgwKBHRleHQYAiABKAkiJQoRU3RlZXJUdXJuUmVzcG9uc2USEAoIYWNjZXB0ZWQYASABKAgiGwoZU3RyZWFtQ2hhdEFjdGl2aXR5UmVxdWVzdCIiCg9DaGF0VHVyblN0YXJ0ZWQSDwoHdHVybl9pZBgBIAEoAyIgCg1DaGF0VHVybkVuZGVkEg8KB3R1cm5faWQYASABKAMijgEKEUNoYXRBY3Rpdml0eUV2ZW50Eg8KB2NoYXRfaWQYASABKAMSMQoMdHVybl9zdGFydGVkGAIgASgLMhkuY29kZXgudjEuQ2hhdFR1cm5TdGFydGVkSAASLQoKdHVybl9lbmRlZBgDIAEoCzIXLmNvZGV4LnYxLkNoYXRUdXJuRW5kZWRIAEIGCgRraW5kIhkKF1N0cmVhbUNvZGV4VXNhZ2VSZXF1ZXN0IhoKGFJlZnJlc2hDb2RleFVzYWdlUmVxdWVzdCJ9CgtVc2FnZVdpbmRvdxIUCgx1c2VkX3BlcmNlbnQYASABKAESFgoOd2luZG93X21pbnV0ZXMYAiABKAUSMgoJcmVzZXRzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBQgwKCl9yZXNldHNfYXQiqAEKCkNvZGV4VXNhZ2USFgoJcGxhbl90eXBlGAEgASgJSACIAQESKwoHcHJpbWFyeRgCIAEoCzIVLmNvZGV4LnYxLlVzYWdlV2luZG93SAGIAQESLQoJc2Vjb25kYXJ5GAMgASgLMhUuY29kZXgudjEuVXNhZ2VXaW5kb3dIAogBAUIMCgpfcGxhbl90eXBlQgoKCF9wcmltYXJ5QgwKCl9zZWNvbmRhcnkqWAoKQ2hhdFNvdXJjZRIbChdDSEFUX1NPVVJDRV9VTlNQRUNJRklFRBAAEhMKD0NIQVRfU09VUkNFX1dFQhABEhgKFENIQVRfU09VUkNFX1RFTEVHUkFNEAIqkwEKClJldmlld0tpbmQSGwoXUkVWSUVXX0tJTkRfVU5TUEVDSUZJRUQQABIbChdSRVZJRVdfS0lORF9VTkNPTU1JVFRFRBABEhsKF1JFVklFV19LSU5EX0JBU0VfQlJBTkNIEAISFgoSUkVWSUVXX0tJTkRfQ09NTUlUEAMSFgoSUkVWSUVXX0tJTkRfQ1VTVE9NEAQqkgEKDlBsYW5TdGVwU3RhdHVzEiAKHFBMQU5fU1RFUF9TVEFUVVNfVU5TUEVDSUZJRUQQABIcChhQTEFOX1NURVBfU1RBVFVTX1BFTkRJTkcQARIgChxQTEFOX1NURVBfU1RBVFVTX0lOX1BST0dSRVNTEAISHgoaUExBTl9TVEVQX1NUQVRVU19DT01QTEVURUQQAzKWCQoLQ2hhdFNlcnZpY2USRAoJTGlzdENoYXRzEhouY29kZXgudjEuTGlzdENoYXRzUmVxdWVzdBobLmNvZGV4LnYxLkxpc3RDaGF0c1Jlc3BvbnNlEjkKCkNyZWF0ZUNoYXQSGy5jb2RleC52MS5DcmVhdGVDaGF0UmVxdWVzdBoOLmNvZGV4LnYxLkNoYXQSMwoHR2V0Q2hhdBIYLmNvZGV4LnYxLkdldENoYXRSZXF1ZXN0Gg4uY29kZXgudjEuQ2hhdBI5CgpSZW5hbWVDaGF0EhsuY29kZXgudjEuUmVuYW1lQ2hhdFJlcXVlc3QaDi5jb2RleC52MS5DaGF0EjoKCkRlbGV0ZUNoYXQSGy5jb2RleC52MS5EZWxldGVDaGF0UmVxdWVzdBoPLmNvZGV4LnYxLkVtcHR5Ej8KDVNldENoYXRQaW5uZWQSHi5jb2RleC52MS5TZXRDaGF0UGlubmVkUmVxdWVzdBoOLmNvZGV4LnYxLkNoYXQSQwoPU2V0Q2hhdEFyY2hpdmVkEiAuY29kZXgudjEuU2V0Q2hhdEFyY2hpdmVkUmVxdWVzdBoOLmNvZGV4LnYxLkNoYXQSSgoLU2VhcmNoQ2hhdHMSHC5jb2RleC52MS5TZWFyY2hDaGF0c1JlcXVlc3QaHS5jb2RleC52MS5TZWFyY2hDaGF0c1Jlc3BvbnNlEjUKCEZvcmtDaGF0EhkuY29kZXgudjEuRm9ya0NoYXRSZXF1ZXN0Gg4uY29kZXgudjEuQ2hhdBJHCgpSZXZlcnRDaGF0EhsuY29kZXgudjEuUmV2ZXJ0Q2hhdFJlcXVlc3QaHC5jb2RleC52MS5SZXZlcnRDaGF0UmVzcG9uc2USOgoHUnVuVHVybhIYLmNvZGV4LnYxLlJ1blR1cm5SZXF1ZXN0GhMuY29kZXgudjEuQ2hhdEV2ZW50MAESPAoIVGFpbFR1cm4SGS5jb2RleC52MS5UYWlsVHVyblJlcXVlc3QaEy5jb2RleC52MS5DaGF0RXZlbnQwARJQCg1JbnRlcnJ1cHRUdXJuEh4uY29kZXgudjEuSW50ZXJydXB0VHVyblJlcXVlc3QaHy5jb2RleC52MS5JbnRlcnJ1cHRUdXJuUmVzcG9uc2USRAoJU3RlZXJUdXJuEhouY29kZXgudjEuU3RlZXJUdXJuUmVxdWVzdBobLmNvZGV4LnYxLlN0ZWVyVHVyblJlc3BvbnNlElgKElN0cmVhbUNoYXRBY3Rpdml0eRIjLmNvZGV4LnYxLlN0cmVhbUNoYXRBY3Rpdml0eVJlcXVlc3QaGy5jb2RleC52MS5DaGF0QWN0aXZpdHlFdmVudDABEk0KEFN0cmVhbUNvZGV4VXNhZ2USIS5jb2RleC52MS5TdHJlYW1Db2RleFVzYWdlUmVxdWVzdBoULmNvZGV4LnYxLkNvZGV4VXNhZ2UwARJNChFSZWZyZXNoQ29kZXhVc2FnZRIiLmNvZGV4LnYxLlJlZnJlc2hDb2RleFVzYWdlUmVxdWVzdBoULmNvZGV4LnYxLkNvZGV4VXNhZ2ViBnByb3RvMw", [file_google_protobuf_timestamp, file_google_protobuf_struct, file_codex_v1_common, file_codex_v1_message]);
+  fileDesc("ChNjb2RleC92MS9jaGF0LnByb3RvEghjb2RleC52MSL8AwoEQ2hhdBIKCgJpZBgBIAEoAxIPCgd1c2VyX2lkGAIgASgDEiQKBnNvdXJjZRgDIAEoDjIULmNvZGV4LnYxLkNoYXRTb3VyY2USFwoKdGdfY2hhdF9pZBgEIAEoA0gAiAEBEhwKD2NvZGV4X3RocmVhZF9pZBgFIAEoCUgBiAEBEhIKBXRpdGxlGAYgASgJSAKIAQESLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLbGFzdF9tc2dfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKDmFjdGl2ZV90dXJuX2lkGAkgASgDSAOIAQESMgoJcGlubmVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgEiAEBEjQKC2FyY2hpdmVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgFiAEBEhQKB3Byb2plY3QYDCABKAlIBogBAUINCgtfdGdfY2hhdF9pZEISChBfY29kZXhfdGhyZWFkX2lkQggKBl90aXRsZUIRCg9fYWN0aXZlX3R1cm5faWRCDAoKX3Bpbm5lZF9hdEIOCgxfYXJjaGl2ZWRfYXRCCgoIX3Byb2plY3QiTgoQTGlzdENoYXRzUmVxdWVzdBIoCgpwYWdpbmF0aW9uGAEgASgLMhQuY29kZXgudjEuUGFnaW5hdGlvbhIQCghhcmNoaXZlZBgCIAEoCCI3ChRTZXRDaGF0UGlubmVkUmVxdWVzdBIPCgdjaGF0X2lkGAEgASgDEg4KBnBpbm5lZBgCIAEoCCIVChNMaXN0UHJvamVjdHNSZXF1ZXN0IigKFExpc3RQcm9qZWN0c1Jlc3BvbnNlEhAKCHByb2plY3RzGAEgAygJIkoKFVNldENoYXRQcm9qZWN0UmVxdWVzdBIPCgdjaGF0X2lkGAEgASgDEhQKB3Byb2plY3QYAiABKAlIAIgBAUIKCghfcHJvamVjdCI7ChZTZXRDaGF0QXJjaGl2ZWRSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAMSEAoIYXJjaGl2ZWQYAiABKAgiTQoSU2VhcmNoQ2hhdHNSZXF1ZXN0Eg0KBXF1ZXJ5GAEgASgJEigKCnBhZ2luYXRpb24YAiABKAsyFC5jb2RleC52MS5QYWdpbmF0aW9uIlIKDUNoYXRTZWFyY2hIaXQSHAoEY2hhdBgBIAEoCzIOLmNvZGV4LnYxLkNoYXQSEgoKbWVzc2FnZV9pZBgCIAEoAxIPCgdzbmlwcGV0GAMgASgJIjwKE1NlYXJjaENoYXRzUmVzcG9uc2USJQoEaGl0cxgBIAMoCzIXLmNvZGV4LnYxLkNoYXRTZWFyY2hIaXQiNgoPRm9ya0NoYXRSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAMSEgoKbWVzc2FnZV9pZBgCIAEoAyI4ChFSZXZlcnRDaGF0UmVxdWVzdBIPCgdjaGF0X2lkGAEgASgDEhIKCm1lc3NhZ2VfaWQYAiABKAMiUAoSUmV2ZXJ0Q2hhdFJlc3BvbnNlEgwKBHRleHQYASABKAkSEgoKdXBsb2FkX2lkcxgCIAMoAxIYChBhdWRpb191cGxvYWRfaWRzGAMgAygDIjIKEUxpc3RDaGF0c1Jlc3BvbnNlEh0KBWNoYXRzGAEgAygLMg4uY29kZXgudjEuQ2hhdCIxChFDcmVhdGVDaGF0UmVxdWVzdBISCgV0aXRsZRgBIAEoCUgAiAEBQggKBl90aXRsZSIhCg5HZXRDaGF0UmVxdWVzdBIPCgdjaGF0X2lkGAEgASgDIjMKEVJlbmFtZUNoYXRSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAMSDQoFdGl0bGUYAiABKAkiJAoRRGVsZXRlQ2hhdFJlcXVlc3QSDwoHY2hhdF9pZBgBIAEoAyKfAQoOUnVuVHVyblJlcXVlc3QSFAoHY2hhdF9pZBgBIAEoA0gAiAEBEgwKBHRleHQYAiABKAkSEgoKdXBsb2FkX2lkcxgDIAMoAxIRCgljbGllbnRfaWQYBCABKAkSKwoGcmV2aWV3GAUgASgLMhYuY29kZXgudjEuUmV2aWV3VGFyZ2V0SAGIAQFCCgoIX2NoYXRfaWRCCQoHX3JldmlldyJlCgxSZXZpZXdUYXJnZXQSIgoEa2luZBgBIAEoDjIULmNvZGV4LnYxLlJldmlld0tpbmQSDgoGYnJhbmNoGAIgASgJEgsKA3NoYRgDIAEoCRIUCgxpbnN0cnVjdGlvbnMYBCABKAki+wMKCUNoYXRFdmVudBIlCgV0b2tlbhgBIAEoCzIULmNvZGV4LnYxLlRva2VuRXZlbnRIABIsCgl0b29sX2NhbGwYAiABKAsyFy5jb2RleC52MS5Ub29sQ2FsbEV2ZW50SAASMAoLdG9vbF9yZXN1bHQYAyABKAsyGS5jb2RleC52MS5Ub29sUmVzdWx0RXZlbnRIABIjCgRkb25lGAQgASgLMhMuY29kZXgudjEuRG9uZUV2ZW50SAASJQoFZXJyb3IYBSABKAsyFC5jb2RleC52MS5FcnJvckV2ZW50SAASMgoMdHVybl9zdGFydGVkGAcgASgLMhouY29kZXgudjEuVHVyblN0YXJ0ZWRFdmVudEgAEi0KCXJlYXNvbmluZxgIIAEoCzIYLmNvZGV4LnYxLlJlYXNvbmluZ0V2ZW50SAASIwoEcGxhbhgJIAEoCzITLmNvZGV4LnYxLlBsYW5FdmVudEgAEicKBm91dHB1dBgKIAEoCzIVLmNvZGV4LnYxLk91dHB1dEV2ZW50SAASIwoEZGlmZhgLIAEoCzITLmNvZGV4LnYxLkRpZmZFdmVudEgAEisKCHF1ZXN0aW9uGAwgASgLMhcuY29kZXgudjEuUXVlc3Rpb25FdmVudEgAEhAKCGV2ZW50X2lkGAYgASgJQgYKBGtpbmQiIwoQVHVyblN0YXJ0ZWRFdmVudBIPCgd0dXJuX2lkGAEgASgDIhsKClRva2VuRXZlbnQSDQoFZGVsdGEYASABKAkiRAoNVG9vbENhbGxFdmVudBIMCgRuYW1lGAEgASgJEiUKBGFyZ3MYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IjsKCkF0dGFjaG1lbnQSDAoEa2luZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSDwoHY2FwdGlvbhgDIAEoCSI4CglUb29sRXJyb3ISDwoHbWVzc2FnZRgBIAEoCRIRCgRjb2RlGAIgASgJSACIAQFCBwoFX2NvZGUiHwoOUmVhc29uaW5nRXZlbnQSDQoFZGVsdGEYASABKAkiQgoIUGxhblN0ZXASDAoEc3RlcBgBIAEoCRIoCgZzdGF0dXMYAiABKA4yGC5jb2RleC52MS5QbGFuU3RlcFN0YXR1cyJDCglQbGFuRXZlbnQSIQoFc3RlcHMYASADKAsyEi5jb2RleC52MS5QbGFuU3RlcBITCgtleHBsYW5hdGlvbhgCIAEoCSIwCgtPdXRwdXRFdmVudBINCgVkZWx0YRgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJIiwKCURpZmZFdmVudBIMCgRkaWZmGAEgASgJEhEKCXRydW5jYXRlZBgCIAEoCCIvCg1BZ2VudFF1ZXN0aW9uEg0KBXRpdGxlGAEgASgJEg8KB29wdGlvbnMYAiADKAkiOwoNUXVlc3Rpb25FdmVudBIqCglxdWVzdGlvbnMYASADKAsyFy5jb2RleC52MS5BZ2VudFF1ZXN0aW9uIosBCg9Ub29sUmVzdWx0RXZlbnQSDAoEbmFtZRgBIAEoCRIMCgR0ZXh0GAIgASgJEikKC2F0dGFjaG1lbnRzGAMgAygLMhQuY29kZXgudjEuQXR0YWNobWVudBInCgVlcnJvchgEIAEoCzITLmNvZGV4LnYxLlRvb2xFcnJvckgAiAEBQggKBl9lcnJvciJuCglEb25lRXZlbnQSDwoHY2hhdF9pZBgBIAEoAxISCgpmaW5hbF90ZXh0GAIgASgJEiIKB21lc3NhZ2UYAyABKAsyES5jb2RleC52MS5NZXNzYWdlEhgKEHN0ZWVyZWRfZmFsbGJhY2sYBCABKAgiOgoKRXJyb3JFdmVudBIMCgRjb2RlGAEgASgJEhMKBmRldGFpbBgCIAEoCUgAiAEBQgkKB19kZXRhaWwiJwoUSW50ZXJydXB0VHVyblJlcXVlc3QSDwoHY2hhdF9pZBgBIAEoAyIXChVJbnRlcnJ1cHRUdXJuUmVzcG9uc2UiVgoPVGFpbFR1cm5SZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAMSEAoIYWZ0ZXJfaWQYAiABKAkSFAoHdHVybl9pZBgDIAEoA0gAiAEBQgoKCF90dXJuX2lkIjEKEFN0ZWVyVHVyblJlcXVlc3QSDwoHY2hhdF9pZBgBIAEoAxIMCgR0ZXh0GAIgASgJIiUKEVN0ZWVyVHVyblJlc3BvbnNlEhAKCGFjY2VwdGVkGAEgASgIIhsKGVN0cmVhbUNoYXRBY3Rpdml0eVJlcXVlc3QiIgoPQ2hhdFR1cm5TdGFydGVkEg8KB3R1cm5faWQYASABKAMiIAoNQ2hhdFR1cm5FbmRlZBIPCgd0dXJuX2lkGAEgASgDIo4BChFDaGF0QWN0aXZpdHlFdmVudBIPCgdjaGF0X2lkGAEgASgDEjEKDHR1cm5fc3RhcnRlZBgCIAEoCzIZLmNvZGV4LnYxLkNoYXRUdXJuU3RhcnRlZEgAEi0KCnR1cm5fZW5kZWQYAyABKAsyFy5jb2RleC52MS5DaGF0VHVybkVuZGVkSABCBgoEa2luZCIZChdTdHJlYW1Db2RleFVzYWdlUmVxdWVzdCIaChhSZWZyZXNoQ29kZXhVc2FnZVJlcXVlc3QifQoLVXNhZ2VXaW5kb3cSFAoMdXNlZF9wZXJjZW50GAEgASgBEhYKDndpbmRvd19taW51dGVzGAIgASgFEjIKCXJlc2V0c19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAIgBAUIMCgpfcmVzZXRzX2F0IqgBCgpDb2RleFVzYWdlEhYKCXBsYW5fdHlwZRgBIAEoCUgAiAEBEisKB3ByaW1hcnkYAiABKAsyFS5jb2RleC52MS5Vc2FnZVdpbmRvd0gBiAEBEi0KCXNlY29uZGFyeRgDIAEoCzIVLmNvZGV4LnYxLlVzYWdlV2luZG93SAKIAQFCDAoKX3BsYW5fdHlwZUIKCghfcHJpbWFyeUIMCgpfc2Vjb25kYXJ5KlgKCkNoYXRTb3VyY2USGwoXQ0hBVF9TT1VSQ0VfVU5TUEVDSUZJRUQQABITCg9DSEFUX1NPVVJDRV9XRUIQARIYChRDSEFUX1NPVVJDRV9URUxFR1JBTRACKpMBCgpSZXZpZXdLaW5kEhsKF1JFVklFV19LSU5EX1VOU1BFQ0lGSUVEEAASGwoXUkVWSUVXX0tJTkRfVU5DT01NSVRURUQQARIbChdSRVZJRVdfS0lORF9CQVNFX0JSQU5DSBACEhYKElJFVklFV19LSU5EX0NPTU1JVBADEhYKElJFVklFV19LSU5EX0NVU1RPTRAEKpIBCg5QbGFuU3RlcFN0YXR1cxIgChxQTEFOX1NURVBfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHAoYUExBTl9TVEVQX1NUQVRVU19QRU5ESU5HEAESIAocUExBTl9TVEVQX1NUQVRVU19JTl9QUk9HUkVTUxACEh4KGlBMQU5fU1RFUF9TVEFUVVNfQ09NUExFVEVEEAMyqAoKC0NoYXRTZXJ2aWNlEkQKCUxpc3RDaGF0cxIaLmNvZGV4LnYxLkxpc3RDaGF0c1JlcXVlc3QaGy5jb2RleC52MS5MaXN0Q2hhdHNSZXNwb25zZRI5CgpDcmVhdGVDaGF0EhsuY29kZXgudjEuQ3JlYXRlQ2hhdFJlcXVlc3QaDi5jb2RleC52MS5DaGF0EjMKB0dldENoYXQSGC5jb2RleC52MS5HZXRDaGF0UmVxdWVzdBoOLmNvZGV4LnYxLkNoYXQSOQoKUmVuYW1lQ2hhdBIbLmNvZGV4LnYxLlJlbmFtZUNoYXRSZXF1ZXN0Gg4uY29kZXgudjEuQ2hhdBI6CgpEZWxldGVDaGF0EhsuY29kZXgudjEuRGVsZXRlQ2hhdFJlcXVlc3QaDy5jb2RleC52MS5FbXB0eRI/Cg1TZXRDaGF0UGlubmVkEh4uY29kZXgudjEuU2V0Q2hhdFBpbm5lZFJlcXVlc3QaDi5jb2RleC52MS5DaGF0EkMKD1NldENoYXRBcmNoaXZlZBIgLmNvZGV4LnYxLlNldENoYXRBcmNoaXZlZFJlcXVlc3QaDi5jb2RleC52MS5DaGF0Ek0KDExpc3RQcm9qZWN0cxIdLmNvZGV4LnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHi5jb2RleC52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJBCg5TZXRDaGF0UHJvamVjdBIfLmNvZGV4LnYxLlNldENoYXRQcm9qZWN0UmVxdWVzdBoOLmNvZGV4LnYxLkNoYXQSSgoLU2VhcmNoQ2hhdHMSHC5jb2RleC52MS5TZWFyY2hDaGF0c1JlcXVlc3QaHS5jb2RleC52MS5TZWFyY2hDaGF0c1Jlc3BvbnNlEjUKCEZvcmtDaGF0EhkuY29kZXgudjEuRm9ya0NoYXRSZXF1ZXN0Gg4uY29kZXgudjEuQ2hhdBJHCgpSZXZlcnRDaGF0EhsuY29kZXgudjEuUmV2ZXJ0Q2hhdFJlcXVlc3QaHC5jb2RleC52MS5SZXZlcnRDaGF0UmVzcG9uc2USOgoHUnVuVHVybhIYLmNvZGV4LnYxLlJ1blR1cm5SZXF1ZXN0GhMuY29kZXgudjEuQ2hhdEV2ZW50MAESPAoIVGFpbFR1cm4SGS5jb2RleC52MS5UYWlsVHVyblJlcXVlc3QaEy5jb2RleC52MS5DaGF0RXZlbnQwARJQCg1JbnRlcnJ1cHRUdXJuEh4uY29kZXgudjEuSW50ZXJydXB0VHVyblJlcXVlc3QaHy5jb2RleC52MS5JbnRlcnJ1cHRUdXJuUmVzcG9uc2USRAoJU3RlZXJUdXJuEhouY29kZXgudjEuU3RlZXJUdXJuUmVxdWVzdBobLmNvZGV4LnYxLlN0ZWVyVHVyblJlc3BvbnNlElgKElN0cmVhbUNoYXRBY3Rpdml0eRIjLmNvZGV4LnYxLlN0cmVhbUNoYXRBY3Rpdml0eVJlcXVlc3QaGy5jb2RleC52MS5DaGF0QWN0aXZpdHlFdmVudDABEk0KEFN0cmVhbUNvZGV4VXNhZ2USIS5jb2RleC52MS5TdHJlYW1Db2RleFVzYWdlUmVxdWVzdBoULmNvZGV4LnYxLkNvZGV4VXNhZ2UwARJNChFSZWZyZXNoQ29kZXhVc2FnZRIiLmNvZGV4LnYxLlJlZnJlc2hDb2RleFVzYWdlUmVxdWVzdBoULmNvZGV4LnYxLkNvZGV4VXNhZ2ViBnByb3RvMw", [file_google_protobuf_timestamp, file_google_protobuf_struct, file_codex_v1_common, file_codex_v1_message]);
 
 /**
  * @generated from message codex.v1.Chat
@@ -86,6 +86,13 @@ export type Chat = Message<"codex.v1.Chat"> & {
    * @generated from field: optional google.protobuf.Timestamp archived_at = 11;
    */
   archivedAt?: Timestamp | undefined;
+
+  /**
+   * The project folder the chat's Codex works in; absent means Codex Server itself.
+   *
+   * @generated from field: optional string project = 12;
+   */
+  project?: string | undefined;
 };
 
 /**
@@ -142,6 +149,60 @@ export const SetChatPinnedRequestSchema: GenMessage<SetChatPinnedRequest> = /*@_
   messageDesc(file_codex_v1_chat, 2);
 
 /**
+ * @generated from message codex.v1.ListProjectsRequest
+ */
+export type ListProjectsRequest = Message<"codex.v1.ListProjectsRequest"> & {
+};
+
+/**
+ * Describes the message codex.v1.ListProjectsRequest.
+ * Use `create(ListProjectsRequestSchema)` to create a new message.
+ */
+export const ListProjectsRequestSchema: GenMessage<ListProjectsRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_chat, 3);
+
+/**
+ * @generated from message codex.v1.ListProjectsResponse
+ */
+export type ListProjectsResponse = Message<"codex.v1.ListProjectsResponse"> & {
+  /**
+   * @generated from field: repeated string projects = 1;
+   */
+  projects: string[];
+};
+
+/**
+ * Describes the message codex.v1.ListProjectsResponse.
+ * Use `create(ListProjectsResponseSchema)` to create a new message.
+ */
+export const ListProjectsResponseSchema: GenMessage<ListProjectsResponse> = /*@__PURE__*/
+  messageDesc(file_codex_v1_chat, 4);
+
+/**
+ * @generated from message codex.v1.SetChatProjectRequest
+ */
+export type SetChatProjectRequest = Message<"codex.v1.SetChatProjectRequest"> & {
+  /**
+   * @generated from field: int64 chat_id = 1;
+   */
+  chatId: bigint;
+
+  /**
+   * One of ListProjects; absent puts the chat back on Codex Server.
+   *
+   * @generated from field: optional string project = 2;
+   */
+  project?: string | undefined;
+};
+
+/**
+ * Describes the message codex.v1.SetChatProjectRequest.
+ * Use `create(SetChatProjectRequestSchema)` to create a new message.
+ */
+export const SetChatProjectRequestSchema: GenMessage<SetChatProjectRequest> = /*@__PURE__*/
+  messageDesc(file_codex_v1_chat, 5);
+
+/**
  * @generated from message codex.v1.SetChatArchivedRequest
  */
 export type SetChatArchivedRequest = Message<"codex.v1.SetChatArchivedRequest"> & {
@@ -161,7 +222,7 @@ export type SetChatArchivedRequest = Message<"codex.v1.SetChatArchivedRequest"> 
  * Use `create(SetChatArchivedRequestSchema)` to create a new message.
  */
 export const SetChatArchivedRequestSchema: GenMessage<SetChatArchivedRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 3);
+  messageDesc(file_codex_v1_chat, 6);
 
 /**
  * @generated from message codex.v1.SearchChatsRequest
@@ -183,7 +244,7 @@ export type SearchChatsRequest = Message<"codex.v1.SearchChatsRequest"> & {
  * Use `create(SearchChatsRequestSchema)` to create a new message.
  */
 export const SearchChatsRequestSchema: GenMessage<SearchChatsRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 4);
+  messageDesc(file_codex_v1_chat, 7);
 
 /**
  * @generated from message codex.v1.ChatSearchHit
@@ -212,7 +273,7 @@ export type ChatSearchHit = Message<"codex.v1.ChatSearchHit"> & {
  * Use `create(ChatSearchHitSchema)` to create a new message.
  */
 export const ChatSearchHitSchema: GenMessage<ChatSearchHit> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 5);
+  messageDesc(file_codex_v1_chat, 8);
 
 /**
  * @generated from message codex.v1.SearchChatsResponse
@@ -229,7 +290,7 @@ export type SearchChatsResponse = Message<"codex.v1.SearchChatsResponse"> & {
  * Use `create(SearchChatsResponseSchema)` to create a new message.
  */
 export const SearchChatsResponseSchema: GenMessage<SearchChatsResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 6);
+  messageDesc(file_codex_v1_chat, 9);
 
 /**
  * A new chat with the messages up to and including `message_id`; Codex
@@ -254,7 +315,7 @@ export type ForkChatRequest = Message<"codex.v1.ForkChatRequest"> & {
  * Use `create(ForkChatRequestSchema)` to create a new message.
  */
 export const ForkChatRequestSchema: GenMessage<ForkChatRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 7);
+  messageDesc(file_codex_v1_chat, 10);
 
 /**
  * Removes the user's message `message_id` and everything after it.
@@ -278,7 +339,7 @@ export type RevertChatRequest = Message<"codex.v1.RevertChatRequest"> & {
  * Use `create(RevertChatRequestSchema)` to create a new message.
  */
 export const RevertChatRequestSchema: GenMessage<RevertChatRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 8);
+  messageDesc(file_codex_v1_chat, 11);
 
 /**
  * The removed message, to be edited and sent again.
@@ -311,7 +372,7 @@ export type RevertChatResponse = Message<"codex.v1.RevertChatResponse"> & {
  * Use `create(RevertChatResponseSchema)` to create a new message.
  */
 export const RevertChatResponseSchema: GenMessage<RevertChatResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 9);
+  messageDesc(file_codex_v1_chat, 12);
 
 /**
  * @generated from message codex.v1.ListChatsResponse
@@ -328,7 +389,7 @@ export type ListChatsResponse = Message<"codex.v1.ListChatsResponse"> & {
  * Use `create(ListChatsResponseSchema)` to create a new message.
  */
 export const ListChatsResponseSchema: GenMessage<ListChatsResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 10);
+  messageDesc(file_codex_v1_chat, 13);
 
 /**
  * @generated from message codex.v1.CreateChatRequest
@@ -345,7 +406,7 @@ export type CreateChatRequest = Message<"codex.v1.CreateChatRequest"> & {
  * Use `create(CreateChatRequestSchema)` to create a new message.
  */
 export const CreateChatRequestSchema: GenMessage<CreateChatRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 11);
+  messageDesc(file_codex_v1_chat, 14);
 
 /**
  * @generated from message codex.v1.GetChatRequest
@@ -362,7 +423,7 @@ export type GetChatRequest = Message<"codex.v1.GetChatRequest"> & {
  * Use `create(GetChatRequestSchema)` to create a new message.
  */
 export const GetChatRequestSchema: GenMessage<GetChatRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 12);
+  messageDesc(file_codex_v1_chat, 15);
 
 /**
  * @generated from message codex.v1.RenameChatRequest
@@ -384,7 +445,7 @@ export type RenameChatRequest = Message<"codex.v1.RenameChatRequest"> & {
  * Use `create(RenameChatRequestSchema)` to create a new message.
  */
 export const RenameChatRequestSchema: GenMessage<RenameChatRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 13);
+  messageDesc(file_codex_v1_chat, 16);
 
 /**
  * @generated from message codex.v1.DeleteChatRequest
@@ -401,7 +462,7 @@ export type DeleteChatRequest = Message<"codex.v1.DeleteChatRequest"> & {
  * Use `create(DeleteChatRequestSchema)` to create a new message.
  */
 export const DeleteChatRequestSchema: GenMessage<DeleteChatRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 14);
+  messageDesc(file_codex_v1_chat, 17);
 
 /**
  * @generated from message codex.v1.RunTurnRequest
@@ -450,7 +511,7 @@ export type RunTurnRequest = Message<"codex.v1.RunTurnRequest"> & {
  * Use `create(RunTurnRequestSchema)` to create a new message.
  */
 export const RunTurnRequestSchema: GenMessage<RunTurnRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 15);
+  messageDesc(file_codex_v1_chat, 18);
 
 /**
  * @generated from message codex.v1.ReviewTarget
@@ -482,7 +543,7 @@ export type ReviewTarget = Message<"codex.v1.ReviewTarget"> & {
  * Use `create(ReviewTargetSchema)` to create a new message.
  */
 export const ReviewTargetSchema: GenMessage<ReviewTarget> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 16);
+  messageDesc(file_codex_v1_chat, 19);
 
 /**
  * @generated from message codex.v1.ChatEvent
@@ -573,7 +634,7 @@ export type ChatEvent = Message<"codex.v1.ChatEvent"> & {
  * Use `create(ChatEventSchema)` to create a new message.
  */
 export const ChatEventSchema: GenMessage<ChatEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 17);
+  messageDesc(file_codex_v1_chat, 20);
 
 /**
  * First event у RunTurn stream — несе local `turn_id` для per-turn reconnect.
@@ -593,7 +654,7 @@ export type TurnStartedEvent = Message<"codex.v1.TurnStartedEvent"> & {
  * Use `create(TurnStartedEventSchema)` to create a new message.
  */
 export const TurnStartedEventSchema: GenMessage<TurnStartedEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 18);
+  messageDesc(file_codex_v1_chat, 21);
 
 /**
  * @generated from message codex.v1.TokenEvent
@@ -610,7 +671,7 @@ export type TokenEvent = Message<"codex.v1.TokenEvent"> & {
  * Use `create(TokenEventSchema)` to create a new message.
  */
 export const TokenEventSchema: GenMessage<TokenEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 19);
+  messageDesc(file_codex_v1_chat, 22);
 
 /**
  * @generated from message codex.v1.ToolCallEvent
@@ -632,7 +693,7 @@ export type ToolCallEvent = Message<"codex.v1.ToolCallEvent"> & {
  * Use `create(ToolCallEventSchema)` to create a new message.
  */
 export const ToolCallEventSchema: GenMessage<ToolCallEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 20);
+  messageDesc(file_codex_v1_chat, 23);
 
 /**
  * @generated from message codex.v1.Attachment
@@ -659,7 +720,7 @@ export type Attachment = Message<"codex.v1.Attachment"> & {
  * Use `create(AttachmentSchema)` to create a new message.
  */
 export const AttachmentSchema: GenMessage<Attachment> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 21);
+  messageDesc(file_codex_v1_chat, 24);
 
 /**
  * @generated from message codex.v1.ToolError
@@ -686,7 +747,7 @@ export type ToolError = Message<"codex.v1.ToolError"> & {
  * Use `create(ToolErrorSchema)` to create a new message.
  */
 export const ToolErrorSchema: GenMessage<ToolError> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 22);
+  messageDesc(file_codex_v1_chat, 25);
 
 /**
  * A piece of the reasoning summary, streamed while the model thinks.
@@ -705,7 +766,7 @@ export type ReasoningEvent = Message<"codex.v1.ReasoningEvent"> & {
  * Use `create(ReasoningEventSchema)` to create a new message.
  */
 export const ReasoningEventSchema: GenMessage<ReasoningEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 23);
+  messageDesc(file_codex_v1_chat, 26);
 
 /**
  * @generated from message codex.v1.PlanStep
@@ -727,7 +788,7 @@ export type PlanStep = Message<"codex.v1.PlanStep"> & {
  * Use `create(PlanStepSchema)` to create a new message.
  */
 export const PlanStepSchema: GenMessage<PlanStep> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 24);
+  messageDesc(file_codex_v1_chat, 27);
 
 /**
  * The whole plan as it stands; each event replaces the previous one.
@@ -751,7 +812,7 @@ export type PlanEvent = Message<"codex.v1.PlanEvent"> & {
  * Use `create(PlanEventSchema)` to create a new message.
  */
 export const PlanEventSchema: GenMessage<PlanEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 25);
+  messageDesc(file_codex_v1_chat, 28);
 
 /**
  * Output of a running shell command as it is printed.
@@ -777,7 +838,7 @@ export type OutputEvent = Message<"codex.v1.OutputEvent"> & {
  * Use `create(OutputEventSchema)` to create a new message.
  */
 export const OutputEventSchema: GenMessage<OutputEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 26);
+  messageDesc(file_codex_v1_chat, 29);
 
 /**
  * Every file change of the turn so far, as one unified diff.
@@ -803,7 +864,7 @@ export type DiffEvent = Message<"codex.v1.DiffEvent"> & {
  * Use `create(DiffEventSchema)` to create a new message.
  */
 export const DiffEventSchema: GenMessage<DiffEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 27);
+  messageDesc(file_codex_v1_chat, 30);
 
 /**
  * @generated from message codex.v1.AgentQuestion
@@ -827,7 +888,7 @@ export type AgentQuestion = Message<"codex.v1.AgentQuestion"> & {
  * Use `create(AgentQuestionSchema)` to create a new message.
  */
 export const AgentQuestionSchema: GenMessage<AgentQuestion> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 28);
+  messageDesc(file_codex_v1_chat, 31);
 
 /**
  * The agent asked the user and waits: the answer is sent as a message,
@@ -847,7 +908,7 @@ export type QuestionEvent = Message<"codex.v1.QuestionEvent"> & {
  * Use `create(QuestionEventSchema)` to create a new message.
  */
 export const QuestionEventSchema: GenMessage<QuestionEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 29);
+  messageDesc(file_codex_v1_chat, 32);
 
 /**
  * @generated from message codex.v1.ToolResultEvent
@@ -879,7 +940,7 @@ export type ToolResultEvent = Message<"codex.v1.ToolResultEvent"> & {
  * Use `create(ToolResultEventSchema)` to create a new message.
  */
 export const ToolResultEventSchema: GenMessage<ToolResultEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 30);
+  messageDesc(file_codex_v1_chat, 33);
 
 /**
  * @generated from message codex.v1.DoneEvent
@@ -917,7 +978,7 @@ export type DoneEvent = Message<"codex.v1.DoneEvent"> & {
  * Use `create(DoneEventSchema)` to create a new message.
  */
 export const DoneEventSchema: GenMessage<DoneEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 31);
+  messageDesc(file_codex_v1_chat, 34);
 
 /**
  * @generated from message codex.v1.ErrorEvent
@@ -939,7 +1000,7 @@ export type ErrorEvent = Message<"codex.v1.ErrorEvent"> & {
  * Use `create(ErrorEventSchema)` to create a new message.
  */
 export const ErrorEventSchema: GenMessage<ErrorEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 32);
+  messageDesc(file_codex_v1_chat, 35);
 
 /**
  * @generated from message codex.v1.InterruptTurnRequest
@@ -956,7 +1017,7 @@ export type InterruptTurnRequest = Message<"codex.v1.InterruptTurnRequest"> & {
  * Use `create(InterruptTurnRequestSchema)` to create a new message.
  */
 export const InterruptTurnRequestSchema: GenMessage<InterruptTurnRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 33);
+  messageDesc(file_codex_v1_chat, 36);
 
 /**
  * @generated from message codex.v1.InterruptTurnResponse
@@ -969,7 +1030,7 @@ export type InterruptTurnResponse = Message<"codex.v1.InterruptTurnResponse"> & 
  * Use `create(InterruptTurnResponseSchema)` to create a new message.
  */
 export const InterruptTurnResponseSchema: GenMessage<InterruptTurnResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 34);
+  messageDesc(file_codex_v1_chat, 37);
 
 /**
  * Resume mid-turn stream після reconnect. Server XREADає per-turn Redis stream
@@ -1008,7 +1069,7 @@ export type TailTurnRequest = Message<"codex.v1.TailTurnRequest"> & {
  * Use `create(TailTurnRequestSchema)` to create a new message.
  */
 export const TailTurnRequestSchema: GenMessage<TailTurnRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 35);
+  messageDesc(file_codex_v1_chat, 38);
 
 /**
  * Append text to the currently running turn (codex's `turn/steer` RPC).
@@ -1034,7 +1095,7 @@ export type SteerTurnRequest = Message<"codex.v1.SteerTurnRequest"> & {
  * Use `create(SteerTurnRequestSchema)` to create a new message.
  */
 export const SteerTurnRequestSchema: GenMessage<SteerTurnRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 36);
+  messageDesc(file_codex_v1_chat, 39);
 
 /**
  * @generated from message codex.v1.SteerTurnResponse
@@ -1051,7 +1112,7 @@ export type SteerTurnResponse = Message<"codex.v1.SteerTurnResponse"> & {
  * Use `create(SteerTurnResponseSchema)` to create a new message.
  */
 export const SteerTurnResponseSchema: GenMessage<SteerTurnResponse> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 37);
+  messageDesc(file_codex_v1_chat, 40);
 
 /**
  * Server-streamed snapshot of "which of MY chats currently have a running turn".
@@ -1068,7 +1129,7 @@ export type StreamChatActivityRequest = Message<"codex.v1.StreamChatActivityRequ
  * Use `create(StreamChatActivityRequestSchema)` to create a new message.
  */
 export const StreamChatActivityRequestSchema: GenMessage<StreamChatActivityRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 38);
+  messageDesc(file_codex_v1_chat, 41);
 
 /**
  * @generated from message codex.v1.ChatTurnStarted
@@ -1085,7 +1146,7 @@ export type ChatTurnStarted = Message<"codex.v1.ChatTurnStarted"> & {
  * Use `create(ChatTurnStartedSchema)` to create a new message.
  */
 export const ChatTurnStartedSchema: GenMessage<ChatTurnStarted> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 39);
+  messageDesc(file_codex_v1_chat, 42);
 
 /**
  * @generated from message codex.v1.ChatTurnEnded
@@ -1102,7 +1163,7 @@ export type ChatTurnEnded = Message<"codex.v1.ChatTurnEnded"> & {
  * Use `create(ChatTurnEndedSchema)` to create a new message.
  */
 export const ChatTurnEndedSchema: GenMessage<ChatTurnEnded> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 40);
+  messageDesc(file_codex_v1_chat, 43);
 
 /**
  * @generated from message codex.v1.ChatActivityEvent
@@ -1136,7 +1197,7 @@ export type ChatActivityEvent = Message<"codex.v1.ChatActivityEvent"> & {
  * Use `create(ChatActivityEventSchema)` to create a new message.
  */
 export const ChatActivityEventSchema: GenMessage<ChatActivityEvent> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 41);
+  messageDesc(file_codex_v1_chat, 44);
 
 /**
  * @generated from message codex.v1.StreamCodexUsageRequest
@@ -1149,7 +1210,7 @@ export type StreamCodexUsageRequest = Message<"codex.v1.StreamCodexUsageRequest"
  * Use `create(StreamCodexUsageRequestSchema)` to create a new message.
  */
 export const StreamCodexUsageRequestSchema: GenMessage<StreamCodexUsageRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 42);
+  messageDesc(file_codex_v1_chat, 45);
 
 /**
  * @generated from message codex.v1.RefreshCodexUsageRequest
@@ -1162,7 +1223,7 @@ export type RefreshCodexUsageRequest = Message<"codex.v1.RefreshCodexUsageReques
  * Use `create(RefreshCodexUsageRequestSchema)` to create a new message.
  */
 export const RefreshCodexUsageRequestSchema: GenMessage<RefreshCodexUsageRequest> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 43);
+  messageDesc(file_codex_v1_chat, 46);
 
 /**
  * @generated from message codex.v1.UsageWindow
@@ -1189,7 +1250,7 @@ export type UsageWindow = Message<"codex.v1.UsageWindow"> & {
  * Use `create(UsageWindowSchema)` to create a new message.
  */
 export const UsageWindowSchema: GenMessage<UsageWindow> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 44);
+  messageDesc(file_codex_v1_chat, 47);
 
 /**
  * Sidecar may not expose `account/rateLimits/read` — in that case all fields
@@ -1219,7 +1280,7 @@ export type CodexUsage = Message<"codex.v1.CodexUsage"> & {
  * Use `create(CodexUsageSchema)` to create a new message.
  */
 export const CodexUsageSchema: GenMessage<CodexUsage> = /*@__PURE__*/
-  messageDesc(file_codex_v1_chat, 45);
+  messageDesc(file_codex_v1_chat, 48);
 
 /**
  * @generated from enum codex.v1.ChatSource
@@ -1380,6 +1441,24 @@ export const ChatService: GenService<{
   setChatArchived: {
     methodKind: "unary";
     input: typeof SetChatArchivedRequestSchema;
+    output: typeof ChatSchema;
+  },
+  /**
+   * Projects are for admins: a guest's Codex has none.
+   *
+   * @generated from rpc codex.v1.ChatService.ListProjects
+   */
+  listProjects: {
+    methodKind: "unary";
+    input: typeof ListProjectsRequestSchema;
+    output: typeof ListProjectsResponseSchema;
+  },
+  /**
+   * @generated from rpc codex.v1.ChatService.SetChatProject
+   */
+  setChatProject: {
+    methodKind: "unary";
+    input: typeof SetChatProjectRequestSchema;
     output: typeof ChatSchema;
   },
   /**

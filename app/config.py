@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     CODEX_CLI_URL: str = "ws://localhost:4500"
     CODEX_CLI_GUEST_URL: str = "ws://codex-cli-guest:4500"
     CODEX_CWD: str = "/home/codex/workspace"
+    # A chat bound to a project works in its folder here instead of CODEX_CWD.
+    CODEX_PROJECTS_DIR: str = "/home/codex/projects"
     CODEX_APPROVAL_POLICY: str = "never"
     CODEX_SANDBOX: str = "danger-full-access"
     CODEX_REQUEST_TIMEOUT_SECONDS: float = 600.0

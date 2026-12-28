@@ -31,6 +31,7 @@ from app.services.codex_prefs.default import codex_prefs_service
 from app.services.codex_prefs.schemas import TurnOptions
 from app.services.mcp_authz.default import mcp_authz_service
 from app.services.messages.default import message_service
+from app.services.projects.service import project_cwd
 from app.services.runtime_settings.default import runtime_settings_service
 
 log = structlog.get_logger(__name__)
@@ -61,7 +62,7 @@ async def open_codex_turn(
     5. Yields живий клієнт, caller робить `run_turn(...)`.
     6. На exit — `close()` (включно з тим, що `run_turn` вилетів exception'ом).
     """
-    stored_thread_id = await _load_stored_thread_id(db_chat_id)
+    stored_thread_id, project = await _load_chat_place(db_chat_id)
     initial = stored_thread_id if settings.CODEX_THREAD_REUSE_ENABLED else None
     if initial is not None and await cache.current().get(quarantine_key(initial)):
         log.info("codex_thread_quarantined_skip", thread_id=initial)
@@ -71,7 +72,12 @@ async def open_codex_turn(
     turn_options = await _load_turn_options(user_id, sidecar)
     client = CodexClient(
         url=settings.CODEX_CLI_URL if is_admin else settings.CODEX_CLI_GUEST_URL,
-        cwd=settings.CODEX_CWD,
+        # Guests have no projects; their Codex has only its own workspace.
+        cwd=project_cwd(
+            project if is_admin else None,
+            root=settings.CODEX_PROJECTS_DIR,
+            home=settings.CODEX_CWD,
+        ),
         approval_policy=settings.CODEX_APPROVAL_POLICY,
         sandbox=settings.CODEX_SANDBOX,
         request_timeout=settings.CODEX_REQUEST_TIMEOUT_SECONDS,
@@ -118,10 +124,13 @@ async def _load_turn_options(user_id: int, sidecar: SidecarName) -> TurnOptions:
         return await codex_prefs_service.resolve_turn_options(db, user_id, sidecar)
 
 
-async def _load_stored_thread_id(db_chat_id: int) -> str | None:
+async def _load_chat_place(db_chat_id: int) -> tuple[str | None, str | None]:
+    """The chat's Codex thread and its project."""
     async with SessionLocal() as db:
         chat = await chat_service.get(db, db_chat_id)
-        return chat.codex_thread_id if chat else None
+        if chat is None:
+            return None, None
+        return chat.codex_thread_id, chat.project
 
 
 def _thread_change_callback(db_chat_id: int):

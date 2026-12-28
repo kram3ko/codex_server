@@ -10,6 +10,7 @@
   import ChatList from "./ChatList.svelte";
   import Composer from "./Composer.svelte";
   import MessageList from "./MessageList.svelte";
+  import ProjectPicker from "./ProjectPicker.svelte";
   import QueuedMessages from "./QueuedMessages.svelte";
   import ThreadMenu from "./ThreadMenu.svelte";
   import { VoiceCall } from "./voiceCall.svelte";
@@ -21,6 +22,7 @@
     title,
     content,
     canCall = false,
+    isAdmin = false,
     onopenchat
   }: {
     navigation: Snippet<[boolean?]>;
@@ -29,6 +31,7 @@
     title?: string;
     content?: Snippet;
     canCall?: boolean;
+    isAdmin?: boolean;
     onopenchat: () => boolean;
   } = $props();
 
@@ -117,6 +120,9 @@
         <span class="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)] animate-pulse" title="Codex is replying"></span>
       {/if}
       <span class="flex-1"></span>
+      {#if !content && isAdmin && chat.selected}
+        <ProjectPicker chat={chat.selected} onpick={chat.setProject} />
+      {/if}
       {#if !content && canCall && !call}
         <VoicePicker />
         <button class="icon-btn" title={chat.busy ? "Wait for the reply to finish" : "Voice call"} type="button" disabled={chat.busy} onclick={() => void startCall()}><Phone size={16} /></button>

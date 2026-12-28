@@ -1,5 +1,6 @@
 """Telegram-specific bootstrap for shared Codex chat sessions."""
 
+from aiogram.types import Message
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.base import SessionLocal
@@ -24,6 +25,13 @@ class TGSessionBootstrap(BaseModel):
 
 
 TGSessionKey = tuple[int, int | None]
+
+
+def topic_key(message: Message) -> TGSessionKey:
+    # `is_topic_message` фільтрує не-форумні reply: у них теж є `message_thread_id`,
+    # але вони мають лишатись в одному чаті групи, не плодити нові.
+    thread_id = message.message_thread_id if message.is_topic_message else None
+    return (message.chat.id, thread_id)
 
 
 class ChatSessionStore(BaseChatSessionStore[TGSessionKey, TGSessionBootstrap]):

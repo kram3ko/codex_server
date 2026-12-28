@@ -24,7 +24,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 from pyqwest import Client, SyncClient
 
-from .chat_pb2 import Chat, ChatActivityEvent, ChatEvent, CodexUsage, CreateChatRequest, DESCRIPTOR, DeleteChatRequest, ForkChatRequest, GetChatRequest, InterruptTurnRequest, InterruptTurnResponse, ListChatsRequest, ListChatsResponse, RefreshCodexUsageRequest, RenameChatRequest, RevertChatRequest, RevertChatResponse, RunTurnRequest, SearchChatsRequest, SearchChatsResponse, SetChatArchivedRequest, SetChatPinnedRequest, SteerTurnRequest, SteerTurnResponse, StreamChatActivityRequest, StreamCodexUsageRequest, TailTurnRequest
+from .chat_pb2 import Chat, ChatActivityEvent, ChatEvent, CodexUsage, CreateChatRequest, DESCRIPTOR, DeleteChatRequest, ForkChatRequest, GetChatRequest, InterruptTurnRequest, InterruptTurnResponse, ListChatsRequest, ListChatsResponse, ListProjectsRequest, ListProjectsResponse, RefreshCodexUsageRequest, RenameChatRequest, RevertChatRequest, RevertChatResponse, RunTurnRequest, SearchChatsRequest, SearchChatsResponse, SetChatArchivedRequest, SetChatPinnedRequest, SetChatProjectRequest, SteerTurnRequest, SteerTurnResponse, StreamChatActivityRequest, StreamCodexUsageRequest, TailTurnRequest
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Iterator, Mapping
@@ -60,6 +60,15 @@ class ChatService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def set_chat_archived(self, request: SetChatArchivedRequest, ctx: RequestContext[SetChatArchivedRequest, Chat], /) -> Chat:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def list_projects(self, request: ListProjectsRequest, ctx: RequestContext[ListProjectsRequest, ListProjectsResponse], /) -> ListProjectsResponse:
+        """
+        Projects are for admins: a guest's Codex has none.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def set_chat_project(self, request: SetChatProjectRequest, ctx: RequestContext[SetChatProjectRequest, Chat], /) -> Chat:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def search_chats(self, request: SearchChatsRequest, ctx: RequestContext[SearchChatsRequest, SearchChatsResponse], /) -> SearchChatsResponse:
@@ -212,6 +221,28 @@ class ChatServiceASGIApplication(ConnectASGIApplication[ChatService]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.set_chat_archived,
+            ),
+            "/codex.v1.ChatService/ListProjects": Endpoint.unary(
+                method=MethodInfo(
+                    name="ListProjects",
+                    service_name="codex.v1.ChatService",
+                    input=ListProjectsRequest,
+                    output=ListProjectsResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.list_projects,
+            ),
+            "/codex.v1.ChatService/SetChatProject": Endpoint.unary(
+                method=MethodInfo(
+                    name="SetChatProject",
+                    service_name="codex.v1.ChatService",
+                    input=SetChatProjectRequest,
+                    output=Chat,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.set_chat_project,
             ),
             "/codex.v1.ChatService/SearchChats": Endpoint.unary(
                 method=MethodInfo(
@@ -491,6 +522,49 @@ class ChatServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def list_projects(
+        self,
+        request: ListProjectsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ListProjectsResponse:
+        """
+        Projects are for admins: a guest's Codex has none.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListProjects",
+                service_name="codex.v1.ChatService",
+                input=ListProjectsRequest,
+                output=ListProjectsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def set_chat_project(
+        self,
+        request: SetChatProjectRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> Chat:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SetChatProject",
+                service_name="codex.v1.ChatService",
+                input=SetChatProjectRequest,
+                output=Chat,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
     async def search_chats(
         self,
         request: SearchChatsRequest,
@@ -724,6 +798,15 @@ class ChatServiceSync(Protocol):
     def set_chat_archived(self, request: SetChatArchivedRequest, ctx: RequestContext[SetChatArchivedRequest, Chat], /) -> Chat:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def list_projects(self, request: ListProjectsRequest, ctx: RequestContext[ListProjectsRequest, ListProjectsResponse], /) -> ListProjectsResponse:
+        """
+        Projects are for admins: a guest's Codex has none.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def set_chat_project(self, request: SetChatProjectRequest, ctx: RequestContext[SetChatProjectRequest, Chat], /) -> Chat:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def search_chats(self, request: SearchChatsRequest, ctx: RequestContext[SearchChatsRequest, SearchChatsResponse], /) -> SearchChatsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -868,6 +951,28 @@ class ChatServiceWSGIApplication(ConnectWSGIApplication[ChatServiceSync]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.set_chat_archived,
+            ),
+            "/codex.v1.ChatService/ListProjects": EndpointSync.unary(
+                method=MethodInfo(
+                    name="ListProjects",
+                    service_name="codex.v1.ChatService",
+                    input=ListProjectsRequest,
+                    output=ListProjectsResponse,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.list_projects,
+            ),
+            "/codex.v1.ChatService/SetChatProject": EndpointSync.unary(
+                method=MethodInfo(
+                    name="SetChatProject",
+                    service_name="codex.v1.ChatService",
+                    input=SetChatProjectRequest,
+                    output=Chat,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.UNARY,
+                ),
+                function=service.set_chat_project,
             ),
             "/codex.v1.ChatService/SearchChats": EndpointSync.unary(
                 method=MethodInfo(
@@ -1140,6 +1245,49 @@ class ChatServiceClientSync(ConnectClientSync):
                 name="SetChatArchived",
                 service_name="codex.v1.ChatService",
                 input=SetChatArchivedRequest,
+                output=Chat,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def list_projects(
+        self,
+        request: ListProjectsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ListProjectsResponse:
+        """
+        Projects are for admins: a guest's Codex has none.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListProjects",
+                service_name="codex.v1.ChatService",
+                input=ListProjectsRequest,
+                output=ListProjectsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def set_chat_project(
+        self,
+        request: SetChatProjectRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> Chat:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SetChatProject",
+                service_name="codex.v1.ChatService",
+                input=SetChatProjectRequest,
                 output=Chat,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,

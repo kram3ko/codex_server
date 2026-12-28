@@ -94,6 +94,7 @@ class ChatBranching:
             branch = await self._chats.create_web_chat(db, user.id)
             branch.title = (source.title or UNTITLED) + BRANCH_TITLE_SUFFIX
             branch.codex_thread_id = thread_id
+            branch.project = source.project
             for message in copied:
                 db.add(
                     Message(

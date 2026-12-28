@@ -167,6 +167,16 @@ export function createChatController() {
     }
   }
 
+  async function setProject(chat: Chat, project: string | null) {
+    error = "";
+    try {
+      const updated = await directory.setProject(chat, project);
+      if (selected?.id === chat.id) selected = updated;
+    } catch (exc) {
+      error = messageOf(exc, "Failed to change the project");
+    }
+  }
+
   async function setArchived(chat: Chat, archived: boolean) {
     error = "";
     try {
@@ -687,6 +697,7 @@ export function createChatController() {
     renameChat,
     deleteChat,
     setPinned,
+    setProject,
     setArchived,
     loadArchived,
     branchFrom,

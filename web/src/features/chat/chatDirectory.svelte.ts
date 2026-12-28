@@ -48,6 +48,12 @@ export class ChatDirectory {
     return updated;
   }
 
+  async setProject(chat: Chat, project: string | null): Promise<Chat> {
+    const updated = await chatClient.setChatProject({ chatId: chat.id, project: project ?? undefined });
+    this.chats = this.chats.map((c) => (c.id === chat.id ? updated : c));
+    return updated;
+  }
+
   async setArchived(chat: Chat, archived: boolean): Promise<Chat> {
     const updated = await chatClient.setChatArchived({ chatId: chat.id, archived });
     const others = (list: Chat[]) => list.filter((c) => c.id !== chat.id);

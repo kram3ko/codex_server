@@ -16,17 +16,10 @@ from app.services.events.default import event_service
 from app.tg.albums import AlbumCollector
 from app.tg.markdown import tg_markdown
 from app.tg.progress import CB_TURN_STOP
-from app.tg.sessions import ChatSessionStore, TGSessionKey
+from app.tg.sessions import ChatSessionStore, topic_key
 from app.tg.turn import TurnRunner, cancel_turn
 
 log = structlog.get_logger(__name__)
-
-
-def _topic_key(message: Message) -> TGSessionKey:
-    # `is_topic_message` фільтрує не-форумні reply: у них теж є `message_thread_id`,
-    # але вони мають лишатись в одному чаті групи, не плодити нові.
-    thread_id = message.message_thread_id if message.is_topic_message else None
-    return (message.chat.id, thread_id)
 
 
 class TGHandlers:
@@ -47,7 +40,7 @@ class TGHandlers:
     async def on_reset(self, message: Message) -> None:
         if message.chat is None:
             return
-        existed = await self._sessions.reset(_topic_key(message))
+        existed = await self._sessions.reset(topic_key(message))
         await message.answer(
             tg_markdown.escape(
                 "Session reset." if existed else "No active session.",
@@ -58,7 +51,7 @@ class TGHandlers:
         # Очищає DB-кеш thread_id; наступний turn відкриє свіжий thread.
         if message.chat is None:
             return
-        session = await self._sessions.get(_topic_key(message))
+        session = await self._sessions.get(topic_key(message))
         if session is None:
             await message.answer(tg_markdown.escape("New thread will open with the next message."))
             return
@@ -77,7 +70,7 @@ class TGHandlers:
         # /stop кнопка/команда — interrupt running codex turn + cancel local task.
         if message.chat is None:
             return
-        session = await self._sessions.get(_topic_key(message))
+        session = await self._sessions.get(topic_key(message))
         if session is None:
             await message.answer(tg_markdown.escape("No active turn to stop."))
             return
@@ -94,7 +87,7 @@ class TGHandlers:
             or message.from_user.id not in settings.TG_ADMIN_USER_IDS
         ):
             return
-        _, thread_id = _topic_key(message)
+        _, thread_id = topic_key(message)
         session = await self._sessions.get_or_open(
             tg_user_id=message.from_user.id,
             tg_chat_id=message.chat.id,
@@ -121,7 +114,7 @@ class TGHandlers:
         if not isinstance(query.message, Message):
             await query.answer()
             return
-        session = await self._sessions.get(_topic_key(query.message))
+        session = await self._sessions.get(topic_key(query.message))
         if session is None:
             await query.answer("No active session", show_alert=False)
             return

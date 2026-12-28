@@ -36,6 +36,7 @@ class Method(StrEnum):
     THREAD_REALTIME_STOP = "thread/realtime/stop"
     ACCOUNT_VOICE_SETTINGS_READ = "account/voiceSettings/read"
     ACCOUNT_VOICE_SETTINGS_WRITE = "account/voiceSettings/write"
+    FS_READ_DIRECTORY = "fs/readDirectory"
     THREAD_REVERT = "thread/revert"
     THREAD_READ = "thread/read"
     THREAD_LOADED_LIST = "thread/loaded/list"

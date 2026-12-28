@@ -14,11 +14,7 @@ from app.services.runtime_settings.schemas import Compaction, RuntimeSettings
 from app.services.runtime_settings.service import RuntimeSettingsService
 from app.utils.loop_scoped import LoopScoped
 
-
-class _FakeChat:
-    def __init__(self, codex_thread_id: str | None) -> None:
-        self.codex_thread_id = codex_thread_id
-        self.id = 1
+PROJECT = "CashFlow"
 
 
 class _RecordingCache:
@@ -51,13 +47,13 @@ class _RecordingClient:
 def patch_runner(monkeypatch: pytest.MonkeyPatch):
     _RecordingClient.last_kwargs = None
 
-    async def _fake_load(chat_id: int) -> str | None:
-        return _FakeChat("stored-tid").codex_thread_id
+    async def _fake_load(chat_id: int) -> tuple[str | None, str | None]:
+        return "stored-tid", PROJECT
 
     async def _fake_options(user_id: int, sidecar: object) -> TurnOptions:
         return TurnOptions()
 
-    monkeypatch.setattr(runner, "_load_stored_thread_id", _fake_load)
+    monkeypatch.setattr(runner, "_load_chat_place", _fake_load)
     monkeypatch.setattr(runner, "_load_turn_options", _fake_options)
     monkeypatch.setattr(runner, "CodexClient", _RecordingClient)
     monkeypatch.setattr(runner.settings, "CODEX_THREAD_REUSE_ENABLED", True)
@@ -129,3 +125,21 @@ async def test_a_turn_carries_the_compaction_settings_to_codex(
     assert config["model_post_turn_compact_threshold_percent"] == 80
     assert config["features.async_compaction"]["enabled"] is False
     assert any(key.startswith("mcp_servers.") for key in config)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("is_admin", "cwd"),
+    [(True, f"/home/codex/projects/{PROJECT}"), (False, "/home/codex/workspace")],
+)
+async def test_an_admin_turn_works_in_the_chats_project_and_a_guest_turn_does_not(
+    monkeypatch: pytest.MonkeyPatch, patch_runner: None, is_admin: bool, cwd: str
+) -> None:
+    monkeypatch.setattr(runner, "cache", LoopScoped(lambda: _RecordingCache(quarantined=set())))
+    monkeypatch.setattr(runner, "make_ws_token", lambda sidecar: "token")
+
+    async with runner.open_codex_turn(1, user_id=1, is_admin=is_admin, seed_history=False):
+        pass
+
+    assert _RecordingClient.last_kwargs is not None
+    assert _RecordingClient.last_kwargs["cwd"] == cwd

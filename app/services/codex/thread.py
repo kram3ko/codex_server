@@ -33,6 +33,10 @@ class CodexThreadSession:
     def current_thread_id(self) -> str | None:
         return self._thread_id
 
+    @property
+    def cwd(self) -> str:
+        return self._cwd
+
     async def ensure_thread(self) -> str:
         if self._thread_id is not None and self._thread_resumed_or_started:
             return self._thread_id
@@ -89,8 +93,10 @@ class CodexThreadSession:
 
     async def _try_resume(self, thread_id: str) -> bool:
         try:
+            # The chat's project may have changed since the thread began; a
+            # review has no folder of its own and runs where the thread is.
             await self._transport.request(
-                Method.THREAD_RESUME, self._with_config({"threadId": thread_id})
+                Method.THREAD_RESUME, self._with_config({"threadId": thread_id, "cwd": self._cwd})
             )
         except AppServerError as exc:
             if is_thread_not_found(exc) or exc.code == -32601:
