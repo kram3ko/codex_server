@@ -362,6 +362,8 @@ export function createChatController() {
 
   /** Switches chat without interrupting the stream left behind: it resumes on return. */
   async function selectChat(chat: Chat | null) {
+    // A reply heard aloud belongs to its chat; reopening the same chat keeps it.
+    if (chat?.id !== selected?.id) speech.stop();
     checkpointOpenChat();
     history.messages = [];
     error = "";
@@ -655,6 +657,7 @@ export function createChatController() {
 
   async function interrupt() {
     if (!selected) return;
+    speech.stop();
     const signal = view.renew();
     history.loadingOlder = false;
     // What has been typed out so far stays as the reply instead of a hole.

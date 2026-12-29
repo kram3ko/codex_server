@@ -263,7 +263,13 @@ class ChatRPC(ChatProtocol):
             if turn is None:
                 raise ConnectError(Code.NOT_FOUND, f"turn {request.turn_id} not found")
             await load_chat_owned(db, turn.chat_id, user.id)
-        async for audio in speech_stream.listen(request.turn_id):
+
+        async def turn_over() -> bool:
+            async with SessionLocal() as db:
+                current = await turn_service.get_by_id(db, request.turn_id)
+            return current is None or current.status in TURN_TERMINAL_STATUSES
+
+        async for audio in speech_stream.listen(request.turn_id, turn_over):
             yield chat_pb2.SpeechChunk(audio=audio)
 
     @override

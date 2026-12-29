@@ -6,7 +6,7 @@ import type { chatClient } from "../../shared/lib/clients";
 export class SpeechPlayer {
   private abort: AbortController | null = null;
   private readonly waiting: string[] = [];
-  private playing: HTMLAudioElement | null = null;
+  private playing: { audio: HTMLAudioElement; url: string } | null = null;
 
   constructor(private readonly client: typeof chatClient) {}
 
@@ -20,8 +20,11 @@ export class SpeechPlayer {
   stop(): void {
     this.abort?.abort();
     this.abort = null;
-    this.playing?.pause();
-    this.playing = null;
+    if (this.playing) {
+      this.playing.audio.pause();
+      URL.revokeObjectURL(this.playing.url);
+      this.playing = null;
+    }
     for (const url of this.waiting.splice(0)) URL.revokeObjectURL(url);
   }
 
@@ -43,10 +46,12 @@ export class SpeechPlayer {
       return;
     }
     const audio = new Audio(url);
-    this.playing = audio;
+    const current = { audio, url };
+    this.playing = current;
     const next = () => {
+      if (this.playing !== current) return;
       URL.revokeObjectURL(url);
-      if (this.playing === audio) this.playNext();
+      this.playNext();
     };
     audio.addEventListener("ended", next, { once: true });
     audio.addEventListener("error", next, { once: true });

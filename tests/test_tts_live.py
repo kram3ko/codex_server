@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from unittest.mock import create_autospec
+from unittest.mock import AsyncMock, create_autospec
 
 import pytest
 from redis.asyncio import from_url
@@ -65,6 +65,26 @@ async def test_a_code_block_is_never_cut_open():
     await asyncio.sleep(0)
 
     assert voice.spoken == ["Run this:"]
+
+
+@pytest.mark.parametrize(
+    "fenced",
+    [
+        "~~~\nmake\n\nmake test\n~~~",
+        "````\nshow ```\n\nstill code\n````",
+    ],
+)
+async def test_any_code_fence_holds_until_it_closes(fenced):
+    voice = _Voice()
+    live, _ = _live(voice)
+
+    live.feed(f"Run this:\n\n{fenced[: fenced.index(chr(10) + chr(10)) + 2]}")
+    live.feed(fenced[fenced.index(chr(10) + chr(10)) + 2 :])
+    live.feed("\n\nDone.\n\n")
+    await asyncio.sleep(0)
+
+    assert voice.spoken[0] == "Run this:"
+    assert all("still code" not in said and "make test" not in said for said in voice.spoken)
 
 
 async def test_the_rest_is_spoken_at_the_end_and_the_samples_make_the_file():
@@ -131,7 +151,7 @@ async def test_the_listener_hears_every_part_in_order_until_the_end(redis_client
         await stream.publish(TURN_ID, b"two")
         await stream.end(TURN_ID)
 
-        heard = [audio async for audio in stream.listen(TURN_ID)]
+        heard = [audio async for audio in stream.listen(TURN_ID, AsyncMock(return_value=False))]
     finally:
         await binary.aclose()
 

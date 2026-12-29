@@ -10,6 +10,7 @@ file be spoken anew from the final text.
 
 import asyncio
 import contextlib
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import cast
 
@@ -18,20 +19,22 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.config import settings
+from app.http_runtime import draining
 from app.services.tts.base import AudioEncoding, SpeechSynthesisError, TTSBackend
 from app.services.tts.lang import detect_language_code
 from app.services.tts.speech_text import speech_parts
 
-_PARAGRAPH = "\n\n"
-_FENCE = "```"
+# A CommonMark code fence: up to three spaces, then three or more ` or ~.
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 _PARTS_AT_ONCE = 4
 _AUDIO_FIELD = "audio"
 _END_FIELD = "end"
-# A listener that finds no speech this long after asking gives up: the
-# reply was not spoken, or its stream is gone.
-_LISTEN_START_S = 60.0
+# The rest of a reply is spoken after its turn ends; a listener waits this
+# long past the end for the end mark, which a crashed worker never writes.
+_SPEAKING_AFTER_TURN_S = 180.0
 
 type Encode = Callable[[bytes, int, AudioEncoding], Awaitable[bytes]]
+type TurnOver = Callable[[], Awaitable[bool]]
 type _StreamBatches = list[tuple[bytes, list[tuple[bytes, dict[bytes, bytes]]]]]
 
 log = structlog.get_logger(__name__)
@@ -53,21 +56,25 @@ class SpeechStream:
     async def end(self, turn_id: int) -> None:
         await self._add(turn_id, _END_FIELD, b"1")
 
-    async def listen(self, turn_id: int) -> AsyncIterator[bytes]:
-        """Every part from the first, as it comes, until the end mark."""
+    async def listen(self, turn_id: int, turn_over: TurnOver) -> AsyncIterator[bytes]:
+        """Every part from the first, as it comes, until the end mark.
+
+        `turn_over` tells when the turn has ended; the speech is then waited
+        for a bounded time only. A server going down stops listening at once.
+        """
         cursor = b"0"
         loop = asyncio.get_running_loop()
-        started = loop.time()
-        heard = False
-        while True:
+        ended_at: float | None = None
+        while not draining.is_set():
             response = await self._redis().xread(
                 {self._key(turn_id): cursor}, block=settings.TURN_STREAM_TAIL_BLOCK_MS, count=16
             )
             if not response:
-                if not heard and loop.time() - started > _LISTEN_START_S:
+                if ended_at is None and await turn_over():
+                    ended_at = loop.time()
+                if ended_at is not None and loop.time() - ended_at > _SPEAKING_AFTER_TURN_S:
                     return
                 continue
-            heard = True
             for _stream, entries in cast("_StreamBatches", response):
                 for entry_id, fields in entries:
                     cursor = entry_id
@@ -91,6 +98,9 @@ class LiveSpeech:
         self._turn_id = turn_id
         self._fed = ""
         self._cut = 0
+        # Scanning resumes here; the fence open at this point, if any.
+        self._scanned = 0
+        self._fence: str | None = None
         self._language: str | None = None
         self._gate = asyncio.Semaphore(_PARTS_AT_ONCE)
         self._spoken: asyncio.Queue[asyncio.Task[bytes] | None] = asyncio.Queue()
@@ -107,7 +117,7 @@ class LiveSpeech:
         if end is None:
             return
         block = self._fed[self._cut : end]
-        self._cut = end + len(_PARAGRAPH)
+        self._cut = end
         self._say(block)
 
     def hand_over(self) -> None:
@@ -143,13 +153,27 @@ class LiveSpeech:
         await self._end()
 
     def _last_break(self) -> int | None:
-        """The last paragraph break not inside a code block, past what is said."""
+        """Where the last finished paragraph outside a code block ends, if any.
+
+        Whole lines are read once each, keeping track of the open fence: a
+        fence closes only with its own character, at least as long.
+        """
         found: int | None = None
-        at = self._fed.find(_PARAGRAPH, self._cut)
-        while at >= 0:
-            if self._fed.count(_FENCE, 0, at) % 2 == 0:
-                found = at
-            at = self._fed.find(_PARAGRAPH, at + len(_PARAGRAPH))
+        while (line_end := self._fed.find("\n", self._scanned)) >= 0:
+            line = self._fed[self._scanned : line_end]
+            self._scanned = line_end + 1
+            if (fence := _FENCE.match(line)) is not None:
+                mark = fence.group(1)
+                if self._fence is None:
+                    self._fence = mark
+                elif (
+                    mark[0] == self._fence[0]
+                    and len(mark) >= len(self._fence)
+                    and not line[fence.end() :].strip()
+                ):
+                    self._fence = None
+            elif self._fence is None and not line.strip():
+                found = self._scanned
         return found
 
     def _say(self, block: str) -> None:
