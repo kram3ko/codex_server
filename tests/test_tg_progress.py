@@ -1,15 +1,10 @@
+"""`TurnProgressReporter`: the status line and the reply growing in one message."""
+
 import pytest
 
-from app.tg import progress
-from app.tg.progress import TurnProgressReporter
-
-
-class _StubChat:
-    id = 1
-
-
-class _StubBot:
-    pass
+from app.tg.delivery import progress
+from app.tg.delivery.progress import TurnProgressReporter
+from app.tg.delivery.target import TgTarget
 
 
 class _StatusMessage:
@@ -26,12 +21,8 @@ class _StatusMessage:
         self.reply_markup = reply_markup
 
 
-class _OriginatorMessage:
-    message_id = 42
-    bot = _StubBot()
-    chat = _StubChat()
-    is_topic_message = False
-    message_thread_id = None
+class _Bot:
+    """Records what is sent; each send returns the next stubbed message."""
 
     def __init__(self) -> None:
         self.answers: list[tuple[str, object | None]] = []
@@ -40,8 +31,8 @@ class _OriginatorMessage:
     def stub_next_status(self, status: _StatusMessage) -> None:
         self._next_status = status
 
-    async def answer(
-        self, text: str, *, reply_markup=None, message_thread_id=None
+    async def send_message(
+        self, *, chat_id: int, text: str, message_thread_id=None, reply_markup=None
     ) -> _StatusMessage:
         self.answers.append((text, reply_markup))
         status = self._next_status or _StatusMessage()
@@ -49,23 +40,22 @@ class _OriginatorMessage:
         return status
 
 
-async def _setup_reporter_with_status() -> tuple[
-    TurnProgressReporter, _OriginatorMessage, _StatusMessage
-]:
-    """Прокручує public-flow: refresh_status() створює status message через
-    `originator.answer()`, що повертає підкинутий `_StatusMessage`. Без
-    poking приватного state."""
-    originator = _OriginatorMessage()
+def _reporter(bot: _Bot) -> TurnProgressReporter:
+    return TurnProgressReporter(bot, TgTarget(chat_id=1, thread_id=None), 7, draft_enabled=False)
+
+
+async def _setup_reporter_with_status() -> tuple[TurnProgressReporter, _Bot, _StatusMessage]:
+    bot = _Bot()
     status = _StatusMessage()
-    originator.stub_next_status(status)
-    reporter = TurnProgressReporter(originator)
+    bot.stub_next_status(status)
+    reporter = _reporter(bot)
     await reporter.refresh_status()
-    return reporter, originator, status
+    return reporter, bot, status
 
 
 @pytest.mark.asyncio
 async def test_stop_deletes_status_message() -> None:
-    reporter, _originator, status = await _setup_reporter_with_status()
+    reporter, _bot, status = await _setup_reporter_with_status()
 
     await reporter.stop()
 
@@ -75,14 +65,14 @@ async def test_stop_deletes_status_message() -> None:
 
 
 def test_status_text_thinking_when_no_active_tool() -> None:
-    reporter = TurnProgressReporter(_OriginatorMessage())
+    reporter = _reporter(_Bot())
 
     assert reporter.compose_status_text() == "⏳ Thinking…"
 
 
 @pytest.mark.asyncio
 async def test_status_text_shows_only_running_tool() -> None:
-    reporter = TurnProgressReporter(_OriginatorMessage())
+    reporter = _reporter(_Bot())
 
     await reporter.note_tool("read_file")
     assert reporter.compose_status_text() == "🔧 read_file"
@@ -97,8 +87,8 @@ async def test_status_text_shows_only_running_tool() -> None:
 
 @pytest.mark.asyncio
 async def test_refresh_status_creates_message_without_tools() -> None:
-    originator = _OriginatorMessage()
-    reporter = TurnProgressReporter(originator)
+    originator = _Bot()
+    reporter = _reporter(originator)
 
     await reporter.refresh_status()
 
@@ -109,8 +99,8 @@ async def test_refresh_status_creates_message_without_tools() -> None:
 
 @pytest.mark.asyncio
 async def test_note_partial_ignores_empty_buffer() -> None:
-    originator = _OriginatorMessage()
-    reporter = TurnProgressReporter(originator)
+    originator = _Bot()
+    reporter = _reporter(originator)
 
     await reporter.note_partial("   ")
 
@@ -120,8 +110,8 @@ async def test_note_partial_ignores_empty_buffer() -> None:
 
 @pytest.mark.asyncio
 async def test_note_partial_mirrors_buffer_into_single_message() -> None:
-    originator = _OriginatorMessage()
-    reporter = TurnProgressReporter(originator)
+    originator = _Bot()
+    reporter = _reporter(originator)
     chunk = "Привіт. " * 40
 
     await reporter.note_partial(chunk)
@@ -133,8 +123,8 @@ async def test_note_partial_mirrors_buffer_into_single_message() -> None:
 
 @pytest.mark.asyncio
 async def test_note_partial_throttles_consecutive_calls() -> None:
-    originator = _OriginatorMessage()
-    reporter = TurnProgressReporter(originator)
+    originator = _Bot()
+    reporter = _reporter(originator)
     big = "Привіт. " * 40
 
     await reporter.note_partial(big)
@@ -146,10 +136,10 @@ async def test_note_partial_throttles_consecutive_calls() -> None:
 @pytest.mark.asyncio
 async def test_note_partial_edits_existing_message_after_throttle(monkeypatch) -> None:
     monkeypatch.setattr(progress, "_STREAM_THROTTLE_S", 0.0)
-    originator = _OriginatorMessage()
+    originator = _Bot()
     status = _StatusMessage()
     originator.stub_next_status(status)
-    reporter = TurnProgressReporter(originator)
+    reporter = _reporter(originator)
 
     await reporter.note_partial("Привіт. " * 40)
     await reporter.note_partial("Привіт. " * 40 + "продовження після троттлу")
@@ -162,11 +152,23 @@ async def test_note_partial_edits_existing_message_after_throttle(monkeypatch) -
 
 @pytest.mark.asyncio
 async def test_finalize_stream_publishes_and_returns_visible() -> None:
-    originator = _OriginatorMessage()
-    reporter = TurnProgressReporter(originator)
+    originator = _Bot()
+    reporter = _reporter(originator)
 
     returned = await reporter.finalize_stream("Фінальна відповідь")
 
     assert returned == "Фінальна відповідь"
     assert len(originator.answers) == 1
     assert "Фінальна" in originator.answers[0][0]
+
+
+@pytest.mark.asyncio
+async def test_a_reply_is_not_shown_before_its_first_sentence() -> None:
+    bot = _Bot()
+    reporter = _reporter(bot)
+
+    await reporter.note_partial("П")
+    assert bot.answers == []
+
+    await reporter.note_partial("Привіт.")
+    assert len(bot.answers) == 1

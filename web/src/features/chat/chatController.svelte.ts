@@ -1,6 +1,7 @@
 import type { Chat, ChatEvent } from "../../gen/codex/v1/chat_pb";
 import type { Message as ChatMessage } from "../../gen/codex/v1/message_pb";
 import { chatClient, uploadsClient } from "../../shared/lib/clients";
+import { SpeechPlayer } from "./speechPlayer";
 import { randomUuid } from "../../shared/lib/ids";
 import { ChatActivity } from "./chatActivity.svelte";
 import { isTelegramChat } from "./chatSource";
@@ -47,6 +48,7 @@ export function createChatController() {
 
   const directory = new ChatDirectory();
   const activity = new ChatActivity(chatClient);
+  const speech = new SpeechPlayer(chatClient);
   const composerDrafts = new ComposerDrafts((value) => {
     const reactive = $state(value);
     return reactive;
@@ -462,6 +464,7 @@ export function createChatController() {
       if (kind.case === "turnStarted" && kind.value.userMessageId > 0n) {
         history.messages = withStoredId(history.messages, sent.id, kind.value.userMessageId);
       }
+      if (kind.case === "turnStarted" && message.audioIds.length > 0) speech.listen(kind.value.turnId);
       if (kind.case === "error") {
         error = turnErrorText(kind.value.code, kind.value.detail);
         abandon();
@@ -680,6 +683,7 @@ export function createChatController() {
     if (infoTimer) clearTimeout(infoTimer);
     view.dispose();
     activity.stop();
+    speech.stop();
   }
 
   return {

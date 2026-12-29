@@ -1,7 +1,9 @@
 """A reply spoken after its text is out, kept with the message.
 
 Started in the background once the turn has told its clients it is done.
-A failure costs only the voice; whoever waits for it learns either way.
+When the reply was spoken live, its samples make the file; otherwise the
+final text is spoken whole. A failure costs only the voice; whoever waits
+for it learns either way.
 """
 
 from collections.abc import AsyncIterator
@@ -18,6 +20,8 @@ from app.models import Message
 from app.services import chat_activity
 from app.services.tts.base import AudioEncoding, SpeechSynthesisError
 from app.services.tts.default import spoken_replies, tts_service
+from app.services.tts.encode import encode_pcm
+from app.services.tts.live import LiveSpeech
 from app.services.uploads.default import upload_service
 
 log = structlog.get_logger(__name__)
@@ -28,10 +32,11 @@ async def attach_tts_to_message(
     final_text: str,
     chat_id: int,
     user_id: int,
+    live: LiveSpeech | None = None,
 ) -> None:
     tts_upload_id: int | None = None
     try:
-        tts_upload_id = await _synthesize_reply(final_text, chat_id, user_id)
+        tts_upload_id = await _synthesize_reply(final_text, chat_id, user_id, live)
         if tts_upload_id is not None:
             await _attach(message_id, tts_upload_id)
     except (OSError, SQLAlchemyError, BotoCoreError, ClientError) as exc:
@@ -59,11 +64,17 @@ async def _attach(message_id: int, tts_upload_id: int) -> None:
         await db.commit()
 
 
-async def _synthesize_reply(text: str, chat_id: int, user_id: int) -> int | None:
+async def _synthesize_reply(
+    text: str, chat_id: int, user_id: int, live: LiveSpeech | None
+) -> int | None:
     if not tts_service.enabled:
         return None
     try:
-        data = await tts_service.synthesize(text, AudioEncoding.OGG_OPUS)
+        samples = await live.finish(text) if live is not None else None
+        if samples is not None:
+            data = await encode_pcm(samples, tts_service.sample_rate, AudioEncoding.OGG_OPUS)
+        else:
+            data = await tts_service.synthesize(text, AudioEncoding.OGG_OPUS)
     except SpeechSynthesisError as exc:
         log.warning("tts_failed", chat_id=chat_id, error=str(exc)[:200])
         return None

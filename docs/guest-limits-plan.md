@@ -15,7 +15,7 @@
 - Лимита на фото нет: 1 фото на TG-сообщение, альбом приходит отдельными
   сообщениями и упирается в active-лимит. Нет лимита размера/количества
   вложений (`app/tg/media.py`).
-- Прочий хардкод: TG stream/render лимиты (`app/tg/progress.py`), TTL Redis
+- Прочий хардкод: TG stream/render лимиты (`app/tg/delivery/progress.py`), TTL Redis
   локов/lease (`app/services/turns/`), retry/timeout транспорта
   (`app/services/codex/transport.py`), pagination по RPC.
 

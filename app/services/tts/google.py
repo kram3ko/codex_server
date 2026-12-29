@@ -44,6 +44,9 @@ async def _post(payload: dict[str, Any], api_key: str) -> httpx2.Response:
 
 
 class GoogleTTS:
+    sample_rate = _SAMPLE_RATE
+    max_part_bytes = _MAX_PART_BYTES
+
     def __init__(self, post: Post = _post, encode: Encode = encode_pcm) -> None:
         self._post = post
         self._encode = encode
@@ -63,11 +66,7 @@ class GoogleTTS:
             raise SpeechSynthesisError("nothing to speak")
 
         language = language_code or detect_language_code(" ".join(parts))
-        voice: dict[str, str] = {"languageCode": language}
-        voice_name = voice_for_language(language)
-        if voice_name:
-            voice["name"] = voice_name
-
+        voice = _voice(language)
         samples: list[bytes] = [b""] * len(parts)
         gate = asyncio.Semaphore(_PARTS_AT_ONCE)
 
@@ -80,12 +79,18 @@ class GoogleTTS:
         log.info(
             "google_tts_synthesized",
             language=language,
-            voice=voice_name or "default",
+            voice=voice.get("name", "default"),
             encoding=encoding,
             parts=len(parts),
             bytes=len(audio),
         )
         return audio
+
+    async def speak_part(self, text: str, language_code: str) -> bytes:
+        """One part of plain text, at most `max_part_bytes`, as raw samples."""
+        if not self.enabled:
+            raise SpeechSynthesisError("GOOGLE_TTS_API_KEY is not set")
+        return await self._speak(text, _voice(language_code))
 
     async def _speak(self, text: str, voice: dict[str, str]) -> bytes:
         payload = {
@@ -105,6 +110,14 @@ class GoogleTTS:
         if not audio_b64:
             raise SpeechSynthesisError("Google TTS returned no audioContent")
         return _pcm_frames(base64.b64decode(audio_b64))
+
+
+def _voice(language: str) -> dict[str, str]:
+    voice = {"languageCode": language}
+    name = voice_for_language(language)
+    if name:
+        voice["name"] = name
+    return voice
 
 
 def _pcm_frames(wav: bytes) -> bytes:

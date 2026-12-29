@@ -1,14 +1,17 @@
 import asyncio
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, create_autospec
 from uuid import uuid4
 
 import pytest
 from aiogram.types import Message
 
+from app.services.turns.active import ActiveTurns
 from app.tg import media
 from app.tg.albums import AlbumCollector
 from app.tg.handlers import TGHandlers
+from app.tg.sessions import ChatSessionStore
+from app.tg.turns import TgTurns
 
 
 def message(number, *, group="album", chat=123, **fields):
@@ -77,21 +80,23 @@ async def test_single_message_does_not_use_redis():
     redis.execute_command.assert_not_called()
 
 
-async def test_all_album_photos_and_caption_are_prepared(monkeypatch):
-    save = AsyncMock(side_effect=[("data:first", 1), ("data:second", 2), ("data:third", 3)])
-    monkeypatch.setattr(media, "_save_image", save)
+async def test_all_album_photos_and_caption_are_read(monkeypatch):
+    ids = iter(range(1, 10))
+    monkeypatch.setattr(media, "_download_to_buf", AsyncMock())
+    monkeypatch.setattr(media, "_persist_buf", AsyncMock(side_effect=lambda *a, **k: next(ids)))
     album = (message(1), message(2, caption="Evaluate this hoodie"), message(3))
-    result = await media.prepare_turn(
+
+    read = await media.read_message(
         album[0], AsyncMock(), db_user_id=1, db_chat_id=2, album_messages=album
     )
-    assert result.text == "Evaluate this hoodie"
-    assert result.attachments == ("data:first", "data:second", "data:third")
-    assert result.upload_ids == (1, 2, 3)
+
+    assert read.text == "Evaluate this hoodie"
+    assert read.upload_ids == (1, 2, 3)
 
 
 async def test_album_size_checked_before_any_download(monkeypatch):
-    save = AsyncMock()
-    monkeypatch.setattr(media, "_save_image", save)
+    download = AsyncMock()
+    monkeypatch.setattr(media, "_download_to_buf", download)
     album = (
         message(1),
         message(
@@ -104,7 +109,7 @@ async def test_album_size_checked_before_any_download(monkeypatch):
         ),
     )
     with pytest.raises(media.UploadTooLarge):
-        await media.prepare_turn(
+        await media.read_message(
             album[0],
             AsyncMock(),
             db_user_id=1,
@@ -112,15 +117,20 @@ async def test_album_size_checked_before_any_download(monkeypatch):
             album_messages=album,
             max_upload_bytes=100,
         )
-    save.assert_not_called()
+    download.assert_not_called()
 
 
 async def test_handler_passes_whole_album_once():
-    runner = AsyncMock()
+    turns = create_autospec(TgTurns, instance=True)
     album = (message(1), message(2))
-    albums = AsyncMock()
+    albums = create_autospec(AlbumCollector, instance=True)
     albums.collect.side_effect = [album, None]
-    handler = TGHandlers(AsyncMock(), runner, albums)
+    handler = TGHandlers(
+        create_autospec(ChatSessionStore, instance=True),
+        turns,
+        create_autospec(ActiveTurns, instance=True),
+        albums,
+    )
     await handler.on_incoming(album[0])
     await handler.on_incoming(album[1])
-    runner.handle.assert_awaited_once_with(album[0], album_messages=album)
+    turns.handle.assert_awaited_once_with(album[0], album_messages=album)

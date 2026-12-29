@@ -1,6 +1,6 @@
 """Redis pub/sub fan-out for ChatEvents.
 
-One turn — one publisher (TurnRunner / WS handler) — many consumers
+One turn — one publisher (the worker running it) — many consumers
 (Telegram renderer, web WS, monitoring). Channel scheme: `chat:{chat_id}:events`.
 
 The bus does not persist events — it's a live broadcast. Persistence stays in

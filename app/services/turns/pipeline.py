@@ -5,7 +5,7 @@
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Coroutine
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -37,6 +37,9 @@ from app.services.events.default import event_service
 from app.services.messages.default import message_service
 from app.services.protobuf import message_to_pb
 from app.services.tts.attach import attach_tts_to_message
+from app.services.tts.default import speech_stream, tts_service
+from app.services.tts.encode import encode_pcm
+from app.services.tts.live import LiveSpeech
 from app.services.turns.coalesce import DeltaCoalescer, DeltaKind
 from app.services.turns.default import turn_service
 from app.services.turns.frames import (
@@ -100,6 +103,53 @@ async def stream_turn(
     turn_id: int | None = None,
     sidecar: SidecarName | None = None,
     review: ReviewTarget | None = None,
+) -> AsyncIterator[chat_pb2.ChatEvent]:
+    """Runs one turn; a voice reply is spoken live while its text streams."""
+    live = (
+        LiveSpeech(tts_service, encode_pcm, speech_stream, turn_id)
+        if voice_reply and tts_service.enabled and turn_id is not None
+        else None
+    )
+    try:
+        async for event in _stream_turn(
+            client,
+            text,
+            persisted_chat_id,
+            user_pk,
+            image_urls=image_urls,
+            voice_reply=voice_reply,
+            client_id=client_id,
+            turn_id=turn_id,
+            sidecar=sidecar,
+            review=review,
+            live=live,
+        ):
+            yield event
+    finally:
+        if live is not None:
+            _in_background(live.abort())
+
+
+def _in_background(work: Coroutine[Any, Any, None]) -> None:
+    # Held in a module-level set so the task is not collected midway.
+    task = asyncio.create_task(work)
+    _BG_TASKS.add(task)
+    task.add_done_callback(_BG_TASKS.discard)
+
+
+async def _stream_turn(
+    client: CodexClient,
+    text: str,
+    persisted_chat_id: int,
+    user_pk: int,
+    *,
+    image_urls: tuple[str, ...] = (),
+    voice_reply: bool = False,
+    client_id: str | None = None,
+    turn_id: int | None = None,
+    sidecar: SidecarName | None = None,
+    review: ReviewTarget | None = None,
+    live: LiveSpeech | None = None,
 ) -> AsyncIterator[chat_pb2.ChatEvent]:
     state = _StreamState(collector=StreamCollector(), turn_id=turn_id)
 
@@ -173,6 +223,8 @@ async def stream_turn(
                     await _check_steer_boundary()
                     break
                 case TokenEvent(delta=delta) | ReasoningEvent(delta=delta):
+                    if live is not None and isinstance(ev, TokenEvent):
+                        live.feed(delta)
                     ready = coalescer.add(_DELTA_KINDS[type(ev)], delta)
                     for event in ready:
                         yield event
@@ -281,17 +333,16 @@ async def stream_turn(
         yield await _superseded_terminal_event(persisted_chat_id, turn_id)
         return
 
-    # TTS off the hot path — finalize turn for client first, attach audio коли
-    # synth закінчиться. Тримаємо reference у module-level set щоб GC не вбив
-    # orphan task посеред synth (RUF006).
+    # The voice file is made off the hot path: the turn is done for its
+    # clients first, and the audio is attached when ready.
     if voice_reply and state.collector.final_text.strip():
-        tts_task = asyncio.create_task(
+        if live is not None:
+            live.hand_over()
+        _in_background(
             attach_tts_to_message(
-                assistant_msg.id, state.collector.final_text, persisted_chat_id, user_pk
+                assistant_msg.id, state.collector.final_text, persisted_chat_id, user_pk, live
             )
         )
-        _BG_TASKS.add(tts_task)
-        tts_task.add_done_callback(_BG_TASKS.discard)
 
     # Anomaly-only: empty final з partials або final коротший за buffer
     # (codex-reformat дав менше тексту ніж стримилось — раніше було data-loss).

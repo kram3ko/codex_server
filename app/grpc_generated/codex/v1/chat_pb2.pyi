@@ -430,6 +430,18 @@ class SteerTurnResponse(_message.Message):
     queued: bool
     def __init__(self, accepted: _Optional[bool] = ..., queued: _Optional[bool] = ...) -> None: ...
 
+class ListenSpeechRequest(_message.Message):
+    __slots__ = ("turn_id",)
+    TURN_ID_FIELD_NUMBER: _ClassVar[int]
+    turn_id: int
+    def __init__(self, turn_id: _Optional[int] = ...) -> None: ...
+
+class SpeechChunk(_message.Message):
+    __slots__ = ("audio",)
+    AUDIO_FIELD_NUMBER: _ClassVar[int]
+    audio: bytes
+    def __init__(self, audio: _Optional[bytes] = ...) -> None: ...
+
 class StreamChatActivityRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...

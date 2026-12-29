@@ -45,6 +45,7 @@ from app.services.codex.transport import AppServerError
 from app.services.codex_usage import poller as usage_poller
 from app.services.message_queue.service import QueueFull
 from app.services.protobuf import message_to_pb
+from app.services.tts.default import speech_stream
 from app.services.turns.active import Offered
 from app.services.turns.attachments import UploadMissing
 from app.services.turns.default import turn_service, turn_stream
@@ -249,6 +250,21 @@ class ChatRPC(ChatProtocol):
         terminal = await _terminal_for_turn_id(turn.id)
         if terminal is not None:
             yield terminal
+
+    @override
+    async def listen_speech(
+        self,
+        request: chat_pb2.ListenSpeechRequest,
+        ctx: RequestContext,
+    ) -> AsyncIterator[chat_pb2.SpeechChunk]:
+        user = await require_user(ctx)
+        async with SessionLocal() as db:
+            turn = await turn_service.get_by_id(db, request.turn_id)
+            if turn is None:
+                raise ConnectError(Code.NOT_FOUND, f"turn {request.turn_id} not found")
+            await load_chat_owned(db, turn.chat_id, user.id)
+        async for audio in speech_stream.listen(request.turn_id):
+            yield chat_pb2.SpeechChunk(audio=audio)
 
     @override
     async def tail_turn(

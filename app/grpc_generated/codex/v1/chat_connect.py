@@ -24,7 +24,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 from pyqwest import Client, SyncClient
 
-from .chat_pb2 import Chat, ChatActivityEvent, ChatEvent, CodexUsage, CreateChatRequest, DESCRIPTOR, DeleteChatRequest, ForkChatRequest, GetChatRequest, InterruptTurnRequest, InterruptTurnResponse, ListChatsRequest, ListChatsResponse, ListProjectsRequest, ListProjectsResponse, RefreshCodexUsageRequest, RenameChatRequest, RevertChatRequest, RevertChatResponse, RunTurnRequest, SearchChatsRequest, SearchChatsResponse, SetChatArchivedRequest, SetChatPinnedRequest, SetChatProjectRequest, SteerTurnRequest, SteerTurnResponse, StreamChatActivityRequest, StreamCodexUsageRequest, TailTurnRequest, UseLimitResetCreditRequest, UseLimitResetCreditResponse
+from .chat_pb2 import Chat, ChatActivityEvent, ChatEvent, CodexUsage, CreateChatRequest, DESCRIPTOR, DeleteChatRequest, ForkChatRequest, GetChatRequest, InterruptTurnRequest, InterruptTurnResponse, ListChatsRequest, ListChatsResponse, ListProjectsRequest, ListProjectsResponse, ListenSpeechRequest, RefreshCodexUsageRequest, RenameChatRequest, RevertChatRequest, RevertChatResponse, RunTurnRequest, SearchChatsRequest, SearchChatsResponse, SetChatArchivedRequest, SetChatPinnedRequest, SetChatProjectRequest, SpeechChunk, SteerTurnRequest, SteerTurnResponse, StreamChatActivityRequest, StreamCodexUsageRequest, TailTurnRequest, UseLimitResetCreditRequest, UseLimitResetCreditResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Iterator, Mapping
@@ -90,6 +90,12 @@ class ChatService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def steer_turn(self, request: SteerTurnRequest, ctx: RequestContext[SteerTurnRequest, SteerTurnResponse], /) -> SteerTurnResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def listen_speech(self, request: ListenSpeechRequest, ctx: RequestContext[ListenSpeechRequest, SpeechChunk], /) -> AsyncIterator[SpeechChunk]:
+        """
+        A voice reply spoken while its text is written; ends once it is all said.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def stream_chat_activity(self, request: StreamChatActivityRequest, ctx: RequestContext[StreamChatActivityRequest, ChatActivityEvent], /) -> AsyncIterator[ChatActivityEvent]:
@@ -327,6 +333,17 @@ class ChatServiceASGIApplication(ConnectASGIApplication[ChatService]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.steer_turn,
+            ),
+            "/codex.v1.ChatService/ListenSpeech": Endpoint.server_stream(
+                method=MethodInfo(
+                    name="ListenSpeech",
+                    service_name="codex.v1.ChatService",
+                    input=ListenSpeechRequest,
+                    output=SpeechChunk,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.SERVER_STREAM,
+                ),
+                function=service.listen_speech,
             ),
             "/codex.v1.ChatService/StreamChatActivity": Endpoint.server_stream(
                 method=MethodInfo(
@@ -723,6 +740,29 @@ class ChatServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    def listen_speech(
+        self,
+        request: ListenSpeechRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> AsyncIterator[SpeechChunk]:
+        """
+        A voice reply spoken while its text is written; ends once it is all said.
+        """
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="ListenSpeech",
+                service_name="codex.v1.ChatService",
+                input=ListenSpeechRequest,
+                output=SpeechChunk,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.SERVER_STREAM,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
     def stream_chat_activity(
         self,
         request: StreamChatActivityRequest,
@@ -868,6 +908,12 @@ class ChatServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def steer_turn(self, request: SteerTurnRequest, ctx: RequestContext[SteerTurnRequest, SteerTurnResponse], /) -> SteerTurnResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def listen_speech(self, request: ListenSpeechRequest, ctx: RequestContext[ListenSpeechRequest, SpeechChunk], /) -> Iterator[SpeechChunk]:
+        """
+        A voice reply spoken while its text is written; ends once it is all said.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def stream_chat_activity(self, request: StreamChatActivityRequest, ctx: RequestContext[StreamChatActivityRequest, ChatActivityEvent], /) -> Iterator[ChatActivityEvent]:
@@ -1099,6 +1145,17 @@ class ChatServiceWSGIApplication(ConnectWSGIApplication[ChatServiceSync]):
                     stream_type=StreamType.UNARY,
                 ),
                 function=service.steer_turn,
+            ),
+            "/codex.v1.ChatService/ListenSpeech": EndpointSync.server_stream(
+                method=MethodInfo(
+                    name="ListenSpeech",
+                    service_name="codex.v1.ChatService",
+                    input=ListenSpeechRequest,
+                    output=SpeechChunk,
+                    idempotency_level=IdempotencyLevel.UNKNOWN,
+                    stream_type=StreamType.SERVER_STREAM,
+                ),
+                function=service.listen_speech,
             ),
             "/codex.v1.ChatService/StreamChatActivity": EndpointSync.server_stream(
                 method=MethodInfo(
@@ -1491,6 +1548,29 @@ class ChatServiceClientSync(ConnectClientSync):
                 output=SteerTurnResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def listen_speech(
+        self,
+        request: ListenSpeechRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> Iterator[SpeechChunk]:
+        """
+        A voice reply spoken while its text is written; ends once it is all said.
+        """
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="ListenSpeech",
+                service_name="codex.v1.ChatService",
+                input=ListenSpeechRequest,
+                output=SpeechChunk,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.SERVER_STREAM,
             ),
             headers=headers,
             timeout_ms=timeout_ms,

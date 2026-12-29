@@ -337,6 +337,15 @@ message SteerTurnResponse {
   bool queued = 2;
 }
 
+message ListenSpeechRequest {
+  int64 turn_id = 1;
+}
+
+// One spoken part of a voice reply, in order: a whole MP3 file of its own.
+message SpeechChunk {
+  bytes audio = 1;
+}
+
 // Server-streamed snapshot of "which of MY chats currently have a running turn".
 // Bootstrap snapshot живе у `ListChats.Chat.active_turn_id` — стрім дає тільки
 // delta-події (started/ended). Один підпис на користувача, працює крізь усі чати.
@@ -420,6 +429,8 @@ service ChatService {
   rpc TailTurn(TailTurnRequest) returns (stream ChatEvent);
   rpc InterruptTurn(InterruptTurnRequest) returns (InterruptTurnResponse);
   rpc SteerTurn(SteerTurnRequest) returns (SteerTurnResponse);
+  // A voice reply spoken while its text is written; ends once it is all said.
+  rpc ListenSpeech(ListenSpeechRequest) returns (stream SpeechChunk);
   // Server-pushed Codex rate-limit snapshots. Bootstrap on connect (cache
   // snapshot для instant first frame), далі pub/sub-driven (event на кожен
   // `finalize_once`). Жодного periodic polling.
