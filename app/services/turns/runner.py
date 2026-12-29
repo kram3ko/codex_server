@@ -21,13 +21,11 @@ from app.services.codex.runner import open_codex_turn
 from app.services.codex.sidecar import SidecarName
 from app.services.turns import lease, locks
 from app.services.turns.default import turn_service, turn_stream
+from app.services.turns.frames import error_event
 from app.services.turns.locks import LockAcquireOutcome
+from app.services.turns.pipeline import stream_turn
 from app.services.turns.recovery import recover_turn
 from app.services.users.default import user_service
-
-# Lazy-importable: app.rpc.chat re-exports ChatRPC через __init__, котрий тягне
-# service.py і циклить tasks.py → runner.py. Тримаємо `error_event`/`stream_turn`
-# у function-scope imports.
 
 log = structlog.get_logger(__name__)
 
@@ -118,8 +116,6 @@ async def execute_turn_inner(
     lease_holder: str | None = None
     ownership_lost = asyncio.Event()
 
-    from app.rpc.chat.stream import stream_turn
-
     try:
         async with locks.hold_turn_locks(chat_id, turn_id) as outcome:
             if outcome == LockAcquireOutcome.REDELIVERY:
@@ -199,10 +195,8 @@ async def execute_turn_inner(
         log.exception("turn_runner_crashed", turn_id=turn_id)
         terminal_status = TurnStatus.FAILED
         terminal_error = ("codex_error", f"background crashed: {exc}")
-        from app.rpc.chat.mappers import error_event as _error_event
-
         try:
-            crash = _error_event(CodexErrorCode.CODEX_ERROR, f"background crashed: {exc}")
+            crash = error_event(CodexErrorCode.CODEX_ERROR, f"background crashed: {exc}")
             crash.event_id = await turn_stream.publish(turn_id, crash)
             terminal_published = True
         except Exception:
@@ -250,8 +244,6 @@ def _build_terminal_event(
     status: TurnStatus | None,
     error: tuple[str | None, str | None],
 ) -> chat_pb2.ChatEvent:
-    from app.rpc.chat.mappers import error_event
-
     if status is TurnStatus.COMPLETED:
         return chat_pb2.ChatEvent(done=chat_pb2.DoneEvent(final_text=""))
     code = error[0] or CodexErrorCode.STREAM_DROPPED

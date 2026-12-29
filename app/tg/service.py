@@ -28,16 +28,18 @@ from app.services.integrations.runtime import materialize
 from app.services.integrations.schemas import IntegrationKind, TelegramOptions
 from app.services.projects.default import chat_projects, projects
 from app.services.stt.default import stt_service
-from app.services.voice_calls.default import call_lock
+from app.services.turns.tasks import active_turns, turn_launcher
 from app.tg.albums import AlbumCollector
 from app.tg.dedupe import UpdateDeduper
+from app.tg.delivery.follower import TurnFollower
+from app.tg.delivery.watcher import TurnWatcher
 from app.tg.handlers import TGHandlers
 from app.tg.polling import PollingMode
 from app.tg.projects import CALLBACK_PREFIX, TGProjectPicker
 from app.tg.registration import register_webhook
 from app.tg.registry import ChatRegistry, membership_changed
 from app.tg.sessions import ChatSessionStore
-from app.tg.turn import TurnRunner
+from app.tg.turns import TgTurns
 from app.utils.loop_scoped import LoopScoped
 
 WEB_APP_BUTTON = "Codex"
@@ -54,16 +56,18 @@ class TGBotService:
         self._mode: str = "off"
         self._sessions = ChatSessionStore()
         self._stt = stt_service
-        self._runner = TurnRunner(self._sessions, self._stt, call_lock)
+        self._turns = TgTurns(self._stt, turn_launcher, active_turns)
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
         self._settings_task: asyncio.Task | None = None
+        self._watcher: TurnWatcher | None = None
+        self._watch_task: asyncio.Task[None] | None = None
         self._revision: str | None = None
         self._runtime_revision: str | None = None
 
     def _build_handlers(self) -> TGHandlers:
         albums = AlbumCollector(cache.current(), delay_s=settings.TG_ALBUM_DELAY_SECONDS)
-        return TGHandlers(self._sessions, self._runner, albums)
+        return TGHandlers(self._sessions, self._turns, active_turns, albums)
 
     @property
     def bot(self) -> Bot | None:
@@ -122,10 +126,8 @@ class TGBotService:
         revision = str((row.id, row.updated_at)) if row else "off"
         if revision == self._revision:
             return
-        await self.interrupt_active_turns()
         await self._stop_connection()
         self._sessions = ChatSessionStore()
-        self._runner = TurnRunner(self._sessions, self._stt, call_lock)
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
         token = webhook_secret = webhook_url = ""
@@ -180,6 +182,8 @@ class TGBotService:
         self._bot = bot
         self._dispatcher = self._build_dispatcher()
         log.info("tg_bot_connected", username=me.username, id=me.id)
+        self._watcher = TurnWatcher(TurnFollower(bot))
+        self._watch_task = asyncio.create_task(self._watcher.run(), name="tg-turn-watch")
         await self._register_bot_commands()
         await self._register_web_app_button()
 
@@ -196,9 +200,6 @@ class TGBotService:
             return
         await self._dispatcher.feed_raw_update(self._bot, update)
 
-    async def interrupt_active_turns(self) -> int:
-        return await self._sessions.interrupt_all_turns()
-
     async def stop(self) -> None:
         if self._settings_task is not None:
             self._settings_task.cancel()
@@ -208,6 +209,7 @@ class TGBotService:
         await self._stop_connection()
 
     async def _stop_connection(self) -> None:
+        await self._stop_watching()
         if self._mode == "webhook" and self._bot is not None:
             with contextlib.suppress(Exception):
                 await self._bot.delete_webhook(drop_pending_updates=False)
@@ -220,6 +222,16 @@ class TGBotService:
             self._bot = None
         self._dispatcher = None
         self._mode = "off"
+
+    async def _stop_watching(self) -> None:
+        if self._watch_task is not None:
+            self._watch_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._watch_task
+            self._watch_task = None
+        if self._watcher is not None:
+            await self._watcher.stop()
+            self._watcher = None
 
     async def _start_webhook(self) -> None:
         assert self._bot is not None and self._dispatcher is not None
@@ -268,6 +280,7 @@ class TGBotService:
             base_commands = [
                 BotCommand(command="new", description="Новий thread (скинути контекст)"),
                 BotCommand(command="stop", description="Зупинити поточну відповідь"),
+                BotCommand(command="queue", description="Поставить сообщение в очередь"),
                 BotCommand(command="reset", description="Закрити сесію"),
             ]
             await self._bot.set_my_commands(base_commands)
@@ -309,6 +322,7 @@ class TGBotService:
         dispatcher.message.register(self._handlers.on_new, Command("new"))
         dispatcher.message.register(self._handlers.on_reset, Command("reset"))
         dispatcher.message.register(self._handlers.on_stop, Command("stop"))
+        dispatcher.message.register(self._handlers.on_queue, Command("queue"))
         dispatcher.message.register(self._handlers.on_codex_usage, Command("codex_usage"))
         dispatcher.message.register(self._projects.on_command, Command("project"))
         dispatcher.message.register(self._handlers.on_incoming, incoming_filter)

@@ -23,50 +23,41 @@ from app.models import (
     TURN_TERMINAL_STATUSES,
     ChatSource,
     Message,
-    MessageRole,
     Turn,
     TurnStatus,
     User,
     UserRole,
 )
 from app.rpc._auth import require_user
-from app.rpc._mappers import chat_to_pb, message_to_pb
+from app.rpc._mappers import chat_to_pb
 from app.rpc.chat import manage
 from app.rpc.chat.guards import load_chat_owned, resolve_limit
-from app.rpc.chat.mappers import codex_usage_to_pb, error_event
+from app.rpc.chat.mappers import codex_usage_to_pb
 from app.services import chat_activity, rate_limit
 from app.services.cache.default import cache
 from app.services.chat_deletion.default import chat_deletion
 from app.services.chat_deletion.service import DeletedChatBusy, DeletedChatMissing
 from app.services.chats.default import chat_service
-from app.services.codex import codex_remote
-from app.services.codex.client import StaleSidecarTurnError
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.review import ReviewKind, ReviewTarget
-from app.services.codex.runner import quarantine_thread
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.transport import AppServerError
 from app.services.codex_usage import poller as usage_poller
-from app.services.messages.default import message_service
-from app.services.turns import lease as turn_lease
+from app.services.message_queue.service import QueueFull
+from app.services.protobuf import message_to_pb
+from app.services.turns.active import Offered
 from app.services.turns.attachments import UploadMissing
 from app.services.turns.default import turn_service, turn_stream
-from app.services.turns.launch import ChatInCall, EnqueueFailed, PreparedTurn
-from app.services.turns.recovery import reconcile_if_stale, recover_turn
+from app.services.turns.frames import error_event
+from app.services.turns.launch import ChatInCall, EnqueueFailed, PreparedTurn, TurnBusy
 from app.services.turns.schemas import TurnRow
-from app.services.turns.tasks import turn_launcher
+from app.services.turns.tasks import active_turns, turn_launcher
 
 # OS / WS / JSON-RPC / connect-timeout — типовий network-помилковий пакет.
 # How often an idle stream looks at the drain flag, so a stop is not left
 # waiting for the next message.
 _DRAIN_POLL_SECONDS = 1
 
-_CONTROL_RPC_ERRORS = (
-    AppServerError,
-    websockets.WebSocketException,
-    OSError,
-    TimeoutError,
-)
 
 _REVIEW_KIND_FROM_PB = {
     chat_pb2.REVIEW_KIND_UNCOMMITTED: ReviewKind.UNCOMMITTED,
@@ -220,61 +211,44 @@ class ChatRPC(ChatProtocol):
             yield error_event(CodexErrorCode.EMPTY_TEXT, "text is required")
             return
 
+        prepared = await _prepare_run_turn(request, text, user, review)
         try:
-            await rate_limit.reserve_turn(user)
+            offered = await active_turns.offer(prepared, list(request.upload_ids))
+        except QueueFull as exc:
+            yield error_event(CodexErrorCode.TURN_BUSY, str(exc))
+            return
+        if offered is not Offered.IDLE:
+            yield chat_pb2.ChatEvent(
+                done=chat_pb2.DoneEvent(
+                    chat_id=prepared.chat_id,
+                    steered_fallback=offered is Offered.STEERED,
+                    queued=offered is Offered.QUEUED,
+                )
+            )
+            return
+
+        try:
+            turn = await turn_launcher.start(user, prepared)
         except rate_limit.RateLimited as exc:
             yield error_event(CodexErrorCode.RATE_LIMITED, str(exc))
             return
+        except (ChatInCall, TurnBusy) as exc:
+            yield error_event(CodexErrorCode.TURN_BUSY, str(exc))
+            return
+        except EnqueueFailed as exc:
+            yield error_event(CodexErrorCode.CODEX_ERROR, f"enqueue failed: {exc}")
+            return
 
-        worker_owns_rate_limit = False
-        bound_turn_id: int | None = None
-        try:
-            prepared = await _prepare_run_turn(request, text, user, review)
-
-            active_event = await _handle_active_turn(prepared)
-            if active_event is not None:
-                yield active_event
-                return
-
-            try:
-                turn = await _create_web_turn(prepared)
-            except ChatInCall as exc:
-                yield error_event(CodexErrorCode.TURN_BUSY, str(exc))
-                return
-            if turn is None:
-                yield error_event(
-                    CodexErrorCode.TURN_BUSY, "another turn is starting for this chat"
-                )
-                return
-
-            await rate_limit.bind_turn(user, turn.id)
-            bound_turn_id = turn.id
-
-            try:
-                await turn_launcher.enqueue(turn.id, prepared)
-            except EnqueueFailed as exc:
-                yield error_event(CodexErrorCode.CODEX_ERROR, f"enqueue failed: {exc}")
-                return
-            worker_owns_rate_limit = True
-
-            yield chat_pb2.ChatEvent(
-                turn_started=chat_pb2.TurnStartedEvent(
-                    turn_id=turn.id, user_message_id=turn.user_message_id
-                )
+        yield chat_pb2.ChatEvent(
+            turn_started=chat_pb2.TurnStartedEvent(
+                turn_id=turn.id, user_message_id=turn.user_message_id
             )
-
-            async for event in turn_stream.tail(turn.id, ""):
-                yield event
-
-            terminal = await _terminal_for_turn_id(turn.id)
-            if terminal is not None:
-                yield terminal
-        finally:
-            if not worker_owns_rate_limit:
-                if bound_turn_id is None:
-                    await rate_limit.release_turn(user)
-                else:
-                    await rate_limit.release_bound_turn(bound_turn_id)
+        )
+        async for event in turn_stream.tail(turn.id, ""):
+            yield event
+        terminal = await _terminal_for_turn_id(turn.id)
+        if terminal is not None:
+            yield terminal
 
     @override
     async def tail_turn(
@@ -334,24 +308,7 @@ class ChatRPC(ChatProtocol):
             chat = await load_chat_owned(
                 db, request.chat_id, user.id, expected_source=ChatSource.WEB
             )
-            active = await turn_service.get_active_for_chat(db, chat.id)
-        if active is None or active.codex_turn_id is None:
-            return chat_pb2.InterruptTurnResponse()
-        try:
-            await codex_remote.send_interrupt_turn_id(
-                SidecarName.normalize(active.sidecar) is SidecarName.ADMIN,
-                thread_id=active.codex_thread_id,
-                turn_id=active.codex_turn_id,
-            )
-        except StaleSidecarTurnError as exc:
-            await _handle_stale_turn(chat.id, active, exc)
-        except _CONTROL_RPC_ERRORS as exc:
-            log.warning(
-                "web_interrupt_rpc_failed",
-                chat_id=chat.id,
-                user_id=user.id,
-                error=str(exc),
-            )
+        await active_turns.interrupt(chat.id)
         return chat_pb2.InterruptTurnResponse()
 
     @override
@@ -368,33 +325,15 @@ class ChatRPC(ChatProtocol):
             chat = await load_chat_owned(
                 db, request.chat_id, user.id, expected_source=ChatSource.WEB
             )
-            active = await turn_service.get_active_for_chat(db, chat.id)
-        if active is None or active.codex_turn_id is None:
+        if await active_turns.steer(chat.id, text):
+            return chat_pb2.SteerTurnResponse(accepted=True)
+        if await active_turns.running(chat.id) is None:
             return chat_pb2.SteerTurnResponse(accepted=False)
         try:
-            accepted = await codex_remote.send_steer_by_ids(
-                chat_id=chat.id,
-                is_admin=SidecarName.normalize(active.sidecar) is SidecarName.ADMIN,
-                thread_id=active.codex_thread_id,
-                codex_turn_id=active.codex_turn_id,
-                text=text,
-            )
-        except StaleSidecarTurnError as exc:
-            await _handle_stale_turn(chat.id, active, exc)
-            return chat_pb2.SteerTurnResponse(accepted=False)
-        except _CONTROL_RPC_ERRORS as exc:
-            log.warning("web_steer_rpc_failed", chat_id=chat.id, error=str(exc))
-            return chat_pb2.SteerTurnResponse(accepted=False)
-        if accepted:
-            async with SessionLocal() as db:
-                await message_service.append(
-                    db, chat.id, MessageRole.USER, text, meta={"steered": True}
-                )
-                await db.commit()
-            # Bump ПІСЛЯ persist — гарантує що stream-loop persist-segment
-            # завжди має id > USER steer message id (chronology stable).
-            await codex_remote.bump_steer_count(active.id)
-        return chat_pb2.SteerTurnResponse(accepted=accepted)
+            await active_turns.enqueue(chat.id, user.id, text, [])
+        except QueueFull as exc:
+            raise ConnectError(Code.RESOURCE_EXHAUSTED, str(exc)) from exc
+        return chat_pb2.SteerTurnResponse(accepted=False, queued=True)
 
     @override
     async def stream_chat_activity(
@@ -572,177 +511,12 @@ def _chat_activity_to_pb(payload: dict[str, Any]) -> chat_pb2.ChatActivityEvent 
     )
 
 
-async def _handle_active_turn(prepared: PreparedTurn) -> chat_pb2.ChatEvent | None:
-    async with SessionLocal() as db:
-        active = await turn_service.get_active_for_chat(db, prepared.chat_id)
-    if active is not None and await reconcile_if_stale(active):
-        active = None
-    # A missing worker lease does not mean Codex has stopped generating.
-    if (
-        active is not None
-        and active.codex_turn_id is not None
-        and not await turn_lease.exists(active.id)
-    ):
-        log.warning("turn_zombie_no_lease", chat_id=prepared.chat_id, turn_id=active.id)
-        if await recover_turn(active.id):
-            active = None
-    if active is None:
-        return None
-
-    if active.codex_turn_id is None:
-        log.warning("turn_active_pending_conflict", chat_id=prepared.chat_id)
-        return error_event(
-            CodexErrorCode.TURN_BUSY,
-            "another turn is starting for this chat",
-        )
-    if not prepared.steerable:
-        log.warning("turn_active_not_steerable", chat_id=prepared.chat_id)
-        return error_event(
-            CodexErrorCode.TURN_BUSY,
-            "previous turn still finishing — retry shortly",
-        )
-
-    steer_event = await _try_steer_active_turn(prepared, active)
-    if steer_event is not None:
-        return steer_event
-
-    interrupted, interrupt_event = await _try_interrupt_active_turn(prepared.chat_id, active)
-    if interrupt_event is not None:
-        return interrupt_event
-    if not interrupted:
-        return error_event(
-            CodexErrorCode.TURN_BUSY,
-            "previous turn still finishing — retry shortly",
-        )
-    return None
-
-
-async def _try_steer_active_turn(
-    prepared: PreparedTurn,
-    active: TurnRow,
-) -> chat_pb2.ChatEvent | None:
-    # Caller `_handle_active_turn` гарантує що codex_turn_id вже set.
-    assert active.codex_turn_id is not None
-    try:
-        accepted = await codex_remote.send_steer_by_ids(
-            chat_id=prepared.chat_id,
-            is_admin=SidecarName.normalize(active.sidecar) is SidecarName.ADMIN,
-            thread_id=active.codex_thread_id,
-            codex_turn_id=active.codex_turn_id,
-            text=prepared.text,
-        )
-    except StaleSidecarTurnError as exc:
-        await _handle_stale_turn(prepared.chat_id, active, exc)
-        return error_event(
-            CodexErrorCode.STALE_ACTIVE_TURN,
-            "previous Codex turn is stale; retry shortly",
-        )
-    except _CONTROL_RPC_ERRORS as exc:
-        log.warning(
-            "web_inline_steer_rpc_failed",
-            chat_id=prepared.chat_id,
-            turn_id=active.codex_turn_id,
-            error=str(exc),
-        )
-        return None
-
-    if not accepted:
-        return None
-
-    async with SessionLocal() as db:
-        await message_service.append(
-            db,
-            prepared.chat_id,
-            MessageRole.USER,
-            prepared.text,
-            meta={"steered": True},
-        )
-        await db.commit()
-    # Bump steer-count тільки після persist USER row — гарантує stable
-    # chronology у stream-loop persist_segment.
-    await codex_remote.bump_steer_count(active.id)
-    return chat_pb2.ChatEvent(
-        done=chat_pb2.DoneEvent(
-            chat_id=prepared.chat_id,
-            final_text="",
-            steered_fallback=True,
-        )
-    )
-
-
-async def _try_interrupt_active_turn(
-    chat_id: int,
-    active: TurnRow,
-) -> tuple[bool, chat_pb2.ChatEvent | None]:
-    assert active.codex_turn_id is not None  # caller-narrowed
-    try:
-        interrupted = await codex_remote.send_interrupt_turn_id(
-            SidecarName.normalize(active.sidecar) is SidecarName.ADMIN,
-            thread_id=active.codex_thread_id,
-            turn_id=active.codex_turn_id,
-        )
-        return interrupted, None
-    except StaleSidecarTurnError as exc:
-        await _handle_stale_turn(chat_id, active, exc)
-        return False, error_event(
-            CodexErrorCode.STALE_ACTIVE_TURN,
-            "previous Codex turn is stale; retry shortly",
-        )
-    except _CONTROL_RPC_ERRORS as exc:
-        log.warning(
-            "web_inline_interrupt_rpc_failed",
-            chat_id=chat_id,
-            turn_id=active.codex_turn_id,
-            error=str(exc),
-        )
-        return False, None
-
-
-async def _create_web_turn(prepared: PreparedTurn) -> TurnRow | None:
-    async with SessionLocal() as db:
-        turn = await turn_launcher.create(db, prepared)
-        if turn is not None:
-            await db.commit()
-        return turn
-
-
 async def _terminal_for_turn_id(turn_id: int) -> chat_pb2.ChatEvent | None:
     async with SessionLocal() as db:
         turn = await turn_service.get_by_id(db, turn_id)
     if turn is None or turn.status not in TURN_TERMINAL_STATUSES:
         return None
     return await _terminal_from_status(turn)
-
-
-async def _handle_stale_turn(
-    chat_id: int,
-    turn: TurnRow,
-    exc: StaleSidecarTurnError,
-) -> None:
-    """Interrupt actual codex turn → quarantine thread → finalize FAILED."""
-    log.warning(
-        "web_stale_sidecar_turn",
-        chat_id=chat_id,
-        turn_id=turn.id,
-        expected_turn_id=exc.expected_turn_id,
-        actual_turn_id=exc.actual_turn_id,
-    )
-    with contextlib.suppress(*_CONTROL_RPC_ERRORS, StaleSidecarTurnError):
-        await codex_remote.send_interrupt_turn_id(
-            SidecarName.normalize(turn.sidecar) is SidecarName.ADMIN,
-            thread_id=turn.codex_thread_id,
-            turn_id=exc.actual_turn_id,
-        )
-    await quarantine_thread(turn.codex_thread_id)
-    async with SessionLocal() as db:
-        await turn_service.finalize_once(
-            db,
-            turn.id,
-            TurnStatus.FAILED,
-            error_code=CodexErrorCode.STALE_ACTIVE_TURN,
-            error_detail=f"sidecar held {exc.actual_turn_id}",
-        )
-        await db.commit()
 
 
 async def _terminal_from_status(turn: TurnRow) -> chat_pb2.ChatEvent | None:

@@ -124,9 +124,6 @@ async def lifespan(_app: FastAPI):
                 usage_bootstrap.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await usage_bootstrap
-            cancelled = await bot_service.interrupt_active_turns()
-            if cancelled:
-                log.info("app_shutdown_turns_interrupted", count=cancelled)
             await bot_service.stop()
             tg_bot_service.discard()
             mcp_http_app.discard()

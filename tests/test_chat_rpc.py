@@ -1,4 +1,4 @@
-from app.rpc.chat.mappers import final_text_for_done_frame
+from app.services.turns.frames import final_text_for_done_frame
 
 
 def test_done_frame_omits_final_text_when_it_matches_streamed_text() -> None:

@@ -4,16 +4,9 @@ Single source of truth for serialisation — RPC handlers don't touch
 protobuf field assignment directly.
 """
 
-from datetime import datetime
-from typing import Any
-
-from google.protobuf.struct_pb2 import Struct
-from google.protobuf.timestamp_pb2 import Timestamp
-
 from app.grpc_generated.codex.v1 import (
     chat_pb2,
     event_pb2,
-    message_pb2,
     notes_pb2,
     uploads_pb2,
     user_pb2,
@@ -23,33 +16,17 @@ from app.models import (
     ChatSource,
     Event,
     EventKind,
-    Message,
-    MessageRole,
     Note,
     Upload,
     User,
 )
+from app.services.protobuf import to_struct, to_ts
 
 _CHAT_SOURCE_PB = {s: getattr(chat_pb2, f"CHAT_SOURCE_{s.value}") for s in ChatSource}
-_MESSAGE_ROLE_PB = {r: getattr(message_pb2, f"MESSAGE_ROLE_{r.value}") for r in MessageRole}
 _EVENT_KIND_PB = {k: getattr(event_pb2, f"EVENT_KIND_{k.value}") for k in EventKind}
 
 _CHAT_SOURCE_FROM_PB = {v: k for k, v in _CHAT_SOURCE_PB.items()}
 _EVENT_KIND_FROM_PB = {v: k for k, v in _EVENT_KIND_PB.items()}
-
-
-def to_ts(dt: datetime) -> Timestamp:
-    ts = Timestamp()
-    ts.FromDatetime(dt)
-    return ts
-
-
-def to_struct(payload: dict[str, Any] | None) -> Struct | None:
-    if payload is None:
-        return None
-    s = Struct()
-    s.update(payload)
-    return s
 
 
 def user_to_pb(u: User) -> user_pb2.User:
@@ -90,20 +67,6 @@ def chat_to_pb(c: Chat, *, active_turn_id: int | None = None) -> chat_pb2.Chat:
     if c.project is not None:
         msg.project = c.project
     msg.related_projects.extend(c.related_projects)
-    return msg
-
-
-def message_to_pb(m: Message) -> message_pb2.Message:
-    msg = message_pb2.Message(
-        id=m.id,
-        chat_id=m.chat_id,
-        role=_MESSAGE_ROLE_PB[m.role],
-        text=m.text,
-        created_at=to_ts(m.created_at),
-    )
-    meta = to_struct(m.meta)
-    if meta is not None:
-        msg.meta.CopyFrom(meta)
     return msg
 
 

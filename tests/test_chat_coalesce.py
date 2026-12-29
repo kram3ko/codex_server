@@ -1,6 +1,6 @@
 """`DeltaCoalescer` — streamed pieces of one kind leave together, in order."""
 
-from app.rpc.chat.coalesce import DeltaCoalescer, DeltaKind
+from app.services.turns.coalesce import DeltaCoalescer, DeltaKind
 
 
 def test_pieces_of_one_kind_wait_until_the_limit() -> None:

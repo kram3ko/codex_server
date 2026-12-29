@@ -10,9 +10,9 @@ from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import common_pb2, message_pb2
 from app.grpc_generated.codex.v1.message_connect import MessageService as MessageProtocol
 from app.rpc._auth import require_user
-from app.rpc._mappers import message_to_pb
 from app.services.chats.default import chat_service
 from app.services.messages.default import message_service
+from app.services.protobuf import message_to_pb
 
 _DEFAULT_LIMIT = 100
 _MAX_LIMIT = 500

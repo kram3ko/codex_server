@@ -19,6 +19,8 @@ from app.services.codex_usage.poller import limit_hit
 from app.services.message_queue.default import message_queue
 from app.services.message_queue.drain import QueueDrain
 from app.services.message_queue.release import HeldRelease
+from app.services.messages.default import message_service
+from app.services.turns.active import ActiveTurns
 from app.services.turns.default import turn_service
 from app.services.turns.launch import TurnLauncher
 from app.services.turns.runner import execute_turn_inner
@@ -48,6 +50,10 @@ async def execute_turn(
 turn_launcher = TurnLauncher(execute_turn, enqueue_broker.current, call_lock)
 queue_drain = QueueDrain(
     message_queue, turn_launcher, turn_service, user_service, SessionLocal, usage_limits, limit_hit
+)
+
+active_turns = ActiveTurns(
+    turn_service, message_service, message_queue, SessionLocal, queue_drain.send_next
 )
 
 held_release = HeldRelease(

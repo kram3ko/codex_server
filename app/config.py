@@ -122,7 +122,6 @@ class Settings(BaseSettings):
     TG_DRAFT_ENABLED: bool = False
     TG_ALBUM_DELAY_SECONDS: float = Field(default=1.0, gt=0, le=10)
     TG_UPDATE_DEDUPE_TTL_S: float = 86400.0
-    TG_TURN_TIMEOUT_SECONDS: float = 300.0
     WEB_TURN_TIMEOUT_SECONDS: float = 300.0
     TURN_STREAM_MAX_EVENTS: int = 5000
     TURN_STREAM_TTL_S: int = 86_400

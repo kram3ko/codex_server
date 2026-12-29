@@ -1,16 +1,9 @@
-"""Per-chat state holder для surface'ів що серіалізують турни (TG bot).
+"""Which stored user and chat a Telegram chat or topic stands for, kept in memory.
 
-Codex sidecar за відкритим thread'ом більше не тримаємо тут — WS живе тільки
-впродовж одного `run_turn` (див. `services/codex/runner.py`). ChatSession —
-тонкий контейнер для речей що мають жити **між турнами**: per-chat lock,
-посилання на running task (для /stop), steer-flag.
-
-Web не використовує цей store: there's no inter-turn state worth keeping
-in-process — все живе у Postgres / Redis, fresh CodexClient per turn.
+Turns run in the worker; this only saves a database round trip per message.
 """
 
 import asyncio
-import contextlib
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -32,29 +25,15 @@ class SessionBootstrap(BaseModel):
 
 
 class ChatSession(BaseModel):
-    """Mutating runtime state — не wire contract. asyncio.Lock + Task — internal."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     db_chat_id: int = Field(description="DB chats.id для цього session bucket'у.")
     db_user_id: int = Field(description="DB users.id який володіє чатом.")
     is_admin: bool = Field(description="Sidecar роль (admin/guest).")
-    turn_lock: asyncio.Lock = Field(
-        default_factory=asyncio.Lock,
-        description="Per-chat serialization для concurrent повідомлень того ж юзера.",
-    )
-    current_turn_task: asyncio.Task | None = Field(
-        default=None,
-        description="Running turn task для /stop button (cancel target).",
-    )
 
 
 class ChatSessionStore[K, B](ABC):
-    """Per-surface in-process metadata cache.
-
-    Не зберігає WS connection'и (вони per-turn у `services/codex/runner.py`).
-    Тримає лише id маппінг + lock + running-task ref для interrupt button.
-    """
+    """Per-surface in-process cache of the id mapping."""
 
     def __init__(self) -> None:
         self._sessions: dict[K, asyncio.Future[ChatSession]] = {}
@@ -86,25 +65,6 @@ class ChatSessionStore[K, B](ABC):
             return False
         await self._clear_persisted_thread(session.db_chat_id)
         log.info("chat_session_reset", key=key)
-        return True
-
-    async def interrupt_all_turns(self) -> int:
-        """Cleanly cancel any in-flight turns. Returns count of cancelled turns."""
-        async with self._lock:
-            futures = list(self._sessions.values())
-        cancelled = 0
-        for future in futures:
-            session = await self._safe_resolve(future)
-            if session is None or session.current_turn_task is None:
-                continue
-            if await self.cancel_session_turn(session):
-                cancelled += 1
-        return cancelled
-
-    async def cancel_session_turn(self, session: ChatSession) -> bool:
-        if not await cancel_session_turn(session):
-            return False
-        await self._on_turn_interrupted(session)
         return True
 
     async def _claim_slot(self, key: K) -> tuple[asyncio.Future[ChatSession], bool]:
@@ -151,9 +111,6 @@ class ChatSessionStore[K, B](ABC):
     async def _bootstrap(self, key: K, bootstrap_arg: B) -> SessionBootstrap:
         """Resolve surface key into DB user/chat ids."""
 
-    async def _on_turn_interrupted(self, session: ChatSession) -> None:
-        """Optional hook: surface може записати TURN_INTERRUPTED у свій журнал."""
-
     @staticmethod
     async def _safe_resolve(future: asyncio.Future[ChatSession]) -> ChatSession | None:
         try:
@@ -167,20 +124,6 @@ class ChatSessionStore[K, B](ABC):
         async with SessionLocal() as db:
             await chat_service.set_codex_thread_id(db, db_chat_id, None)
             await db.commit()
-
-
-async def cancel_session_turn(session: ChatSession) -> bool:
-    """Best-effort cancel — task.cancel() + await. CodexClient interrupt робить
-    окремий per-turn runner (бо WS короткоживий)."""
-    task = session.current_turn_task
-    if task is None:
-        return False
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError, Exception):
-        await task
-    if session.current_turn_task is task:
-        session.current_turn_task = None
-    return True
 
 
 def _failed_attempt(future: asyncio.Future[Any]) -> bool:

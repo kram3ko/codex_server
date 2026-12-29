@@ -15,14 +15,6 @@ from app.config import settings
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2
 from app.models import EventKind, Message, MessageRole, Turn, TurnStatus
-from app.rpc._mappers import message_to_pb
-from app.rpc.chat.coalesce import DeltaCoalescer, DeltaKind
-from app.rpc.chat.mappers import (
-    chat_event_to_pb,
-    error_event,
-    final_text_for_done_frame,
-)
-from app.rpc.chat.tts import attach_tts_to_message
 from app.services.bus.default import event_bus
 from app.services.codex import codex_remote
 from app.services.codex.client import CodexClient, StaleTurnStreamError
@@ -43,7 +35,15 @@ from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage import poller as usage_poller
 from app.services.events.default import event_service
 from app.services.messages.default import message_service
+from app.services.protobuf import message_to_pb
+from app.services.tts.attach import attach_tts_to_message
+from app.services.turns.coalesce import DeltaCoalescer, DeltaKind
 from app.services.turns.default import turn_service
+from app.services.turns.frames import (
+    chat_event_to_pb,
+    error_event,
+    final_text_for_done_frame,
+)
 from app.services.turns.probe import (
     CodexTurnTerminal,
     interrupt_best_effort,

@@ -1,11 +1,5 @@
-"""Stream-state накопичувач для одного codex turn'у.
-
-Web (`rpc/chat/stream.py`) і TG (`tg/turn/stream.py`) обидва крутять той самий
-ChatEvent-стрім і збирають однаковий стан: streamed buffer, tool_calls,
-attachments, final_text. Раніше match-case з state-мутацією дублювався у двох
-місцях. Тут — одне `absorb(ev)` на джерело правди; side-effects (yield pb /
-progress.note) лишаються у викликачів, бо там вони різні по суті.
-"""
+"""What one Codex turn has produced so far: streamed text, tool calls,
+attachments, notices and the final text, gathered by `absorb(ev)`."""
 
 from dataclasses import dataclass, field
 

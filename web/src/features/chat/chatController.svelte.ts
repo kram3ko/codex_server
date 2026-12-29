@@ -391,24 +391,29 @@ export function createChatController() {
     requestScroll("stream");
   }
 
-  // While a turn runs, plain text is added to it. With attachments the user
-  // wants a new turn (steering takes no files), so the running one is stopped.
-  // A refused steer means the turn ended meanwhile: a new one simply starts.
+  // While a turn runs, plain text is added to it. Files cannot join a turn,
+  // and text Codex does not take while still busy waits in the queue; the
+  // running reply is never stopped for it. A refused steer with nothing
+  // running means the turn ended meanwhile: a new one simply starts.
   /** True when nothing is left to send as a new turn. */
   async function settledWithRunningTurn(
     chat: Chat,
-    text: string,
-    hasFiles: boolean,
+    message: OutgoingMessage,
     signal: AbortSignal
   ): Promise<boolean> {
-    if (hasFiles) {
-      await chatClient.interruptTurn({ chatId: chat.id }).catch(() => undefined);
-      return signal.aborted;
+    if (message.imageIds.length > 0 || message.audioIds.length > 0) {
+      await queueMessage(message);
+      return true;
     }
-    const steer = await chatClient.steerTurn({ chatId: chat.id, text }).catch(() => null);
+    const steer = await chatClient.steerTurn({ chatId: chat.id, text: message.text }).catch(() => null);
     if (signal.aborted) return true;
     if (steer?.accepted) {
-      insertSteered(chat.id, text);
+      insertSteered(chat.id, message.text);
+      return true;
+    }
+    if (steer?.queued) {
+      flashInfo("Codex is busy — message queued");
+      if (selected?.id === chat.id) await refreshQueue(chat.id);
       return true;
     }
     flashInfo("Turn finished — message sent as new turn");
@@ -427,7 +432,7 @@ export function createChatController() {
     if (
       busy &&
       selected &&
-      (await settledWithRunningTurn(selected, message.text, uploadIds.length > 0, previous))
+      (await settledWithRunningTurn(selected, message, previous))
     ) {
       return;
     }
@@ -467,10 +472,11 @@ export function createChatController() {
         return false;
       }
       const done = kind.value;
-      if (done.steeredFallback) {
-        // The text went into the running turn, whose reply arrives there.
+      if (done.steeredFallback || done.queued) {
+        // The text went into the running turn, or waits behind it.
         abandon();
-        flashInfo("Message added to running turn");
+        flashInfo(done.queued ? "Codex is busy — message queued" : "Message added to running turn");
+        if (done.queued && chatAtSend && selected?.id === chatAtSend.id) void refreshQueue(chatAtSend.id);
         void loadChats(true);
         return false;
       }

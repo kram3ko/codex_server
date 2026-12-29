@@ -2,8 +2,11 @@
 
 import structlog
 
+from app.services.cache.default import cache
+from app.services.signals import Signal
 from app.services.tts.base import NullTTS, TTSBackend
 from app.services.tts.google import GoogleTTS
+from app.services.tts.spoken import SpokenReplies
 
 log = structlog.get_logger(__name__)
 
@@ -18,3 +21,4 @@ def _build() -> TTSBackend:
 
 
 tts_service: TTSBackend = _build()
+spoken_replies = SpokenReplies(cache.current, Signal(cache.current, "tts:spoken"))

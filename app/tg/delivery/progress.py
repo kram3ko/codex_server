@@ -1,21 +1,24 @@
-"""Progress indication for Telegram turns.
+"""Progress of a turn shown in its Telegram chat.
 
 Assistant text is streamed by editing one Telegram message, not by sending
-many small bubbles.
+many small bubbles; a status line with a Stop button shows the tool at work.
 """
 
 import asyncio
 import contextlib
+import re
 import time
 from dataclasses import dataclass
 from enum import StrEnum
 
 import structlog
+from aiogram import Bot
 from aiogram.enums import ChatAction
 from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app.config import settings
+from app.tg.delivery.target import TgTarget
 from app.tg.markdown import tg_markdown
 
 log = structlog.get_logger(__name__)
@@ -39,6 +42,10 @@ _STATUS_ICONS: dict[_ToolStatus, str] = {
 _DRAFT_TEXT_MAX = 4000
 _STREAM_BUBBLE_MAX = 3500
 _STREAM_THROTTLE_S = 1.0
+# The reply shows once it has a first sentence, so a stream that starts with
+# a lone letter does not flash it; until then the chat shows "typing".
+_FIRST_SHOW_CHARS = 40
+_SENTENCE_END = re.compile(r"[.!?…:\n]")
 
 
 @dataclass(slots=True)
@@ -48,8 +55,6 @@ class _ToolEntry:
 
 
 def _turn_controls() -> InlineKeyboardMarkup:
-    # Тільки Stop — Steer робить auto-steer на наступне повідомлення,
-    # New-thread був дублюючим (юзер може почати з /new коли треба).
     return InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="⏹ Зупинити", callback_data=CB_TURN_STOP)]]
     )
@@ -58,7 +63,9 @@ def _turn_controls() -> InlineKeyboardMarkup:
 class TurnProgressReporter:
     def __init__(
         self,
-        originator_message: Message,
+        bot: Bot,
+        target: TgTarget,
+        draft_id: int,
         *,
         delay_s: float | None = None,
         tick_s: float = 5.0,
@@ -66,13 +73,14 @@ class TurnProgressReporter:
         draft_throttle_s: float = 0.25,
         draft_enabled: bool | None = None,
     ) -> None:
-        self._message = originator_message
+        self._bot = bot
+        self._target = target
         self._delay_s = settings.TG_PROGRESS_DELAY_SECONDS if delay_s is None else delay_s
         self._tick_s = tick_s
         self._chat_action_period_s = chat_action_period_s
         self._draft_throttle_s = draft_throttle_s
         self._draft_enabled = settings.TG_DRAFT_ENABLED if draft_enabled is None else draft_enabled
-        self._draft_id = originator_message.message_id
+        self._draft_id = draft_id
         self._tools: list[_ToolEntry] = []
         self._last_draft_text: str = ""
         self._last_draft_at: float = 0.0
@@ -93,14 +101,14 @@ class TurnProgressReporter:
     async def stop(self) -> None:
         if self._task is not None:
             self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
         if self._status_message is None:
             return
         # Видаляємо статус-повідомлення повністю — фінальний "✓ Завершено" не
         # несе нової інфи (відповідь уже в потоці) і шумить у чаті.
-        with contextlib.suppress(Exception):
+        with contextlib.suppress(TelegramAPIError):
             await self._status_message.delete()
         self._status_message = None
 
@@ -121,11 +129,11 @@ class TurnProgressReporter:
         """Mirror the current assistant buffer into one editable TG message."""
         if not full_text or tg_markdown.has_unclosed_fence(full_text):
             return
-        if self._message.bot is None or self._message.chat is None:
+        if self._stream_message is None and not _worth_showing(full_text):
             return
         async with self._stream_lock:
             now = time.monotonic()
-            if now - self._stream_throttle_at < _STREAM_THROTTLE_S:
+            if now < self._stream_throttle_at + _STREAM_THROTTLE_S:
                 return
             visible = _stream_window(full_text).strip()
             if not visible or visible == self._stream_text:
@@ -134,6 +142,10 @@ class TurnProgressReporter:
                 return
             try:
                 await self._upsert_stream_message(visible)
+            except TelegramRetryAfter as exc:
+                # Edits wait out the flood limit; the next one carries the latest text.
+                self._stream_throttle_at = now + exc.retry_after
+                return
             except TelegramAPIError as exc:
                 log.warning("tg_stream_edit_failed", error=str(exc))
                 return
@@ -142,7 +154,7 @@ class TurnProgressReporter:
 
     async def finalize_stream(self, final_text: str) -> str:
         """Render final first chunk into the editable message and return it."""
-        if not final_text or self._message.bot is None or self._message.chat is None:
+        if not final_text:
             return ""
         async with self._stream_lock:
             visible = _stream_window(final_text).strip()
@@ -165,7 +177,7 @@ class TurnProgressReporter:
             return
         rendered = chunks[0]
         if self._stream_message is None:
-            self._stream_message = await self._message.answer(rendered)
+            self._stream_message = await self._send(rendered)
             return
         await self._stream_message.edit_text(rendered)
 
@@ -180,22 +192,16 @@ class TurnProgressReporter:
     async def _run(self) -> None:
         try:
             await asyncio.sleep(self._delay_s)
-            bot = self._message.bot
-            if bot is None or self._message.chat is None:
-                return
             last_chat_action_at = 0.0
             while True:
                 await self.refresh_status()
                 now = time.monotonic()
                 if now - last_chat_action_at >= self._chat_action_period_s:
-                    thread_id = (
-                        self._message.message_thread_id if self._message.is_topic_message else None
-                    )
-                    with contextlib.suppress(Exception):
-                        await bot.send_chat_action(
-                            chat_id=self._message.chat.id,
+                    with contextlib.suppress(TelegramAPIError):
+                        await self._bot.send_chat_action(
+                            chat_id=self._target.chat_id,
                             action=ChatAction.TYPING,
-                            message_thread_id=thread_id,
+                            message_thread_id=self._target.thread_id,
                         )
                     last_chat_action_at = now
                 await asyncio.sleep(self._tick_s)
@@ -213,10 +219,7 @@ class TurnProgressReporter:
         async with self._status_lock:
             try:
                 if self._status_message is None:
-                    self._status_message = await self._message.answer(
-                        rendered,
-                        reply_markup=_turn_controls(),
-                    )
+                    self._status_message = await self._send(rendered, _turn_controls())
                 else:
                     await self._status_message.edit_text(
                         rendered,
@@ -248,19 +251,13 @@ class TurnProgressReporter:
             return
         if text == self._last_draft_text:
             return
-        bot = self._message.bot
-        if bot is None or self._message.chat is None:
-            return
         async with self._draft_lock:
             try:
-                thread_id = (
-                    self._message.message_thread_id if self._message.is_topic_message else None
-                )
-                await bot.send_message_draft(
-                    chat_id=self._message.chat.id,
+                await self._bot.send_message_draft(
+                    chat_id=self._target.chat_id,
                     draft_id=self._draft_id,
                     text=text[-_DRAFT_TEXT_MAX:],
-                    message_thread_id=thread_id,
+                    message_thread_id=self._target.thread_id,
                     parse_mode=None,
                 )
             except TelegramAPIError as exc:
@@ -269,10 +266,22 @@ class TurnProgressReporter:
         self._last_draft_text = text
         self._last_draft_at = now
 
+    async def _send(self, text: str, markup: InlineKeyboardMarkup | None = None) -> Message:
+        return await self._bot.send_message(
+            chat_id=self._target.chat_id,
+            text=text,
+            message_thread_id=self._target.thread_id,
+            reply_markup=markup,
+        )
+
     def _compose_draft_text(self) -> str:
         if self._tools:
             return "\n".join(f"{_STATUS_ICONS[entry.status]} {entry.name}" for entry in self._tools)
         return ""
+
+
+def _worth_showing(text: str) -> bool:
+    return len(text) >= _FIRST_SHOW_CHARS or _SENTENCE_END.search(text) is not None
 
 
 def _stream_window(text: str) -> str:

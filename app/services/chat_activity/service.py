@@ -9,6 +9,10 @@ from redis.exceptions import RedisError
 from app.services.cache.default import cache
 from app.services.chat_activity.schemas import ChatActivityKind
 
+# Every turn start, whoever owns the chat, for those that deliver turns
+# outside the panel (Telegram follows its chats' turns from here).
+TURN_STARTS_CHANNEL = "chat_activity:turn_started"
+
 log = structlog.get_logger(__name__)
 
 
@@ -18,6 +22,10 @@ def channel_for_user(user_id: int) -> str:
 
 async def publish_turn_started(user_id: int, chat_id: int, turn_id: int) -> None:
     await _publish(user_id, chat_id, ChatActivityKind.STARTED, turn_id=turn_id)
+    try:
+        await cache.current().publish(TURN_STARTS_CHANNEL, str(turn_id))
+    except (RedisError, OSError) as exc:
+        log.warning("turn_start_publish_failed", turn_id=turn_id, exc_info=exc)
 
 
 async def publish_turn_ended(user_id: int, chat_id: int, turn_id: int) -> None:

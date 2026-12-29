@@ -2,9 +2,9 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models import Chat, ChatSource, Message, MessageRole, Turn, TurnStatus, User, UserRole
-from app.rpc.chat import stream as chat_stream
 from app.services.codex.sidecar import SidecarName
 from app.services.codex.snapshot import CodexTurnSnapshot
+from app.services.turns import pipeline as chat_stream
 from app.services.turns import recovery
 from app.services.turns import result as recovery_result
 from app.services.turns.result import collect_snapshot

@@ -36,7 +36,7 @@ def _steer_count_key(turn_id: int) -> str:
 
 
 def _ttl_s() -> int:
-    return int(max(settings.WEB_TURN_TIMEOUT_SECONDS, settings.TG_TURN_TIMEOUT_SECONDS)) + 60
+    return int(settings.WEB_TURN_TIMEOUT_SECONDS) + 60
 
 
 async def note_steer(chat_id: int, codex_turn_id: str) -> None:

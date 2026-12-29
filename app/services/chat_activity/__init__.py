@@ -1,5 +1,6 @@
 from app.services.chat_activity.schemas import ChatActivityKind
 from app.services.chat_activity.service import (
+    TURN_STARTS_CHANNEL,
     channel_for_user,
     deserialize,
     publish_message_changed,
@@ -8,6 +9,7 @@ from app.services.chat_activity.service import (
 )
 
 __all__ = [
+    "TURN_STARTS_CHANNEL",
     "ChatActivityKind",
     "channel_for_user",
     "deserialize",

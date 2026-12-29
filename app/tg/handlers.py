@@ -1,9 +1,10 @@
-"""Thin aiogram handlers — delegate to TurnRunner / ChatSessionStore."""
+"""Thin aiogram handlers — delegate to the turn core and the session store."""
 
 from datetime import UTC, datetime
 
 import structlog
-from aiogram.types import CallbackQuery, Message
+from aiogram.filters import CommandObject
+from aiogram.types import CallbackQuery, Message, User
 
 from app.config import settings
 from app.db.base import SessionLocal
@@ -13,21 +14,27 @@ from app.services.codex.runner import open_codex_turn
 from app.services.codex_usage.default import codex_usage_service
 from app.services.codex_usage.service import CodexUsage, UsageWindow
 from app.services.events.default import event_service
+from app.services.turns.active import ActiveTurns
 from app.tg.albums import AlbumCollector
+from app.tg.delivery.progress import CB_TURN_STOP
 from app.tg.markdown import tg_markdown
-from app.tg.progress import CB_TURN_STOP
 from app.tg.sessions import ChatSessionStore, topic_key
-from app.tg.turn import TurnRunner, cancel_turn
+from app.tg.turns import TgTurns
 
 log = structlog.get_logger(__name__)
 
 
 class TGHandlers:
     def __init__(
-        self, sessions: ChatSessionStore, runner: TurnRunner, albums: AlbumCollector
+        self,
+        sessions: ChatSessionStore,
+        turns: TgTurns,
+        active: ActiveTurns,
+        albums: AlbumCollector,
     ) -> None:
         self._sessions = sessions
-        self._runner = runner
+        self._turns = turns
+        self._active = active
         self._albums = albums
 
     async def on_start(self, message: Message) -> None:
@@ -67,17 +74,15 @@ class TGHandlers:
         await message.answer(tg_markdown.escape("New thread will open with the next message."))
 
     async def on_stop(self, message: Message) -> None:
-        # /stop кнопка/команда — interrupt running codex turn + cancel local task.
-        if message.chat is None:
+        if message.chat is None or message.from_user is None:
             return
-        session = await self._sessions.get(topic_key(message))
-        if session is None:
-            await message.answer(tg_markdown.escape("No active turn to stop."))
-            return
-        cancelled = await cancel_turn(session)
+        stopped = await self._stop(message, message.from_user)
         await message.answer(
-            tg_markdown.escape("Turn interrupted." if cancelled else "No active turn to stop."),
+            tg_markdown.escape("Останавливаю." if stopped else "Сейчас ничего не выполняется."),
         )
+
+    async def on_queue(self, message: Message, command: CommandObject) -> None:
+        await self._turns.queue(message, command.args or "")
 
     async def on_codex_usage(self, message: Message) -> None:
         # Admin-only — відкриває коротко-живу WS, читає rate-limits, закриває.
@@ -107,29 +112,30 @@ class TGHandlers:
         await message.answer(tg_markdown.escape(_format_codex_usage(usage)))
 
     async def on_callback(self, query: CallbackQuery) -> None:
-        # Тільки Stop у inline. /new команда лишається окремо як `on_new`.
-        # `query.message` може бути `InaccessibleMessage` (видалене) — там нема
-        # ні `is_topic_message`, ні `message_thread_id`; такий callback не має
-        # активної сесії за визначенням.
-        if not isinstance(query.message, Message):
+        # `query.message` may be an InaccessibleMessage (deleted): it has no
+        # topic to find the chat by, so there is nothing to stop.
+        if query.data != CB_TURN_STOP or not isinstance(query.message, Message):
             await query.answer()
             return
-        session = await self._sessions.get(topic_key(query.message))
-        if session is None:
-            await query.answer("No active session", show_alert=False)
-            return
-        if query.data == CB_TURN_STOP:
-            cancelled = await cancel_turn(session)
-            await query.answer("Зупинено" if cancelled else "Нема активного turn'а")
-        else:
-            await query.answer()
+        stopped = await self._stop(query.message, query.from_user)
+        await query.answer("Останавливаю" if stopped else "Сейчас ничего не выполняется")
+
+    async def _stop(self, message: Message, user: User) -> bool:
+        _, thread_id = topic_key(message)
+        session = await self._sessions.get_or_open(
+            tg_user_id=user.id,
+            tg_chat_id=message.chat.id,
+            tg_message_thread_id=thread_id,
+            display_name=user.full_name,
+        )
+        return await self._active.interrupt(session.db_chat_id)
 
     async def on_incoming(self, message: Message) -> None:
         if message.chat is None:
             return
         album = await self._albums.collect(message)
         if album is not None:
-            await self._runner.handle(album[0], album_messages=album)
+            await self._turns.handle(album[0], album_messages=album)
 
 
 def _format_codex_usage(usage: CodexUsage) -> str:

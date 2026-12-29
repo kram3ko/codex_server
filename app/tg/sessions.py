@@ -4,9 +4,8 @@ from aiogram.types import Message
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.base import SessionLocal
-from app.models import EventKind, UserRole
+from app.models import UserRole
 from app.services.chats.default import chat_service
-from app.services.events.default import event_service
 from app.services.sessions.store import (
     ChatSession,
     SessionBootstrap,
@@ -69,13 +68,3 @@ class ChatSessionStore(BaseChatSessionStore[TGSessionKey, TGSessionBootstrap]):
                 db_chat_id=chat.id,
                 is_admin=is_admin,
             )
-
-    async def _on_turn_interrupted(self, session: ChatSession) -> None:
-        async with SessionLocal() as db:
-            await event_service.emit(
-                db,
-                EventKind.TURN_INTERRUPTED,
-                chat_id=session.db_chat_id,
-                user_id=session.db_user_id,
-            )
-            await db.commit()

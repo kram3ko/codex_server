@@ -294,6 +294,8 @@ message DoneEvent {
   Message message = 3;
   // True = текст пішов у running turn через server-side steer; client знімає streaming placeholder без порожньої баблі.
   bool steered_fallback = 4;
+  // The chat was busy and the message could not join the turn: it waits in the queue.
+  bool queued = 5;
 }
 
 message ErrorEvent {
@@ -331,6 +333,8 @@ message SteerTurnRequest {
 
 message SteerTurnResponse {
   bool accepted = 1;
+  // Codex did not take it while the turn still ran: the text waits in the queue.
+  bool queued = 2;
 }
 
 // Server-streamed snapshot of "which of MY chats currently have a running turn".
