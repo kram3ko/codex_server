@@ -5,20 +5,24 @@ from datetime import UTC, datetime
 import structlog
 from aiogram.types import CallbackQuery, Message, User
 
-from app.config import settings
 from app.db.base import SessionLocal
 from app.models import EventKind
 from app.services.chats.default import chat_service
-from app.services.codex.runner import open_codex_turn
-from app.services.codex_usage.default import codex_usage_service
+from app.services.codex.sidecar import SidecarName
+from app.services.codex_usage import poller as usage_poller
+from app.services.codex_usage.default import usage_limits
 from app.services.codex_usage.service import CodexUsage, UsageWindow
 from app.services.events.default import event_service
+from app.services.sessions.store import ChatSession
 from app.services.turns.active import ActiveTurns
 from app.tg.albums import AlbumCollector
+from app.tg.delivery.follower import limit_text
 from app.tg.delivery.progress import CB_TURN_STOP
 from app.tg.markdown import tg_markdown
 from app.tg.sessions import ChatSessionStore, topic_key
 from app.tg.turns import TgTurns
+
+_NO_USAGE_TEXT = "📊 Codex ещё не сообщил свои лимиты."
 
 log = structlog.get_logger(__name__)
 
@@ -80,32 +84,19 @@ class TGHandlers:
             tg_markdown.escape("Останавливаю." if stopped else "Сейчас ничего не выполняется."),
         )
 
-    async def on_codex_usage(self, message: Message) -> None:
-        # Admin-only — відкриває коротко-живу WS, читає rate-limits, закриває.
-        if (
-            message.from_user is None
-            or message.chat is None
-            or message.from_user.id not in settings.TG_ADMIN_USER_IDS
-        ):
+    async def on_limits(self, message: Message) -> None:
+        """Codex usage of the account this user's chats run on, read fresh."""
+        if message.from_user is None:
             return
-        _, thread_id = topic_key(message)
-        session = await self._sessions.get_or_open(
-            tg_user_id=message.from_user.id,
-            tg_chat_id=message.chat.id,
-            tg_message_thread_id=thread_id,
-            display_name=message.from_user.full_name,
-        )
-        async with open_codex_turn(
-            session.db_chat_id,
-            user_id=session.db_user_id,
-            is_admin=session.is_admin,
-            seed_history=False,
-        ) as client:
-            usage = await codex_usage_service.latest(client)
-        if usage is None:
-            await message.answer(tg_markdown.escape("Sidecar не expose'ить rate-limits RPC."))
-            return
-        await message.answer(tg_markdown.escape(_format_codex_usage(usage)))
+        session = await self._session_of(message, message.from_user)
+        sidecar = SidecarName.for_admin(session.is_admin)
+        await usage_poller.publish_for(sidecar)
+        usage = await usage_poller.stored(sidecar)
+        until = await usage_limits.until(sidecar)
+        lines = [_format_codex_usage(usage) if usage is not None else _NO_USAGE_TEXT]
+        if until is not None:
+            lines.append(limit_text(until))
+        await message.answer(tg_markdown.escape("\n\n".join(lines)))
 
     async def on_callback(self, query: CallbackQuery) -> None:
         # `query.message` may be an InaccessibleMessage (deleted): it has no
@@ -117,14 +108,17 @@ class TGHandlers:
         await query.answer("Останавливаю" if stopped else "Сейчас ничего не выполняется")
 
     async def _stop(self, message: Message, user: User) -> bool:
+        session = await self._session_of(message, user)
+        return await self._active.interrupt(session.db_chat_id)
+
+    async def _session_of(self, message: Message, user: User) -> ChatSession:
         _, thread_id = topic_key(message)
-        session = await self._sessions.get_or_open(
+        return await self._sessions.get_or_open(
             tg_user_id=user.id,
             tg_chat_id=message.chat.id,
             tg_message_thread_id=thread_id,
             display_name=user.full_name,
         )
-        return await self._active.interrupt(session.db_chat_id)
 
     async def on_incoming(self, message: Message) -> None:
         if message.chat is None:

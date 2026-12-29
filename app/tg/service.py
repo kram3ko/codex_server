@@ -17,6 +17,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (
     BotCommand,
+    BotCommandScopeAllGroupChats,
     BotCommandScopeChat,
     MenuButtonWebApp,
     Message,
@@ -29,6 +30,7 @@ from app.config import settings
 from app.db.base import SessionLocal
 from app.services.cache.default import cache
 from app.services.chats.default import chat_service
+from app.services.codex_prefs.default import codex_prefs_service
 from app.services.integrations.default import integration_changes, integration_service
 from app.services.integrations.runtime import materialize
 from app.services.integrations.schemas import IntegrationKind, TelegramOptions
@@ -37,12 +39,16 @@ from app.services.projects.default import chat_projects, projects
 from app.services.stt.default import stt_service
 from app.services.turns.tasks import active_turns, queue_drain, turn_launcher
 from app.tg.albums import AlbumCollector
+from app.tg.codex_view import CALLBACK_PREFIX as CODEX_CALLBACK_PREFIX
+from app.tg.codex_view import TgCodexView
 from app.tg.dedupe import UpdateDeduper
 from app.tg.delivery.follower import TurnFollower
 from app.tg.delivery.watcher import TurnWatcher
 from app.tg.handlers import TGHandlers
 from app.tg.polling import PollingMode
 from app.tg.projects import CALLBACK_PREFIX, TGProjectPicker
+from app.tg.questions import CALLBACK_PREFIX as QUESTIONS_CALLBACK_PREFIX
+from app.tg.questions import TgQuestions
 from app.tg.queue_view import CALLBACK_PREFIX as QUEUE_CALLBACK_PREFIX
 from app.tg.queue_view import TgQueueView
 from app.tg.registration import register_webhook
@@ -52,6 +58,18 @@ from app.tg.turns import TgTurns
 from app.utils.loop_scoped import LoopScoped
 
 WEB_APP_BUTTON = "Codex"
+_COMMANDS = (
+    ("stop", "Остановить ответ"),
+    ("queue", "Очередь; с текстом — поставить в очередь"),
+    ("model", "Модель и рассуждения"),
+    ("limits", "Лимиты Codex"),
+    ("review", "Ревью кода"),
+    ("fork", "Ответом на сообщение — ветка в новой теме"),
+    ("revert", "Ответом на сообщение — откатить до него"),
+    ("new", "Новый thread"),
+    ("reset", "Закрыть сессию"),
+)
+_ADMIN_COMMANDS = (("project", "Проект этого чата"),)
 _RELISTEN_SECONDS = 5.0
 
 log = structlog.get_logger(__name__)
@@ -69,6 +87,8 @@ class TGBotService:
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
         self._queue_view = self._build_queue_view()
+        self._codex_view = self._build_codex_view()
+        self._questions = TgQuestions(self._sessions, self._turns)
         self._settings_task: asyncio.Task | None = None
         self._watcher: TurnWatcher | None = None
         self._watch_task: asyncio.Task[None] | None = None
@@ -78,6 +98,9 @@ class TGBotService:
     def _build_handlers(self) -> TGHandlers:
         albums = AlbumCollector(cache.current(), delay_s=settings.TG_ALBUM_DELAY_SECONDS)
         return TGHandlers(self._sessions, self._turns, active_turns, albums)
+
+    def _build_codex_view(self) -> TgCodexView:
+        return TgCodexView(self._sessions, codex_prefs_service)
 
     def _build_queue_view(self) -> TgQueueView:
         return TgQueueView(self._sessions, self._turns, message_queue, queue_drain)
@@ -147,6 +170,8 @@ class TGBotService:
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
         self._queue_view = self._build_queue_view()
+        self._codex_view = self._build_codex_view()
+        self._questions = TgQuestions(self._sessions, self._turns)
         token = webhook_secret = webhook_url = ""
         admin_ids: set[int] = set()
         enabled = row is not None and row.enabled
@@ -292,25 +317,26 @@ class TGBotService:
         )
 
     async def _register_bot_commands(self) -> None:
+        """The same menu in private chats and groups; admins also see their own.
+
+        The menu only suggests: a command typed by hand works the same, and
+        the server checks the sender's rights whatever the menu showed.
+        """
         assert self._bot is not None
-        with contextlib.suppress(Exception):
-            base_commands = [
-                BotCommand(command="new", description="Новий thread (скинути контекст)"),
-                BotCommand(command="stop", description="Зупинити поточну відповідь"),
-                BotCommand(command="queue", description="Поставить сообщение в очередь"),
-                BotCommand(command="reset", description="Закрити сесію"),
-            ]
+        base_commands = [BotCommand(command=name, description=text) for name, text in _COMMANDS]
+        admin_commands = [
+            *base_commands,
+            *(BotCommand(command=name, description=text) for name, text in _ADMIN_COMMANDS),
+        ]
+        try:
             await self._bot.set_my_commands(base_commands)
-            admin_commands = [
-                *base_commands,
-                BotCommand(command="codex_usage", description="Codex ліміти"),
-                BotCommand(command="project", description="Проект цього чату"),
-            ]
+            await self._bot.set_my_commands(base_commands, scope=BotCommandScopeAllGroupChats())
             for admin_id in settings.TG_ADMIN_USER_IDS:
                 await self._bot.set_my_commands(
-                    admin_commands,
-                    scope=BotCommandScopeChat(chat_id=admin_id),
+                    admin_commands, scope=BotCommandScopeChat(chat_id=admin_id)
                 )
+        except TelegramAPIError as exc:
+            log.warning("tg_commands_register_failed", error=str(exc))
 
     async def _register_web_app_button(self) -> None:
         # The panel is served from the host the webhook points at.
@@ -340,7 +366,8 @@ class TGBotService:
         dispatcher.message.register(self._handlers.on_reset, Command("reset"))
         dispatcher.message.register(self._handlers.on_stop, Command("stop"))
         dispatcher.message.register(self._on_queue, Command("queue"))
-        dispatcher.message.register(self._handlers.on_codex_usage, Command("codex_usage"))
+        dispatcher.message.register(self._handlers.on_limits, Command("limits"))
+        dispatcher.message.register(self._codex_view.on_command, Command("model"))
         dispatcher.message.register(self._projects.on_command, Command("project"))
         dispatcher.message.register(self._handlers.on_incoming, incoming_filter)
         dispatcher.callback_query.register(
@@ -348,6 +375,12 @@ class TGBotService:
         )
         dispatcher.callback_query.register(
             self._queue_view.on_callback, F.data.startswith(QUEUE_CALLBACK_PREFIX)
+        )
+        dispatcher.callback_query.register(
+            self._codex_view.on_callback, F.data.startswith(CODEX_CALLBACK_PREFIX)
+        )
+        dispatcher.callback_query.register(
+            self._questions.on_callback, F.data.startswith(QUESTIONS_CALLBACK_PREFIX)
         )
         dispatcher.callback_query.register(self._handlers.on_callback, F.data)
         return dispatcher

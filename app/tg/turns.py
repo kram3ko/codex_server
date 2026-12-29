@@ -8,6 +8,7 @@ follows every turn of a Telegram chat however it was started.
 
 import structlog
 from aiogram.types import Message
+from aiogram.types import User as TgUser
 
 from app.db.base import SessionLocal
 from app.models import User
@@ -47,10 +48,20 @@ class TgTurns:
 
     async def handle(self, message: Message, *, album_messages: tuple[Message, ...] = ()) -> None:
         """A message sent in the chat: steered in, queued, or the start of a turn."""
-        opened = await self._open(message, album_messages)
-        if opened is None:
+        if message.from_user is None:
             return
-        user, chat_id, read = opened
+        opened = await self._open(message, message.from_user, album_messages)
+        if opened is not None:
+            await self._send(message, *opened)
+
+    async def say(self, origin: Message, sender: TgUser, text: str) -> None:
+        """Text the user picked rather than typed, such as an answer button."""
+        found = await self._chat(origin, sender)
+        if found is not None:
+            user, chat_id = found
+            await self._send(origin, user, chat_id, TgMessage(text=text, upload_ids=()))
+
+    async def _send(self, message: Message, user: User, chat_id: int, read: TgMessage) -> None:
         try:
             prepared = await self._launcher.prepare(
                 chat_id=chat_id,
@@ -90,7 +101,9 @@ class TgTurns:
         if not text.strip():
             await message.answer(tg_markdown.escape(_NOTHING_TO_QUEUE_TEXT))
             return
-        opened = await self._open(message, ())
+        if message.from_user is None:
+            return
+        opened = await self._open(message, message.from_user, ())
         if opened is None:
             return
         user, chat_id, read = opened
@@ -105,17 +118,12 @@ class TgTurns:
         await message.answer(tg_markdown.escape(_QUEUED_TEXT))
 
     async def _open(
-        self, message: Message, album_messages: tuple[Message, ...]
+        self, message: Message, sender: TgUser, album_messages: tuple[Message, ...]
     ) -> tuple[User, int, TgMessage] | None:
-        if message.chat is None or message.from_user is None:
+        found = await self._chat(message, sender)
+        if found is None:
             return None
-        display_name = message.from_user.full_name or message.from_user.username
-        thread_id = message.message_thread_id if message.is_topic_message else None
-        async with SessionLocal() as db:
-            user = await user_service.get_or_create_by_tg(db, message.from_user.id, display_name)
-            chat = await chat_service.get_or_create_for_tg(db, user.id, message.chat.id, thread_id)
-            chat_id = chat.id
-            await db.commit()
+        user, chat_id = found
         limits = await runtime_settings_service.get()
         try:
             read = await read_message(
@@ -132,6 +140,19 @@ class TgTurns:
         if read.empty:
             return None
         return user, chat_id, read
+
+    @staticmethod
+    async def _chat(message: Message, sender: TgUser) -> tuple[User, int] | None:
+        if message.chat is None:
+            return None
+        display_name = sender.full_name or sender.username
+        thread_id = message.message_thread_id if message.is_topic_message else None
+        async with SessionLocal() as db:
+            user = await user_service.get_or_create_by_tg(db, sender.id, display_name)
+            chat = await chat_service.get_or_create_for_tg(db, user.id, message.chat.id, thread_id)
+            chat_id = chat.id
+            await db.commit()
+        return user, chat_id
 
 
 def _quote_of(read: TgMessage) -> Quote | None:

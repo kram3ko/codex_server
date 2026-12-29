@@ -447,8 +447,7 @@ class ChatRPC(ChatProtocol):
 
 
 async def _stored_usage(sidecar: SidecarName) -> chat_pb2.CodexUsage:
-    raw = await cache.current().get(usage_poller.snapshot_key(sidecar))
-    usage = usage_poller.deserialize(raw) if raw is not None else None
+    usage = await usage_poller.stored(sidecar)
     return codex_usage_to_pb(usage) if usage is not None else chat_pb2.CodexUsage()
 
 

@@ -109,6 +109,12 @@ async def _publish(sidecar: SidecarName, usage: CodexUsage) -> None:
         log.warning("codex_usage_publish_failed", sidecar=sidecar, error=str(exc))
 
 
+async def stored(sidecar: SidecarName) -> CodexUsage | None:
+    """The last usage read for the sidecar, as every panel last saw it."""
+    raw = await cache.current().get(snapshot_key(sidecar))
+    return deserialize(raw) if raw is not None else None
+
+
 async def publish_rate_limits(sidecar: SidecarName, snapshot: dict[str, Any]) -> None:
     try:
         usage = codex_usage_service.from_rate_limits(snapshot)

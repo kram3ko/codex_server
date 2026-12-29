@@ -36,6 +36,7 @@ from app.services.uploads.default import upload_service
 from app.tg.delivery.output import send_plain, send_text, send_upload, send_voice
 from app.tg.delivery.progress import TurnProgressReporter
 from app.tg.delivery.target import TgTarget
+from app.tg.questions import show_questions
 
 _CLAIM_KEY = "tg:delivery:{turn_id}"
 _DELIVERED_KEY = "tg:delivered:{turn_id}"
@@ -150,6 +151,8 @@ class TurnFollower:
                     await progress.mark_tool_done(result.name, error=result.HasField("error"))
                 elif kind == "notice":
                     await self._notice(target, event.notice)
+                elif kind == "question":
+                    await show_questions(self._bot, target, turn.id, event.question)
                 elif kind == "done":
                     await self._done(target, progress, event.done, buffer, voice=voice)
                     return True
