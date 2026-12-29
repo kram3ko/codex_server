@@ -119,6 +119,15 @@ class ChatService:
             update(Chat).where(Chat.id == chat_id).values(codex_thread_id=thread_id),
         )
 
+    async def start_fresh_context(self, session: AsyncSession, chat_id: int) -> None:
+        """The next turn opens a new thread that knows nothing said so far."""
+        last = await session.scalar(select(func.max(Message.id)).where(Message.chat_id == chat_id))
+        await session.execute(
+            update(Chat)
+            .where(Chat.id == chat_id)
+            .values(codex_thread_id=None, history_after_message_id=last)
+        )
+
     async def set_projects(
         self,
         session: AsyncSession,

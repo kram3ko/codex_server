@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from app.models import Chat, ChatSource, Message, MessageRole, User, UserRole
 from app.services.chats.service import ChatService, snippet_around
+from app.services.messages.service import MessageService
 
 
 async def _user(db) -> User:
@@ -108,3 +109,22 @@ async def test_listing_and_search_without_a_source_take_telegram_chats_too(
     assert {chat.title for chat in listed} == {"web", "bot"}
     assert {hit.chat.title for hit in hits} == {"web", "bot"}
     assert [hit.chat.title for hit in web_hits] == ["web"]
+
+
+async def test_a_fresh_context_leaves_earlier_messages_out_of_a_new_thread(database_sessions):
+    async with database_sessions() as db:
+        user = await _user(db)
+        chat = await _chat(db, user, "Topic", "old question", "old answer")
+        chat.codex_thread_id = "thread"
+        await db.flush()
+
+        await ChatService().start_fresh_context(db, chat.id)
+        db.add(Message(chat_id=chat.id, role=MessageRole.USER, text="new question"))
+        await db.flush()
+        await db.refresh(chat)
+
+        assert chat.codex_thread_id is None
+        recent = await MessageService().list_recent(
+            db, chat.id, after_id=chat.history_after_message_id
+        )
+        assert [message.text for message in recent] == ["new question"]

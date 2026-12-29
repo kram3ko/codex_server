@@ -40,7 +40,7 @@ def setup(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(handlers, "SessionLocal", sessions)
     clear = AsyncMock()
-    monkeypatch.setattr(handlers.chat_service, "set_codex_thread_id", clear)
+    monkeypatch.setattr(handlers.chat_service, "start_fresh_context", clear)
     monkeypatch.setattr(handlers.event_service, "emit", AsyncMock())
     monkeypatch.setattr(Message, "answer", AsyncMock())
     chat = Chat(id=10, user_id=OWNER_ID, source=ChatSource.TELEGRAM, tg_chat_id=-100)
@@ -63,7 +63,7 @@ async def test_new_clears_the_thread_right_after_a_restart(setup):
     await handler.on_new(_command(OWNER_ID))
 
     clear.assert_awaited_once()
-    assert clear.await_args.args[1:] == (10, None)
+    assert clear.await_args.args[1:] == (10,)
 
 
 async def test_a_member_cannot_reset_a_shared_chat(setup):

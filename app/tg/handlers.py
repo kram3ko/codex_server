@@ -56,7 +56,7 @@ class TGHandlers:
             await message.answer(tg_markdown.escape(_NOT_YOURS_TEXT))
             return
         async with SessionLocal() as db:
-            await chat_service.set_codex_thread_id(db, actor.chat.id, None)
+            await chat_service.start_fresh_context(db, actor.chat.id)
             await event_service.emit(
                 db, EventKind.THREAD_RESET, chat_id=actor.chat.id, user_id=actor.user.id
             )

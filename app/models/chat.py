@@ -79,3 +79,6 @@ class Chat(Base):
     projects_changed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # A fresh context (`/new`) starts after this message: a new thread is filled
+    # only with what came later. None means from the chat's first message.
+    history_after_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

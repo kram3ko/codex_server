@@ -29,13 +29,23 @@ from aiogram.exceptions import (
     TelegramServerError,
 )
 from redis.exceptions import RedisError
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2
 from app.http_runtime import draining
-from app.models import TURN_TERMINAL_STATUSES, Chat, ChatSource, Message, TurnStatus, Upload
+from app.models import (
+    TURN_TERMINAL_STATUSES,
+    Chat,
+    ChatSource,
+    Message,
+    MessageRole,
+    Turn,
+    TurnStatus,
+    Upload,
+)
 from app.services.cache.default import cache
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.events import NoticeKind
@@ -62,6 +72,15 @@ _CLAIM_REFRESH_SECONDS = 20.0
 _SEND_ATTEMPTS = 4
 _SHOW_ATTEMPTS = 3
 _SHOW_RETRY_PAUSE_SECONDS = 30.0
+# The claim is renewed and released only by the process holding it, so one
+# whose claim lapsed and was taken over cannot cut the new holder short.
+_RENEW_IF_HELD = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then "
+    "return redis.call('expire', KEYS[1], ARGV[2]) end return 0"
+)
+_RELEASE_IF_HELD = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0"
+)
 _VOICE_WAIT_SECONDS = 180.0
 _REPLY_UPLOAD_KEYS = ("upload_ids", "file_upload_ids")
 _AUDIO_KEY = "audio_upload_ids"
@@ -148,20 +167,30 @@ class TurnFollower:
     async def _show_claimed(
         self, turn: TurnRow, target: TgTarget, *, voice: bool, review: bool
     ) -> Shown:
+        """Shows the turn while the claim holds; a lost claim stops the showing."""
+        showing = asyncio.create_task(self._show(turn, target, voice=voice, review=review))
         keeper = asyncio.create_task(self._keep_claim(turn.id), name=f"tg-claim:{turn.id}")
-        shown = Shown.CUT_SHORT
         try:
-            shown = await self._show(turn, target, voice=voice, review=review)
+            await asyncio.wait({showing, keeper}, return_when=asyncio.FIRST_COMPLETED)
+            if not showing.done():
+                log.warning("tg_delivery_claim_lost", turn_id=turn.id)
+                showing.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await showing
+                return Shown.CUT_SHORT
+            shown = showing.result()
             if shown is Shown.SETTLED:
                 await self._mark_delivered(turn.id)
+            return shown
         finally:
-            keeper.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await keeper
+            for task in (showing, keeper):
+                task.cancel()
+            await asyncio.gather(showing, keeper, return_exceptions=True)
             with contextlib.suppress(RedisError, OSError):
-                await cache.current().delete(_CLAIM_KEY.format(turn_id=turn.id))
+                await cache.current().eval(
+                    _RELEASE_IF_HELD, 1, _CLAIM_KEY.format(turn_id=turn.id), self._holder
+                )
                 await self._released.send(str(turn.id))
-        return shown
 
     async def _mark_delivered(self, turn_id: int) -> None:
         await cache.current().set(
@@ -169,21 +198,36 @@ class TurnFollower:
         )
 
     async def _may_retry(self, turn_id: int) -> bool:
-        """Counts a failed showing; past the limit the turn is given up as delivered."""
+        """Counts a failed showing; past the limit this process stops trying.
+
+        The turn stays undelivered, so the next start tries it once more.
+        """
         key = _ATTEMPTS_KEY.format(turn_id=turn_id)
         attempts = await cache.current().incr(key)
         await cache.current().expire(key, settings.TURN_STREAM_TTL_S)
         if attempts < _SHOW_ATTEMPTS:
             return True
-        log.error("tg_delivery_given_up", turn_id=turn_id, attempts=attempts)
-        await self._mark_delivered(turn_id)
+        log.error("tg_delivery_postponed", turn_id=turn_id, attempts=attempts)
         return False
 
     async def _keep_claim(self, turn_id: int) -> None:
+        """Renews the claim; returns once another process holds it."""
         while True:
             await asyncio.sleep(_CLAIM_REFRESH_SECONDS)
-            with contextlib.suppress(RedisError, OSError):
-                await cache.current().expire(_CLAIM_KEY.format(turn_id=turn_id), _CLAIM_SECONDS)
+            try:
+                renewed = await cache.current().eval(
+                    _RENEW_IF_HELD,
+                    1,
+                    _CLAIM_KEY.format(turn_id=turn_id),
+                    self._holder,
+                    str(_CLAIM_SECONDS),
+                )
+            except (RedisError, OSError) as exc:
+                # Redis out of reach is not a lost claim; the next renewal tries again.
+                log.warning("tg_delivery_claim_renew_failed", turn_id=turn_id, error=str(exc))
+                continue
+            if not renewed:
+                return
 
     async def _show(self, turn: TurnRow, target: TgTarget, *, voice: bool, review: bool) -> Shown:
         progress = TurnProgressReporter(self._bot, target, draft_id=turn.id)
@@ -311,13 +355,44 @@ class TurnFollower:
             self._bot, target, _ERROR_TEXT.format(code=code, detail=detail or "unknown error")
         )
 
+    async def _stored_reply(self, target: TgTarget, turn: TurnRow) -> None:
+        """The reply as saved, for a turn whose stream no longer holds it.
+
+        A reply split by steering is several messages: all of the turn's,
+        up to the next turn's question.
+        """
+        async with SessionLocal() as db:
+            next_question = await db.scalar(
+                select(func.min(Turn.user_message_id)).where(
+                    Turn.chat_id == turn.chat_id, Turn.user_message_id > turn.user_message_id
+                )
+            )
+            query = select(Message).where(
+                Message.chat_id == turn.chat_id,
+                Message.role == MessageRole.ASSISTANT,
+                Message.id > turn.user_message_id,
+            )
+            if next_question is not None:
+                query = query.where(Message.id < next_question)
+            replies = list(await db.scalars(query.order_by(Message.id)))
+        if not replies:
+            await send_plain(self._bot, target, _EMPTY_TEXT)
+            return
+        for reply in replies:
+            if reply.text.strip():
+                await send_text(self._bot, target, reply.text)
+            for upload in await self._reply_uploads(reply.id):
+                await send_upload(self._bot, target, upload)
+
     async def _closed_without_frame(self, turn: TurnRow, target: TgTarget) -> bool:
         """The stream ended with no outcome of its own: the turn row tells it."""
         async with SessionLocal() as db:
             closed = await turn_service.get_by_id(db, turn.id)
         if closed is None or closed.status not in TURN_TERMINAL_STATUSES:
             return False
-        if closed.status is TurnStatus.CANCELLED:
+        if closed.status is TurnStatus.COMPLETED:
+            await self._stored_reply(target, closed)
+        elif closed.status is TurnStatus.CANCELLED:
             await send_plain(self._bot, target, _STOPPED_TEXT)
         elif closed.status is TurnStatus.FAILED:
             await self._failed(

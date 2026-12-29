@@ -19,10 +19,11 @@ from typing import Any
 
 import structlog
 from redis.exceptions import RedisError
+from sqlalchemy import select
 
 from app.config import settings
 from app.db.base import SessionLocal
-from app.models import MessageRole
+from app.models import Chat, MessageRole
 from app.services.cache.default import cache
 from app.services.chats.default import chat_service
 from app.services.codex.client import CodexClient
@@ -194,7 +195,10 @@ def _thread_change_callback(db_chat_id: int):
 
 async def _seed_history(client: CodexClient, db_chat_id: int) -> None:
     async with SessionLocal() as db:
-        recent = await message_service.list_recent(db, db_chat_id, limit=_HISTORY_REPLAY_LIMIT)
+        after = await db.scalar(select(Chat.history_after_message_id).where(Chat.id == db_chat_id))
+        recent = await message_service.list_recent(
+            db, db_chat_id, limit=_HISTORY_REPLAY_LIMIT, after_id=after
+        )
     # Якщо останнє повідомлення — user (поточний turn), не включаємо: codex
     # отримає його через `turn/start.input`.
     if recent and recent[-1].role is MessageRole.USER:
