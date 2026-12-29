@@ -11,11 +11,13 @@ from app.tg.markdown import tg_markdown
 _VOICE_FILENAME = "reply.ogg"
 
 
-async def send_text(bot: Bot, target: TgTarget, text: str) -> None:
-    for piece in tg_markdown.render_html(text):
-        await bot.send_message(
-            chat_id=target.chat_id, text=piece, message_thread_id=target.thread_id
-        )
+def text_pieces(markdown: str) -> list[str]:
+    """Codex's markdown as the Telegram messages it takes, in order."""
+    return tg_markdown.render_html(markdown)
+
+
+async def send_html(bot: Bot, target: TgTarget, piece: str) -> None:
+    await bot.send_message(chat_id=target.chat_id, text=piece, message_thread_id=target.thread_id)
 
 
 async def send_plain(bot: Bot, target: TgTarget, text: str) -> None:

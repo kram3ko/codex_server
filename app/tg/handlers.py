@@ -15,7 +15,7 @@ from app.services.events.default import event_service
 from app.services.turns.active import ActiveTurns
 from app.tg.actors import TgActor, TgActors
 from app.tg.albums import AlbumCollector
-from app.tg.delivery.follower import limit_text
+from app.tg.delivery.outcome import limit_text
 from app.tg.delivery.progress import CB_TURN_STOP
 from app.tg.markdown import tg_markdown
 from app.tg.turns import TgTurns

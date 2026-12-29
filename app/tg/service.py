@@ -7,6 +7,7 @@ Toggle через `TG_WEBHOOK_URL`: задано → webhook, інакше → p
 import asyncio
 import contextlib
 from typing import Any
+from uuid import uuid4
 
 import structlog
 from aiogram import Bot, Dispatcher, F
@@ -46,7 +47,10 @@ from app.tg.branches import TgBranches
 from app.tg.codex_view import CALLBACK_PREFIX as CODEX_CALLBACK_PREFIX
 from app.tg.codex_view import TgCodexView
 from app.tg.dedupe import UpdateDeduper
+from app.tg.delivery.claim import DeliveryClaim
 from app.tg.delivery.follower import TurnFollower
+from app.tg.delivery.ledger import DeliveryLedger
+from app.tg.delivery.outcome import TurnOutcome
 from app.tg.delivery.watcher import TurnWatcher
 from app.tg.handlers import TGHandlers
 from app.tg.panel import panel_url
@@ -224,7 +228,11 @@ class TGBotService:
         self._bot = bot
         self._dispatcher = self._build_dispatcher()
         log.info("tg_bot_connected", username=me.username, id=me.id)
-        self._watcher = TurnWatcher(TurnFollower(bot))
+        ledger = DeliveryLedger(SessionLocal)
+        follower = TurnFollower(
+            bot, DeliveryClaim(cache.current, uuid4().hex), ledger, TurnOutcome(bot)
+        )
+        self._watcher = TurnWatcher(follower, ledger)
         self._watch_task = asyncio.create_task(self._watcher.run(), name="tg-turn-watch")
         await self._register_bot_commands()
         await self._register_web_app_button()

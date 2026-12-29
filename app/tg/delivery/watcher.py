@@ -2,9 +2,9 @@
 
 A turn of a Telegram chat may be started by the bot, by the queue or after
 a limit resets; every start is announced, and the watcher follows each one.
-On start it also picks up every turn not delivered yet, including those
-that began and ended while no bot was running. Turns from before delivery
-was first tracked are left alone, so a first start does not resend them.
+On start it also picks up every recent turn the delivery ledger does not
+hold as delivered, including those that began and ended while no bot was
+running.
 """
 
 import asyncio
@@ -12,26 +12,24 @@ from datetime import UTC, datetime, timedelta
 
 import structlog
 from redis.exceptions import RedisError
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
-from app.db.base import SessionLocal
-from app.models import Chat, ChatSource, Turn
 from app.services.cache.default import cache
 from app.services.chat_activity import TURN_STARTS_CHANNEL
 from app.services.signals import Signal
 from app.tg.delivery.follower import TurnFollower
+from app.tg.delivery.ledger import DeliveryLedger
 
 _RELISTEN_SECONDS = 5.0
-_TRACKED_SINCE_KEY = "tg:delivery:tracked_since"
 
 log = structlog.get_logger(__name__)
 
 
 class TurnWatcher:
-    def __init__(self, follower: TurnFollower) -> None:
+    def __init__(self, follower: TurnFollower, ledger: DeliveryLedger) -> None:
         self._follower = follower
+        self._ledger = ledger
         self._starts = Signal(cache.current, TURN_STARTS_CHANNEL)
         self._following: dict[int, asyncio.Task[None]] = {}
 
@@ -63,23 +61,6 @@ class TurnWatcher:
         task.add_done_callback(lambda _: self._following.pop(turn_id, None))
 
     async def _left_undelivered(self) -> list[int]:
-        since = max(
-            await self._tracked_since(),
-            datetime.now(UTC) - timedelta(seconds=settings.TURN_STREAM_TTL_S),
-        )
-        async with SessionLocal() as db:
-            rows = await db.scalars(
-                select(Turn.id)
-                .join(Chat, Chat.id == Turn.chat_id)
-                .where(Chat.source == ChatSource.TELEGRAM, Turn.created_at >= since)
-                .order_by(Turn.id)
-            )
-            turn_ids = list(rows)
-        return [turn_id for turn_id in turn_ids if not await self._follower.delivered(turn_id)]
-
-    @staticmethod
-    async def _tracked_since() -> datetime:
-        redis = cache.current()
-        await redis.set(_TRACKED_SINCE_KEY, datetime.now(UTC).isoformat(), nx=True)
-        stored = await redis.get(_TRACKED_SINCE_KEY)
-        return datetime.fromisoformat(str(stored)) if stored else datetime.now(UTC)
+        # Older turns are past the point where a late answer still helps.
+        since = datetime.now(UTC) - timedelta(seconds=settings.TURN_STREAM_TTL_S)
+        return await self._ledger.undelivered(since)

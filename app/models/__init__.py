@@ -18,6 +18,7 @@ from app.models.message import Message
 from app.models.note import Note, Notebook
 from app.models.queued_message import QueuedMessage
 from app.models.runtime_setting import RuntimeSetting
+from app.models.tg_delivery import TgDelivery
 from app.models.turn import Turn
 from app.models.upload import Upload
 from app.models.user import User
@@ -39,6 +40,7 @@ __all__ = [
     "QueuedMessage",
     "RuntimeSetting",
     "TelegramChat",
+    "TgDelivery",
     "Turn",
     "TurnStatus",
     "Upload",
