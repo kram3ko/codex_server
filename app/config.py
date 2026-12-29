@@ -83,7 +83,6 @@ class Settings(BaseSettings):
 
     # --- Text-to-speech (Google Cloud TTS, REST + API key) ---
     GOOGLE_TTS_API_KEY: str = ""
-    GOOGLE_TTS_AUDIO_ENCODING: str = "MP3"
 
     # --- Postgres ---
     DATABASE_URL: str = "postgresql+asyncpg://codex:codex@localhost:5432/codex"

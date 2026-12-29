@@ -1,6 +1,12 @@
-"""`speech_text`: markdown read as sentences a synthesizer can speak."""
+"""`speech_parts`: markdown read as sentences a synthesizer can speak."""
 
-from app.services.tts.speech_text import speech_text
+from app.services.tts.speech_text import speech_parts
+
+_ROOMY = 10_000
+
+
+def speech_text(markdown: str) -> str:
+    return " ".join(speech_parts(markdown, _ROOMY))
 
 
 def test_markup_code_and_links_are_not_read_out() -> None:
@@ -40,3 +46,13 @@ def test_nothing_to_speak_is_empty() -> None:
 
 def test_sentences_glued_together_are_parted() -> None:
     assert speech_text("Сверю ветку.Тесты прошли.Done") == "Сверю ветку. Тесты прошли. Done."
+
+
+def test_a_long_reply_is_parted_at_sentences_and_keeps_every_word() -> None:
+    sentences = [f"Предложение номер {n} про очередь и голос." for n in range(200)]
+
+    parts = speech_parts(" ".join(sentences), 1000)
+
+    assert len(parts) > 1
+    assert all(len(part.encode()) <= 1000 for part in parts)
+    assert " ".join(parts) == " ".join(sentences)

@@ -4,6 +4,8 @@ Every paragraph, heading, list item and table row becomes a sentence of its
 own, so the synthesizer pauses where the reader would and no line run-on
 grows past its sentence limit. Code is not read out, links read as their
 text, and a sentence still too long is broken at its commas or spaces.
+Sentences are then gathered into parts small enough for one request each,
+in order, so nothing of the reply is left unspoken.
 """
 
 import re
@@ -23,14 +25,25 @@ _UNSPOKEN_BLOCKS = frozenset({"fence", "code_block"})
 _markdown = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
 
 
-def speech_text(markdown: str) -> str:
-    if not markdown.strip():
-        return ""
+def speech_parts(markdown: str, max_bytes: int) -> list[str]:
+    """The reply as sentences, gathered into parts of at most `max_bytes` UTF-8."""
+    parts: list[str] = []
+    current = ""
+    for sentence in _sentences(markdown):
+        joined = f"{current} {sentence}" if current else sentence
+        if current and len(joined.encode()) > max_bytes:
+            parts.append(current)
+            joined = sentence
+        current = joined
+    return [*parts, current] if current else parts
+
+
+def _sentences(markdown: str) -> list[str]:
     sentences: list[str] = []
     for block in _blocks(_markdown.parse(markdown)):
         for sentence in _SENTENCE_BREAK.split(block):
             sentences += _within_limit(sentence.strip())
-    return " ".join(_ended(sentence) for sentence in sentences if sentence)
+    return [_ended(sentence) for sentence in sentences if sentence]
 
 
 def _blocks(tokens: list[Token]) -> list[str]:

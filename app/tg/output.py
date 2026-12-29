@@ -5,19 +5,15 @@ tuple[Attachment, ...]` — markdown-парсинг тут не потрібен
 бінарне фото/аудіо/файл напряму.
 """
 
-import contextlib
-import tempfile
-from pathlib import Path
 from urllib.parse import urlparse
-from uuid import uuid4
 
 import structlog
 from aiogram import Bot
-from aiogram.types import FSInputFile, URLInputFile
+from aiogram.types import BufferedInputFile, FSInputFile, URLInputFile
 
 from app.services.codex.events import Attachment, AttachmentKind
 from app.services.sessions.store import ChatSession
-from app.services.tts.base import SpeechSynthesisError
+from app.services.tts.base import AudioEncoding, SpeechSynthesisError
 from app.services.tts.default import tts_service
 from app.services.uploads.default import upload_service
 from app.services.uploads.delivery import FileRef
@@ -26,10 +22,7 @@ from app.utils.paths import resolve_trusted_local_path
 
 log = structlog.get_logger(__name__)
 
-# OGG_OPUS — формат TG voice (`send_voice`); MP3 не підходить, треба send_audio.
-_VOICE_ENCODING = "OGG_OPUS"
-# /tmp (а не workspace) щоб ogg-ки не сипались у git-tracked репо.
-_TTS_TMP_DIR = Path(tempfile.gettempdir()) / "codex_tts"
+_VOICE_FILENAME = "reply.ogg"
 
 
 async def send_text(bot: Bot, chat_id: int, text: str, thread_id: int | None = None) -> None:
@@ -46,22 +39,16 @@ async def send_voice_reply(
     """Synthesize `text` via TTS, send as TG voice. Returns False on failure."""
     if not text.strip() or not tts_service.enabled:
         return False
-    _TTS_TMP_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = _TTS_TMP_DIR / f"tts_{chat_id}_{uuid4().hex}.ogg"
     try:
-        await tts_service.synthesize(text, out_path, audio_encoding=_VOICE_ENCODING)
+        voice = await tts_service.synthesize(text, AudioEncoding.OGG_OPUS)
     except SpeechSynthesisError as exc:
         log.warning("tg_tts_failed", chat_id=chat_id, error=str(exc)[:200])
         return False
-    try:
-        await bot.send_voice(
-            chat_id=chat_id,
-            voice=FSInputFile(str(out_path)),
-            message_thread_id=thread_id,
-        )
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            out_path.unlink()
+    await bot.send_voice(
+        chat_id=chat_id,
+        voice=BufferedInputFile(voice, filename=_VOICE_FILENAME),
+        message_thread_id=thread_id,
+    )
     return True
 
 

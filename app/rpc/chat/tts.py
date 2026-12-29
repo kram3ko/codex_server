@@ -1,15 +1,10 @@
 """Post-turn TTS attach — синтез реплики у фоні без блокування stream'у.
 
 `attach_tts_to_message` стартується через `asyncio.create_task` після того,
-як клієнт уже отримав DoneEvent. Tempfile-hop тут навмисний: TTS backend
-жадає Path. Помилки swallow'аться — TTS опціональний.
+як клієнт уже отримав DoneEvent. Помилки swallow'аться — TTS опціональний.
 """
 
-import asyncio
-import contextlib
-import tempfile
 from collections.abc import AsyncIterator
-from pathlib import Path
 
 import structlog
 from botocore.exceptions import BotoCoreError, ClientError
@@ -20,7 +15,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.db.base import SessionLocal
 from app.models import Message
 from app.services import chat_activity
-from app.services.tts.base import SpeechSynthesisError
+from app.services.tts.base import AudioEncoding, SpeechSynthesisError
 from app.services.tts.default import tts_service
 from app.services.uploads.default import upload_service
 
@@ -57,18 +52,11 @@ async def attach_tts_to_message(
 async def _synthesize_reply(text: str, chat_id: int, user_id: int) -> int | None:
     if not tts_service.enabled:
         return None
-    with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as tmp:
-        tmp_path = Path(tmp.name)
     try:
-        try:
-            await tts_service.synthesize(text, tmp_path, audio_encoding="OGG_OPUS")
-        except SpeechSynthesisError as exc:
-            log.warning("web_tts_failed", chat_id=chat_id, error=str(exc)[:200])
-            return None
-        data = await asyncio.to_thread(tmp_path.read_bytes)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            tmp_path.unlink()
+        data = await tts_service.synthesize(text, AudioEncoding.OGG_OPUS)
+    except SpeechSynthesisError as exc:
+        log.warning("web_tts_failed", chat_id=chat_id, error=str(exc)[:200])
+        return None
 
     async def _one_chunk() -> AsyncIterator[bytes]:
         yield data
