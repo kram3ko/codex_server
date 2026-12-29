@@ -32,6 +32,8 @@ from app.services.voice_calls.lock import CallLock
 FILES_ONLY_TEXT = "Open the attached files and answer based on them."
 ENQUEUE_FAILED_CODE = "enqueue_failed"
 ORIGIN_MESSAGE_META_KEY = "origin_message_id"
+QUOTED_TEXT_META_KEY = "quoted_text"
+REPLY_TO_META_KEY = "reply_to_message_id"
 _ENQUEUE_ERRORS = (TaskiqError, RedisError, OSError, ValueError)
 
 log = structlog.get_logger(__name__)
@@ -46,6 +48,44 @@ class Quote:
 
 
 @dataclass(frozen=True)
+class TurnContext:
+    """What a message carries besides its text and files.
+
+    Kept in the same keys on the stored message, a queued message and a
+    steered one, so a turn started later from the queue is the same turn.
+    """
+
+    review: ReviewTarget | None = None
+    quote: Quote | None = None
+    # The message's id where it was written, such as Telegram's, to find it by later.
+    origin_message_id: int | None = None
+
+    def to_meta(self) -> dict[str, Any]:
+        meta: dict[str, Any] = {}
+        if self.review is not None:
+            meta[REVIEW_META_KEY] = self.review.model_dump(mode="json")
+        if self.origin_message_id is not None:
+            meta[ORIGIN_MESSAGE_META_KEY] = self.origin_message_id
+        if self.quote is not None:
+            meta[QUOTED_TEXT_META_KEY] = self.quote.text
+            meta[REPLY_TO_META_KEY] = self.quote.source_message_id
+        return meta
+
+    @classmethod
+    def from_meta(cls, meta: dict[str, Any] | None) -> TurnContext:
+        meta = meta or {}
+        quoted = meta.get(QUOTED_TEXT_META_KEY)
+        reply_to = meta.get(REPLY_TO_META_KEY)
+        return cls(
+            review=ReviewTarget.from_meta(meta),
+            quote=Quote(text=quoted, source_message_id=reply_to)
+            if isinstance(quoted, str) and isinstance(reply_to, int)
+            else None,
+            origin_message_id=meta.get(ORIGIN_MESSAGE_META_KEY),
+        )
+
+
+@dataclass(frozen=True)
 class PreparedTurn:
     chat_id: int
     user_id: int
@@ -55,8 +95,13 @@ class PreparedTurn:
     client_id: str | None
     review: ReviewTarget | None = None
     quote: Quote | None = None
-    # The message's id where it was written, such as Telegram's, to find it by later.
     origin_message_id: int | None = None
+
+    @property
+    def context(self) -> TurnContext:
+        return TurnContext(
+            review=self.review, quote=self.quote, origin_message_id=self.origin_message_id
+        )
 
     @property
     def steerable(self) -> bool:
@@ -94,13 +139,7 @@ class PreparedTurn:
             meta["audio_upload_ids"] = list(self.uploads.audio_ids)
         if self.uploads.file_ids:
             meta["file_upload_ids"] = list(self.uploads.file_ids)
-        if self.review is not None:
-            meta[REVIEW_META_KEY] = self.review.model_dump(mode="json")
-        if self.origin_message_id is not None:
-            meta[ORIGIN_MESSAGE_META_KEY] = self.origin_message_id
-        if self.quote is not None:
-            meta["quoted_text"] = self.quote.text
-            meta["reply_to_message_id"] = self.quote.source_message_id
+        meta.update(self.context.to_meta())
         return meta or None
 
 

@@ -8,9 +8,9 @@ from aiogram.types import Message
 
 from app.services.turns.active import ActiveTurns
 from app.tg import media
+from app.tg.actors import TgActors
 from app.tg.albums import AlbumCollector
 from app.tg.handlers import TGHandlers
-from app.tg.sessions import ChatSessionStore
 from app.tg.turns import TgTurns
 
 
@@ -126,7 +126,7 @@ async def test_handler_passes_whole_album_once():
     albums = create_autospec(AlbumCollector, instance=True)
     albums.collect.side_effect = [album, None]
     handler = TGHandlers(
-        create_autospec(ChatSessionStore, instance=True),
+        create_autospec(TgActors, instance=True),
         turns,
         create_autospec(ActiveTurns, instance=True),
         albums,

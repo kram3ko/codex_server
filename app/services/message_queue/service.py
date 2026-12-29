@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,7 @@ class MessageQueueService:
         user_id: int,
         text: str,
         upload_ids: list[int],
+        meta: dict[str, Any] | None = None,
     ) -> QueuedMessage:
         # Two adds racing for the last free place would both see it free.
         await db.execute(select(Chat.id).where(Chat.id == chat_id).with_for_update())
@@ -32,7 +34,9 @@ class MessageQueueService:
         )
         if (waiting or 0) >= self._max_per_chat:
             raise QueueFull(self._max_per_chat)
-        row = QueuedMessage(chat_id=chat_id, user_id=user_id, text=text, upload_ids=upload_ids)
+        row = QueuedMessage(
+            chat_id=chat_id, user_id=user_id, text=text, upload_ids=upload_ids, meta=meta or {}
+        )
         db.add(row)
         await db.flush()
         await db.refresh(row)
@@ -81,6 +85,7 @@ class MessageQueueService:
                 user_id=taken.user_id,
                 text=taken.text,
                 upload_ids=list(taken.upload_ids),
+                meta=dict(taken.meta),
                 created_at=taken.created_at,
             )
         )

@@ -25,7 +25,7 @@ from app.services.codex.transport import AppServerError
 from app.services.message_queue.service import MessageQueueService
 from app.services.messages.service import MessageService
 from app.services.turns import lease
-from app.services.turns.launch import PreparedTurn
+from app.services.turns.launch import PreparedTurn, TurnContext
 from app.services.turns.recovery import reconcile_if_stale, recover_turn
 from app.services.turns.schemas import TurnRow
 from app.services.turns.service import TurnService
@@ -83,22 +83,38 @@ class ActiveTurns:
         active = await self.running(prepared.chat_id)
         if active is None:
             return Offered.IDLE
-        if prepared.steerable and await self._steer(active, prepared.prompt, prepared.text):
+        if prepared.steerable and await self._steer(
+            active, prepared.prompt, prepared.text, prepared.context
+        ):
             return Offered.STEERED
         if await self.running(prepared.chat_id) is None:
             return Offered.IDLE
-        await self.enqueue(prepared.chat_id, prepared.user_id, prepared.text, upload_ids)
+        await self.enqueue(
+            prepared.chat_id, prepared.user_id, prepared.text, upload_ids, prepared.context
+        )
         return Offered.QUEUED
 
     async def steer(self, chat_id: int, text: str) -> bool:
         active = await self.running(chat_id)
-        return active is not None and await self._steer(active, text, text)
+        return active is not None and await self._steer(active, text, text, TurnContext())
 
-    async def enqueue(self, chat_id: int, user_id: int, text: str, upload_ids: list[int]) -> None:
-        """Queues the message; it goes at once if the chat went idle meanwhile."""
+    async def enqueue(
+        self,
+        chat_id: int,
+        user_id: int,
+        text: str,
+        upload_ids: list[int],
+        context: TurnContext | None = None,
+    ) -> None:
+        """Queues the message with its context; it goes at once if the chat went idle meanwhile."""
         async with self._sessions() as db:
             await self._queue.add(
-                db, chat_id=chat_id, user_id=user_id, text=text, upload_ids=upload_ids
+                db,
+                chat_id=chat_id,
+                user_id=user_id,
+                text=text,
+                upload_ids=upload_ids,
+                meta=(context or TurnContext()).to_meta(),
             )
             await db.commit()
             idle = await self._turns.get_active_for_chat(db, chat_id) is None
@@ -122,7 +138,7 @@ class ActiveTurns:
             log.warning("turn_interrupt_failed", chat_id=chat_id, error=str(exc))
         return False
 
-    async def _steer(self, active: TurnRow, prompt: str, text: str) -> bool:
+    async def _steer(self, active: TurnRow, prompt: str, text: str, context: TurnContext) -> bool:
         if active.codex_turn_id is None:
             return False
         try:
@@ -143,7 +159,11 @@ class ActiveTurns:
             return False
         async with self._sessions() as db:
             await self._messages.append(
-                db, active.chat_id, MessageRole.USER, text, meta={STEERED_META_KEY: True}
+                db,
+                active.chat_id,
+                MessageRole.USER,
+                text,
+                meta={**context.to_meta(), STEERED_META_KEY: True},
             )
             await db.commit()
         # Counted only once the message is saved, so the reply split at this

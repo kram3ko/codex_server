@@ -38,6 +38,8 @@ from app.services.message_queue.default import message_queue
 from app.services.projects.default import chat_projects, projects
 from app.services.stt.default import stt_service
 from app.services.turns.tasks import active_turns, queue_drain, turn_launcher
+from app.services.users.default import user_service
+from app.tg.actors import TgActors
 from app.tg.albums import AlbumCollector
 from app.tg.branches import CALLBACK_PREFIX as BRANCH_CALLBACK_PREFIX
 from app.tg.branches import TgBranches
@@ -58,7 +60,6 @@ from app.tg.registration import register_webhook
 from app.tg.registry import ChatRegistry, membership_changed
 from app.tg.review import CALLBACK_PREFIX as REVIEW_CALLBACK_PREFIX
 from app.tg.review import TgReview
-from app.tg.sessions import ChatSessionStore
 from app.tg.turns import TgTurns
 from app.utils.loop_scoped import LoopScoped
 
@@ -86,31 +87,25 @@ class TGBotService:
         self._dispatcher: Dispatcher | None = None
         self._polling: PollingMode | None = None
         self._mode: str = "off"
-        self._sessions = ChatSessionStore()
         self._stt = stt_service
-        self._turns = TgTurns(self._stt, turn_launcher, active_turns)
-        self._handlers = self._build_handlers()
-        self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
-        self._queue_view = self._build_queue_view()
-        self._codex_view = self._build_codex_view()
-        self._questions = TgQuestions(self._sessions, self._turns)
-        self._review = TgReview(self._turns)
-        self._branches = TgBranches(self._sessions, chat_branching, chat_service)
+        self._actors = TgActors(user_service, chat_service)
+        self._turns = TgTurns(self._stt, turn_launcher, active_turns, self._actors)
+        self._build_parts()
         self._settings_task: asyncio.Task | None = None
         self._watcher: TurnWatcher | None = None
         self._watch_task: asyncio.Task[None] | None = None
         self._revision: str | None = None
         self._runtime_revision: str | None = None
 
-    def _build_handlers(self) -> TGHandlers:
+    def _build_parts(self) -> None:
         albums = AlbumCollector(cache.current(), delay_s=settings.TG_ALBUM_DELAY_SECONDS)
-        return TGHandlers(self._sessions, self._turns, active_turns, albums)
-
-    def _build_codex_view(self) -> TgCodexView:
-        return TgCodexView(self._sessions, codex_prefs_service)
-
-    def _build_queue_view(self) -> TgQueueView:
-        return TgQueueView(self._sessions, self._turns, message_queue, queue_drain)
+        self._handlers = TGHandlers(self._actors, self._turns, active_turns, albums)
+        self._projects = TGProjectPicker(self._actors, projects, chat_projects, chat_service)
+        self._queue_view = TgQueueView(self._actors, self._turns, message_queue, queue_drain)
+        self._codex_view = TgCodexView(self._actors, codex_prefs_service)
+        self._questions = TgQuestions(self._actors, self._turns)
+        self._review = TgReview(self._turns)
+        self._branches = TgBranches(self._actors, chat_branching, chat_service)
 
     async def _on_review(self, message: Message, command: CommandObject) -> None:
         await self._review.on_command(message, command.args)
@@ -176,14 +171,7 @@ class TGBotService:
         if revision == self._revision:
             return
         await self._stop_connection()
-        self._sessions = ChatSessionStore()
-        self._handlers = self._build_handlers()
-        self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
-        self._queue_view = self._build_queue_view()
-        self._codex_view = self._build_codex_view()
-        self._questions = TgQuestions(self._sessions, self._turns)
-        self._review = TgReview(self._turns)
-        self._branches = TgBranches(self._sessions, chat_branching, chat_service)
+        self._build_parts()
         token = webhook_secret = webhook_url = ""
         admin_ids: set[int] = set()
         enabled = row is not None and row.enabled
@@ -373,7 +361,7 @@ class TGBotService:
         incoming_filter = F.photo | F.document | F.text | F.voice | F.audio | F.video_note
         dispatcher.message.register(self._handlers.on_start, CommandStart())
         dispatcher.message.register(self._handlers.on_new, Command("new"))
-        dispatcher.message.register(self._handlers.on_reset, Command("reset"))
+        dispatcher.message.register(self._handlers.on_new, Command("reset"))
         dispatcher.message.register(self._handlers.on_stop, Command("stop"))
         dispatcher.message.register(self._on_queue, Command("queue"))
         dispatcher.message.register(self._handlers.on_limits, Command("limits"))

@@ -2,8 +2,9 @@
 
 A turn of a Telegram chat may be started by the bot, by the queue or after
 a limit resets; every start is announced, and the watcher follows each one.
-On start it also picks up what a restart cut short: turns still running,
-and turns a follower began to show but never finished showing.
+On start it also picks up every turn not delivered yet, including those
+that began and ended while no bot was running. Turns from before delivery
+was first tracked are left alone, so a first start does not resend them.
 """
 
 import asyncio
@@ -16,13 +17,14 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.db.base import SessionLocal
-from app.models import TURN_TERMINAL_STATUSES, Chat, ChatSource, Turn
+from app.models import Chat, ChatSource, Turn
 from app.services.cache.default import cache
 from app.services.chat_activity import TURN_STARTS_CHANNEL
 from app.services.signals import Signal
 from app.tg.delivery.follower import TurnFollower
 
 _RELISTEN_SECONDS = 5.0
+_TRACKED_SINCE_KEY = "tg:delivery:tracked_since"
 
 log = structlog.get_logger(__name__)
 
@@ -61,17 +63,23 @@ class TurnWatcher:
         task.add_done_callback(lambda _: self._following.pop(turn_id, None))
 
     async def _left_undelivered(self) -> list[int]:
-        since = datetime.now(UTC) - timedelta(seconds=settings.TURN_STREAM_TTL_S)
+        since = max(
+            await self._tracked_since(),
+            datetime.now(UTC) - timedelta(seconds=settings.TURN_STREAM_TTL_S),
+        )
         async with SessionLocal() as db:
-            rows = await db.execute(
-                select(Turn.id, Turn.status)
+            rows = await db.scalars(
+                select(Turn.id)
                 .join(Chat, Chat.id == Turn.chat_id)
                 .where(Chat.source == ChatSource.TELEGRAM, Turn.created_at >= since)
                 .order_by(Turn.id)
             )
-            turns = list(rows.tuples())
-        return [
-            turn_id
-            for turn_id, status in turns
-            if status not in TURN_TERMINAL_STATUSES or await self._follower.cut_short(turn_id)
-        ]
+            turn_ids = list(rows)
+        return [turn_id for turn_id in turn_ids if not await self._follower.delivered(turn_id)]
+
+    @staticmethod
+    async def _tracked_since() -> datetime:
+        redis = cache.current()
+        await redis.set(_TRACKED_SINCE_KEY, datetime.now(UTC).isoformat(), nx=True)
+        stored = await redis.get(_TRACKED_SINCE_KEY)
+        return datetime.fromisoformat(str(stored)) if stored else datetime.now(UTC)

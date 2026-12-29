@@ -14,7 +14,7 @@ from app.services.messages.service import MessageService
 from app.services.turns import active as active_module
 from app.services.turns.active import ActiveTurns, Offered
 from app.services.turns.attachments import NO_UPLOADS, ResolvedUploads
-from app.services.turns.launch import PreparedTurn
+from app.services.turns.launch import PreparedTurn, Quote, TurnContext
 from app.services.turns.schemas import TurnRow
 from app.services.turns.service import TurnService
 
@@ -44,6 +44,9 @@ def _running() -> TurnRow:
     )
 
 
+QUOTE = Quote(text="earlier reply", source_message_id=19)
+
+
 def _prepared(uploads: ResolvedUploads = NO_UPLOADS) -> PreparedTurn:
     return PreparedTurn(
         chat_id=CHAT_ID,
@@ -52,6 +55,8 @@ def _prepared(uploads: ResolvedUploads = NO_UPLOADS) -> PreparedTurn:
         uploads=uploads,
         sidecar=SidecarName.ADMIN,
         client_id=None,
+        quote=QUOTE,
+        origin_message_id=20,
     )
 
 
@@ -88,7 +93,12 @@ async def test_text_joins_the_running_turn_and_is_kept_as_steered(monkeypatch):
 
     assert await setup.active.offer(_prepared(), []) is Offered.STEERED
     setup.steer.assert_awaited_once()
-    assert setup.messages.append.call_args.kwargs["meta"] == {"steered": True}
+    assert setup.messages.append.call_args.kwargs["meta"] == {
+        "steered": True,
+        "quoted_text": "earlier reply",
+        "reply_to_message_id": 19,
+        "origin_message_id": 20,
+    }
     setup.queue.add.assert_not_called()
 
 
@@ -98,6 +108,9 @@ async def test_text_codex_does_not_take_waits_in_the_queue(monkeypatch):
 
     assert await setup.active.offer(_prepared(), []) is Offered.QUEUED
     setup.queue.add.assert_awaited_once()
+    assert TurnContext.from_meta(setup.queue.add.call_args.kwargs["meta"]) == TurnContext(
+        quote=QUOTE, origin_message_id=20
+    )
     setup.messages.append.assert_not_called()
     setup.send_next.assert_not_called()
 

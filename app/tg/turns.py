@@ -10,10 +10,8 @@ import structlog
 from aiogram.types import Message
 from aiogram.types import User as TgUser
 
-from app.db.base import SessionLocal
 from app.models import User
 from app.services import rate_limit
-from app.services.chats.default import chat_service
 from app.services.codex.review import ReviewTarget
 from app.services.message_queue.service import QueueFull
 from app.services.runtime_settings.default import runtime_settings_service
@@ -29,7 +27,7 @@ from app.services.turns.launch import (
     TurnBusy,
     TurnLauncher,
 )
-from app.services.users.default import user_service
+from app.tg.actors import TgActors
 from app.tg.markdown import tg_markdown
 from app.tg.media import TgMessage, UploadTooLarge, read_message
 
@@ -49,11 +47,16 @@ log = structlog.get_logger(__name__)
 
 class TgTurns:
     def __init__(
-        self, transcriber: STTBackend, launcher: TurnLauncher, active: ActiveTurns
+        self,
+        transcriber: STTBackend,
+        launcher: TurnLauncher,
+        active: ActiveTurns,
+        actors: TgActors,
     ) -> None:
         self._transcriber = transcriber
         self._launcher = launcher
         self._active = active
+        self._actors = actors
 
     async def handle(self, message: Message, *, album_messages: tuple[Message, ...] = ()) -> None:
         """A message sent in the chat: steered in, queued, or the start of a turn."""
@@ -82,7 +85,8 @@ class TgTurns:
         prepared = await self._launcher.prepare(
             chat_id=chat_id, user=user, text="", upload_ids=[], client_id=None, review=target
         )
-        await self._start(origin, user, chat_id, prepared)
+        if not await self._start(origin, user, chat_id, prepared):
+            await self._queue(origin, user, chat_id, prepared, [])
 
     async def _send(
         self,
@@ -118,7 +122,7 @@ class TgTurns:
             return
         if not await self._start(message, user, chat_id, prepared):
             # Another message of the chat started a turn first; this one waits.
-            await self._queue(message, user, chat_id, read)
+            await self._queue(message, user, chat_id, prepared, list(read.upload_ids))
 
     async def _start(
         self, message: Message, user: User, chat_id: int, prepared: PreparedTurn
@@ -150,11 +154,33 @@ class TgTurns:
         if opened is None:
             return
         user, chat_id, read = opened
-        await self._queue(message, user, chat_id, read.model_copy(update={"text": text.strip()}))
-
-    async def _queue(self, message: Message, user: User, chat_id: int, read: TgMessage) -> None:
         try:
-            await self._active.enqueue(chat_id, user.id, read.text, list(read.upload_ids))
+            prepared = await self._launcher.prepare(
+                chat_id=chat_id,
+                user=user,
+                text=text.strip(),
+                upload_ids=list(read.upload_ids),
+                client_id=None,
+                quote=_quote_of(read),
+                origin_message_id=message.message_id,
+            )
+        except UploadMissing:
+            await message.answer(tg_markdown.escape(_FILE_GONE_TEXT))
+            return
+        await self._queue(message, user, chat_id, prepared, list(read.upload_ids))
+
+    async def _queue(
+        self,
+        message: Message,
+        user: User,
+        chat_id: int,
+        prepared: PreparedTurn,
+        upload_ids: list[int],
+    ) -> None:
+        try:
+            await self._active.enqueue(
+                chat_id, user.id, prepared.text, upload_ids, prepared.context
+            )
         except QueueFull as exc:
             await message.answer(tg_markdown.escape(_QUEUE_FULL_TEXT.format(limit=exc.limit)))
             return
@@ -184,18 +210,11 @@ class TgTurns:
             return None
         return user, chat_id, read
 
-    @staticmethod
-    async def _chat(message: Message, sender: TgUser) -> tuple[User, int] | None:
+    async def _chat(self, message: Message, sender: TgUser) -> tuple[User, int] | None:
         if message.chat is None:
             return None
-        display_name = sender.full_name or sender.username
-        thread_id = message.message_thread_id if message.is_topic_message else None
-        async with SessionLocal() as db:
-            user = await user_service.get_or_create_by_tg(db, sender.id, display_name)
-            chat = await chat_service.get_or_create_for_tg(db, user.id, message.chat.id, thread_id)
-            chat_id = chat.id
-            await db.commit()
-        return user, chat_id
+        actor = await self._actors.of(message, sender)
+        return actor.user, actor.chat.id
 
 
 def _quote_of(read: TgMessage) -> Quote | None:

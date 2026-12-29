@@ -30,10 +30,10 @@ from app.services.chat_branching.service import (
 )
 from app.services.chats.service import ChatService
 from app.services.turns.launch import ORIGIN_MESSAGE_META_KEY
+from app.tg.actors import TgActors
 from app.tg.markdown import tg_markdown
 from app.tg.media import quoted_message
 from app.tg.panel import panel_url
-from app.tg.sessions import ChatSessionStore, topic_key
 
 CALLBACK_PREFIX = "branch:"
 _REVERT = "branch:revert:"
@@ -55,16 +55,14 @@ _CANCELLED_TEXT = "Оставил как есть."
 _NOT_YOURS_TEXT = "Откатить можно до своего сообщения: ответь на него командой /revert."
 _ERROR_TEXT = {
     BranchBusy: "Codex ещё отвечает или идёт звонок — попробуй после.",
-    BranchChatMissing: "Чат не найден.",
+    BranchChatMissing: "Ветвить и откатывать этот чат может только его владелец.",
     BranchPointInvalid: "В чате ещё нечего ветвить или откатывать.",
 }
 
 
 class TgBranches:
-    def __init__(
-        self, sessions: ChatSessionStore, branching: ChatBranching, chats: ChatService
-    ) -> None:
-        self._sessions = sessions
+    def __init__(self, actors: TgActors, branching: ChatBranching, chats: ChatService) -> None:
+        self._actors = actors
         self._branching = branching
         self._chats = chats
 
@@ -142,20 +140,9 @@ class TgBranches:
         return open_topic_chat
 
     async def _owner(self, message: Message, sender: TgUser) -> tuple[User, Chat]:
-        """The stored user and the chat of this Telegram chat or topic."""
-        _, thread_id = topic_key(message)
-        session = await self._sessions.get_or_open(
-            tg_user_id=sender.id,
-            tg_chat_id=message.chat.id,
-            tg_message_thread_id=thread_id,
-            display_name=sender.full_name,
-        )
-        async with SessionLocal() as db:
-            user = await db.get(User, session.db_user_id)
-            chat = await db.get(Chat, session.db_chat_id)
-        if user is None or chat is None:
-            raise LookupError("the session's user or chat is gone")
-        return user, chat
+        """The sender, who must own the chat; branching checks it again."""
+        actor = await self._actors.of(message, sender)
+        return actor.user, actor.chat
 
 
 async def _new_topic(bot: Bot, tg_chat_id: int, name: str) -> int | None:

@@ -18,8 +18,8 @@ from app.services.codex_prefs.service import (
     UnknownModelError,
     UnsupportedReasoningEffortError,
 )
+from app.tg.actors import TgActors
 from app.tg.markdown import tg_markdown
-from app.tg.sessions import ChatSessionStore, topic_key
 
 CALLBACK_PREFIX = "codex:"
 _MODEL = "codex:model:"
@@ -35,8 +35,8 @@ _CHOSEN = "✓ "
 
 
 class TgCodexView:
-    def __init__(self, sessions: ChatSessionStore, prefs: CodexPrefsService) -> None:
-        self._sessions = sessions
+    def __init__(self, actors: TgActors, prefs: CodexPrefsService) -> None:
+        self._actors = actors
         self._prefs = prefs
 
     async def on_command(self, message: Message) -> None:
@@ -82,14 +82,9 @@ class TgCodexView:
             return
 
     async def _owner(self, message: Message, user: User) -> tuple[int, SidecarName]:
-        _, thread_id = topic_key(message)
-        session = await self._sessions.get_or_open(
-            tg_user_id=user.id,
-            tg_chat_id=message.chat.id,
-            tg_message_thread_id=thread_id,
-            display_name=user.full_name,
-        )
-        return session.db_user_id, SidecarName.for_admin(session.is_admin)
+        """The sender's own choice, on the Codex their chats run on."""
+        actor = await self._actors.of(message, user)
+        return actor.user.id, actor.sidecar
 
     async def _render(
         self, user_id: int, sidecar: SidecarName

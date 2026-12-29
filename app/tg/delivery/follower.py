@@ -1,21 +1,33 @@
 """One turn of a Telegram chat, read from its stream and shown in the chat.
 
 The worker runs the turn; this only reads what it publishes, the same frames
-the panel reads. A turn is shown by one server process at a time, and is
-marked once its reply is out, so a process that starts after a restart picks
-up what was left and never sends a reply twice. A failure to post to
-Telegram is a delivery problem, logged as such; it does not touch the turn.
+the panel reads. One server process at a time shows a turn, under a claim
+it keeps renewing; the others wait until the turn is delivered or the claim
+lapses, so a process that died is taken over. A turn is marked delivered
+only once its outcome is in the chat, or Telegram refused it for good.
+
+A failure to post to Telegram is a delivery problem, logged as such; it
+never touches the turn. Progress that fails to show is skipped; the outcome
+is sent again after a flood wait or a network error, and the whole turn is
+shown again a few times before it is given up.
 """
 
 import asyncio
 import contextlib
+from collections.abc import Awaitable, Callable
 from datetime import datetime
+from enum import StrEnum
 from io import BytesIO
 from uuid import uuid4
 
 import structlog
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import (
+    TelegramAPIError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+    TelegramServerError,
+)
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -30,6 +42,7 @@ from app.services.codex.events import NoticeKind
 from app.services.codex.review import REVIEW_META_KEY
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage import poller as usage_poller
+from app.services.signals import Signal
 from app.services.tts.default import spoken_replies
 from app.services.turns.default import turn_service, turn_stream
 from app.services.turns.schemas import TurnRow
@@ -42,9 +55,13 @@ from app.tg.review import offer_fix
 
 _CLAIM_KEY = "tg:delivery:{turn_id}"
 _DELIVERED_KEY = "tg:delivered:{turn_id}"
-_BEGUN_KEY = "tg:begun:{turn_id}"
+_ATTEMPTS_KEY = "tg:attempts:{turn_id}"
+_RELEASED_CHANNEL = "tg:delivery:released"
 _CLAIM_SECONDS = 60
 _CLAIM_REFRESH_SECONDS = 20.0
+_SEND_ATTEMPTS = 4
+_SHOW_ATTEMPTS = 3
+_SHOW_RETRY_PAUSE_SECONDS = 30.0
 _VOICE_WAIT_SECONDS = 180.0
 _REPLY_UPLOAD_KEYS = ("upload_ids", "file_upload_ids")
 _AUDIO_KEY = "audio_upload_ids"
@@ -69,66 +86,98 @@ def limit_text(until: datetime) -> str:
     return _LIMIT_TEXT.format(at=until.astimezone().strftime(_LIMIT_TIME_FORMAT))
 
 
+class Shown(StrEnum):
+    # The outcome is in the chat, or Telegram refused it for good.
+    SETTLED = "settled"
+    # The server is going down; another start picks the turn up.
+    CUT_SHORT = "cut_short"
+    # Telegram could not be reached; worth another try.
+    UNSENT = "unsent"
+
+
 class TurnFollower:
     def __init__(self, bot: Bot) -> None:
         self._bot = bot
         self._holder = uuid4().hex
+        self._released = Signal(cache.current, _RELEASED_CHANNEL)
 
     async def follow(self, turn_id: int) -> None:
-        """Shows the turn if it belongs to Telegram and nobody shows it yet."""
+        """Shows the turn if it belongs to Telegram and is not delivered yet."""
         try:
             async with SessionLocal() as db:
                 turn = await turn_service.get_by_id(db, turn_id)
                 chat = await db.get(Chat, turn.chat_id) if turn is not None else None
                 asked = await db.get(Message, turn.user_message_id) if turn is not None else None
-            if turn is None or chat is None or chat.source is not ChatSource.TELEGRAM:
-                return
-            target = TgTarget.of(chat)
-            if target is None or not await self._claim(turn_id):
-                return
-        except SQLAlchemyError, RedisError, OSError:
+        except SQLAlchemyError, OSError:
             log.exception("tg_delivery_start_failed", turn_id=turn_id)
+            return
+        if turn is None or chat is None or chat.source is not ChatSource.TELEGRAM:
+            return
+        target = TgTarget.of(chat)
+        if target is None:
             return
         asked_meta = (asked.meta if asked is not None else None) or {}
         voice = bool(asked_meta.get(_AUDIO_KEY))
         review = REVIEW_META_KEY in asked_meta
-        keeper = asyncio.create_task(self._keep_claim(turn_id), name=f"tg-claim:{turn_id}")
         try:
-            delivered = await self._show(turn, target, voice=voice, review=review)
-            if delivered:
-                await cache.current().set(
-                    _DELIVERED_KEY.format(turn_id=turn_id), "1", ex=settings.TURN_STREAM_TTL_S
-                )
+            while await self._take(turn_id):
+                shown = await self._show_claimed(turn, target, voice=voice, review=review)
+                if shown is not Shown.UNSENT or not await self._may_retry(turn_id):
+                    return
+                await asyncio.sleep(_SHOW_RETRY_PAUSE_SECONDS)
         except RedisError, SQLAlchemyError, OSError:
             log.exception("tg_delivery_failed", turn_id=turn_id)
+
+    async def delivered(self, turn_id: int) -> bool:
+        return bool(await cache.current().exists(_DELIVERED_KEY.format(turn_id=turn_id)))
+
+    async def _take(self, turn_id: int) -> bool:
+        """Claims the turn; while another process holds it, waits for it to
+        deliver or let go, and takes over once its claim lapses."""
+        async with self._released.listen() as released:
+            while not draining.is_set():
+                if await self.delivered(turn_id):
+                    return False
+                if await cache.current().set(
+                    _CLAIM_KEY.format(turn_id=turn_id), self._holder, nx=True, ex=_CLAIM_SECONDS
+                ):
+                    return True
+                await released.next(_CLAIM_SECONDS)
+        return False
+
+    async def _show_claimed(
+        self, turn: TurnRow, target: TgTarget, *, voice: bool, review: bool
+    ) -> Shown:
+        keeper = asyncio.create_task(self._keep_claim(turn.id), name=f"tg-claim:{turn.id}")
+        shown = Shown.CUT_SHORT
+        try:
+            shown = await self._show(turn, target, voice=voice, review=review)
+            if shown is Shown.SETTLED:
+                await self._mark_delivered(turn.id)
         finally:
             keeper.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await keeper
             with contextlib.suppress(RedisError, OSError):
-                await cache.current().delete(_CLAIM_KEY.format(turn_id=turn_id))
+                await cache.current().delete(_CLAIM_KEY.format(turn_id=turn.id))
+                await self._released.send(str(turn.id))
+        return shown
 
-    async def delivered(self, turn_id: int) -> bool:
-        return bool(await cache.current().exists(_DELIVERED_KEY.format(turn_id=turn_id)))
-
-    async def cut_short(self, turn_id: int) -> bool:
-        """Begun but not finished: the process showing it went away."""
-        redis = cache.current()
-        return bool(await redis.exists(_BEGUN_KEY.format(turn_id=turn_id))) and not bool(
-            await redis.exists(_DELIVERED_KEY.format(turn_id=turn_id))
+    async def _mark_delivered(self, turn_id: int) -> None:
+        await cache.current().set(
+            _DELIVERED_KEY.format(turn_id=turn_id), "1", ex=settings.TURN_STREAM_TTL_S
         )
 
-    async def _claim(self, turn_id: int) -> bool:
-        if await self.delivered(turn_id):
-            return False
-        claimed = await cache.current().set(
-            _CLAIM_KEY.format(turn_id=turn_id), self._holder, nx=True, ex=_CLAIM_SECONDS
-        )
-        if claimed:
-            await cache.current().set(
-                _BEGUN_KEY.format(turn_id=turn_id), "1", ex=settings.TURN_STREAM_TTL_S
-            )
-        return bool(claimed)
+    async def _may_retry(self, turn_id: int) -> bool:
+        """Counts a failed showing; past the limit the turn is given up as delivered."""
+        key = _ATTEMPTS_KEY.format(turn_id=turn_id)
+        attempts = await cache.current().incr(key)
+        await cache.current().expire(key, settings.TURN_STREAM_TTL_S)
+        if attempts < _SHOW_ATTEMPTS:
+            return True
+        log.error("tg_delivery_given_up", turn_id=turn_id, attempts=attempts)
+        await self._mark_delivered(turn_id)
+        return False
 
     async def _keep_claim(self, turn_id: int) -> None:
         while True:
@@ -136,43 +185,65 @@ class TurnFollower:
             with contextlib.suppress(RedisError, OSError):
                 await cache.current().expire(_CLAIM_KEY.format(turn_id=turn_id), _CLAIM_SECONDS)
 
-    async def _show(self, turn: TurnRow, target: TgTarget, *, voice: bool, review: bool) -> bool:
-        """True once the turn's outcome is in the chat; False if cut short by a restart."""
+    async def _show(self, turn: TurnRow, target: TgTarget, *, voice: bool, review: bool) -> Shown:
         progress = TurnProgressReporter(self._bot, target, draft_id=turn.id)
         await progress.start()
         buffer = ""
+        outcome: chat_pb2.ChatEvent | None = None
         try:
             async for event in turn_stream.tail(turn.id, ""):
                 kind = event.WhichOneof("kind")
+                if kind in ("done", "error"):
+                    outcome = event
+                    break
                 if kind == "token":
                     buffer += event.token.delta
-                    if not voice:
-                        await progress.note_partial(buffer)
-                elif kind == "tool_call":
-                    await progress.note_tool(event.tool_call.name)
-                elif kind == "tool_result":
-                    result = event.tool_result
-                    await progress.mark_tool_done(result.name, error=result.HasField("error"))
-                elif kind == "notice":
-                    await self._notice(target, event.notice)
-                elif kind == "question":
-                    await show_questions(self._bot, target, turn.id, event.question)
-                elif kind == "done":
-                    await self._done(target, progress, event.done, buffer, voice=voice)
+                try:
+                    await self._progress(event, kind, turn, target, progress, buffer, voice=voice)
+                except TelegramAPIError as exc:
+                    log.warning("tg_progress_failed", turn_id=turn.id, kind=kind, error=str(exc))
+            if outcome is not None and outcome.HasField("done"):
+                done = outcome.done
+
+                async def reply() -> None:
+                    await self._done(target, progress, done, buffer, voice=voice)
                     if review:
                         await offer_fix(self._bot, target)
-                    return True
-                elif kind == "error":
-                    await self._failed(target, turn, event.error.code, event.error.detail)
-                    return True
+
+                return await send_outcome(turn.id, reply)
+            if outcome is not None:
+                error = outcome.error
+                return await send_outcome(
+                    turn.id, lambda: self._failed(target, turn, error.code, error.detail)
+                )
             if draining.is_set():
-                return False
-            return await self._closed_without_frame(turn, target)
-        except TelegramAPIError as exc:
-            log.warning("tg_delivery_rejected", turn_id=turn.id, error=str(exc))
-            return True
+                return Shown.CUT_SHORT
+            return await send_outcome(turn.id, lambda: self._closed_without_frame(turn, target))
         finally:
             await progress.stop()
+
+    async def _progress(
+        self,
+        event: chat_pb2.ChatEvent,
+        kind: str | None,
+        turn: TurnRow,
+        target: TgTarget,
+        progress: TurnProgressReporter,
+        buffer: str,
+        *,
+        voice: bool,
+    ) -> None:
+        if kind == "token" and not voice:
+            await progress.note_partial(buffer)
+        elif kind == "tool_call":
+            await progress.note_tool(event.tool_call.name)
+        elif kind == "tool_result":
+            result = event.tool_result
+            await progress.mark_tool_done(result.name, error=result.HasField("error"))
+        elif kind == "notice":
+            await self._notice(target, event.notice)
+        elif kind == "question":
+            await show_questions(self._bot, target, turn.id, event.question)
 
     async def _done(
         self,
@@ -253,6 +324,29 @@ class TurnFollower:
                 target, closed, closed.error_code or CodexErrorCode.STREAM_DROPPED, ""
             )
         return True
+
+
+async def send_outcome(turn_id: int, send: Callable[[], Awaitable[object]]) -> Shown:
+    """Sends a turn's outcome, waiting out flood limits and network trouble.
+
+    `send` returning False means the turn had no outcome to send yet.
+    """
+    for attempt in range(_SEND_ATTEMPTS):
+        try:
+            if await send() is False:
+                return Shown.CUT_SHORT
+        except TelegramRetryAfter as exc:
+            await asyncio.sleep(exc.retry_after)
+        except (TelegramNetworkError, TelegramServerError) as exc:
+            log.warning("tg_delivery_retry", turn_id=turn_id, error=str(exc))
+            await asyncio.sleep(2**attempt)
+        except TelegramAPIError as exc:
+            # Blocked, the chat gone, or a message Telegram will never take.
+            log.warning("tg_delivery_refused", turn_id=turn_id, error=str(exc))
+            return Shown.SETTLED
+        else:
+            return Shown.SETTLED
+    return Shown.UNSENT
 
 
 def _after(text: str, shown: str) -> str:

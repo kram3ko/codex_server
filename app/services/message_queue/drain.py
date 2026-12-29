@@ -14,7 +14,7 @@ from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage.limit import UsageLimits
 from app.services.message_queue.service import MessageQueueService
 from app.services.turns.attachments import UploadMissing
-from app.services.turns.launch import ChatInCall, EnqueueFailed, TurnLauncher
+from app.services.turns.launch import ChatInCall, EnqueueFailed, TurnContext, TurnLauncher
 from app.services.turns.service import TurnService
 from app.services.users.service import UserService
 
@@ -97,12 +97,16 @@ class QueueDrain:
             bound_turn_id: int | None = None
             handed_over = False
             try:
+                context = TurnContext.from_meta(queued.meta)
                 prepared = await self._launcher.prepare(
                     chat_id=chat_id,
                     user=user,
                     text=queued.text,
                     upload_ids=list(queued.upload_ids),
                     client_id=None,
+                    review=context.review,
+                    quote=context.quote,
+                    origin_message_id=context.origin_message_id,
                 )
                 turn = await self._launcher.create(db, prepared)
                 if turn is None:

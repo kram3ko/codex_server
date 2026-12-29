@@ -16,9 +16,9 @@ from app.db.base import SessionLocal
 from app.grpc_generated.codex.v1 import chat_pb2
 from app.services.cache.default import cache
 from app.services.turns.default import turn_service
+from app.tg.actors import TgActors
 from app.tg.delivery.target import TgTarget
 from app.tg.markdown import tg_markdown
-from app.tg.sessions import ChatSessionStore, topic_key
 from app.tg.turns import TgTurns
 
 CALLBACK_PREFIX = "ask:"
@@ -54,8 +54,8 @@ async def show_questions(
 
 
 class TgQuestions:
-    def __init__(self, sessions: ChatSessionStore, turns: TgTurns) -> None:
-        self._sessions = sessions
+    def __init__(self, actors: TgActors, turns: TgTurns) -> None:
+        self._actors = actors
         self._turns = turns
 
     async def on_callback(self, query: CallbackQuery) -> None:
@@ -77,16 +77,10 @@ class TgQuestions:
             )
         except ValueError:
             return None
-        _, thread_id = topic_key(message)
-        session = await self._sessions.get_or_open(
-            tg_user_id=query.from_user.id,
-            tg_chat_id=message.chat.id,
-            tg_message_thread_id=thread_id,
-            display_name=query.from_user.full_name,
-        )
+        actor = await self._actors.of(message, query.from_user)
         async with SessionLocal() as db:
             turn = await turn_service.get_by_id(db, turn_id)
-        if turn is None or turn.chat_id != session.db_chat_id:
+        if turn is None or turn.chat_id != actor.chat.id:
             return None
         raw = await cache.current().get(_KEY.format(turn_id=turn_id))
         if raw is None:

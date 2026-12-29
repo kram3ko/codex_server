@@ -16,8 +16,8 @@ from app.services.chats.service import ChatService
 from app.services.codex.transport import AppServerError
 from app.services.projects.assign import ChatProjects, ProjectsBusy
 from app.services.projects.service import Projects, UnknownProject
+from app.tg.actors import TgActors
 from app.tg.markdown import tg_markdown
-from app.tg.sessions import ChatSessionStore, topic_key
 
 CALLBACK_PREFIX = "project"
 _MAIN = "project:"
@@ -37,12 +37,12 @@ log = structlog.get_logger(__name__)
 class TGProjectPicker:
     def __init__(
         self,
-        sessions: ChatSessionStore,
+        actors: TgActors,
         projects: Projects,
         assign: ChatProjects,
         chats: ChatService,
     ) -> None:
-        self._sessions = sessions
+        self._actors = actors
         self._projects = projects
         self._assign = assign
         self._chats = chats
@@ -50,17 +50,11 @@ class TGProjectPicker:
     async def on_command(self, message: Message) -> None:
         if message.from_user is None:
             return
-        _, thread_id = topic_key(message)
-        session = await self._sessions.get_or_open(
-            tg_user_id=message.from_user.id,
-            tg_chat_id=message.chat.id,
-            tg_message_thread_id=thread_id,
-            display_name=message.from_user.full_name,
-        )
-        if not session.is_admin:
+        actor = await self._actors.of(message, message.from_user)
+        if not actor.is_admin:
             await message.answer(tg_markdown.escape("Проекты доступны только админу."))
             return
-        chat = await self._chat(session.db_chat_id)
+        chat = actor.chat
         try:
             keyboard = await self._keyboard(chat, 0)
         except AppServerError as exc:
@@ -75,11 +69,11 @@ class TGProjectPicker:
         if not isinstance(message, Message) or data is None:
             await query.answer()
             return
-        session = await self._sessions.get(topic_key(message))
-        if session is None or not session.is_admin:
+        actor = await self._actors.of(message, query.from_user)
+        if not actor.is_admin:
             await query.answer("Нет доступа")
             return
-        chat = await self._chat(session.db_chat_id)
+        chat = actor.chat
         try:
             if data.startswith(_PAGE):
                 await message.edit_reply_markup(
