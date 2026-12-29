@@ -3,7 +3,6 @@
 from datetime import UTC, datetime
 
 import structlog
-from aiogram.filters import CommandObject
 from aiogram.types import CallbackQuery, Message, User
 
 from app.config import settings
@@ -80,9 +79,6 @@ class TGHandlers:
         await message.answer(
             tg_markdown.escape("Останавливаю." if stopped else "Сейчас ничего не выполняется."),
         )
-
-    async def on_queue(self, message: Message, command: CommandObject) -> None:
-        await self._turns.queue(message, command.args or "")
 
     async def on_codex_usage(self, message: Message) -> None:
         # Admin-only — відкриває коротко-живу WS, читає rate-limits, закриває.

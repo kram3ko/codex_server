@@ -14,8 +14,14 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError
-from aiogram.filters import Command, CommandStart
-from aiogram.types import BotCommand, BotCommandScopeChat, MenuButtonWebApp, WebAppInfo
+from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    MenuButtonWebApp,
+    Message,
+    WebAppInfo,
+)
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -26,9 +32,10 @@ from app.services.chats.default import chat_service
 from app.services.integrations.default import integration_changes, integration_service
 from app.services.integrations.runtime import materialize
 from app.services.integrations.schemas import IntegrationKind, TelegramOptions
+from app.services.message_queue.default import message_queue
 from app.services.projects.default import chat_projects, projects
 from app.services.stt.default import stt_service
-from app.services.turns.tasks import active_turns, turn_launcher
+from app.services.turns.tasks import active_turns, queue_drain, turn_launcher
 from app.tg.albums import AlbumCollector
 from app.tg.dedupe import UpdateDeduper
 from app.tg.delivery.follower import TurnFollower
@@ -36,6 +43,8 @@ from app.tg.delivery.watcher import TurnWatcher
 from app.tg.handlers import TGHandlers
 from app.tg.polling import PollingMode
 from app.tg.projects import CALLBACK_PREFIX, TGProjectPicker
+from app.tg.queue_view import CALLBACK_PREFIX as QUEUE_CALLBACK_PREFIX
+from app.tg.queue_view import TgQueueView
 from app.tg.registration import register_webhook
 from app.tg.registry import ChatRegistry, membership_changed
 from app.tg.sessions import ChatSessionStore
@@ -59,6 +68,7 @@ class TGBotService:
         self._turns = TgTurns(self._stt, turn_launcher, active_turns)
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
+        self._queue_view = self._build_queue_view()
         self._settings_task: asyncio.Task | None = None
         self._watcher: TurnWatcher | None = None
         self._watch_task: asyncio.Task[None] | None = None
@@ -68,6 +78,12 @@ class TGBotService:
     def _build_handlers(self) -> TGHandlers:
         albums = AlbumCollector(cache.current(), delay_s=settings.TG_ALBUM_DELAY_SECONDS)
         return TGHandlers(self._sessions, self._turns, active_turns, albums)
+
+    def _build_queue_view(self) -> TgQueueView:
+        return TgQueueView(self._sessions, self._turns, message_queue, queue_drain)
+
+    async def _on_queue(self, message: Message, command: CommandObject) -> None:
+        await self._queue_view.on_command(message, command.args)
 
     @property
     def bot(self) -> Bot | None:
@@ -130,6 +146,7 @@ class TGBotService:
         self._sessions = ChatSessionStore()
         self._handlers = self._build_handlers()
         self._projects = TGProjectPicker(self._sessions, projects, chat_projects, chat_service)
+        self._queue_view = self._build_queue_view()
         token = webhook_secret = webhook_url = ""
         admin_ids: set[int] = set()
         enabled = row is not None and row.enabled
@@ -322,12 +339,15 @@ class TGBotService:
         dispatcher.message.register(self._handlers.on_new, Command("new"))
         dispatcher.message.register(self._handlers.on_reset, Command("reset"))
         dispatcher.message.register(self._handlers.on_stop, Command("stop"))
-        dispatcher.message.register(self._handlers.on_queue, Command("queue"))
+        dispatcher.message.register(self._on_queue, Command("queue"))
         dispatcher.message.register(self._handlers.on_codex_usage, Command("codex_usage"))
         dispatcher.message.register(self._projects.on_command, Command("project"))
         dispatcher.message.register(self._handlers.on_incoming, incoming_filter)
         dispatcher.callback_query.register(
             self._projects.on_callback, F.data.startswith(CALLBACK_PREFIX)
+        )
+        dispatcher.callback_query.register(
+            self._queue_view.on_callback, F.data.startswith(QUEUE_CALLBACK_PREFIX)
         )
         dispatcher.callback_query.register(self._handlers.on_callback, F.data)
         return dispatcher
