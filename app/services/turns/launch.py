@@ -31,6 +31,7 @@ from app.services.voice_calls.lock import CallLock
 
 FILES_ONLY_TEXT = "Open the attached files and answer based on them."
 ENQUEUE_FAILED_CODE = "enqueue_failed"
+ORIGIN_MESSAGE_META_KEY = "origin_message_id"
 _ENQUEUE_ERRORS = (TaskiqError, RedisError, OSError, ValueError)
 
 log = structlog.get_logger(__name__)
@@ -54,6 +55,8 @@ class PreparedTurn:
     client_id: str | None
     review: ReviewTarget | None = None
     quote: Quote | None = None
+    # The message's id where it was written, such as Telegram's, to find it by later.
+    origin_message_id: int | None = None
 
     @property
     def steerable(self) -> bool:
@@ -93,6 +96,8 @@ class PreparedTurn:
             meta["file_upload_ids"] = list(self.uploads.file_ids)
         if self.review is not None:
             meta[REVIEW_META_KEY] = self.review.model_dump(mode="json")
+        if self.origin_message_id is not None:
+            meta[ORIGIN_MESSAGE_META_KEY] = self.origin_message_id
         if self.quote is not None:
             meta["quoted_text"] = self.quote.text
             meta["reply_to_message_id"] = self.quote.source_message_id
@@ -132,6 +137,7 @@ class TurnLauncher:
         client_id: str | None,
         review: ReviewTarget | None = None,
         quote: Quote | None = None,
+        origin_message_id: int | None = None,
     ) -> PreparedTurn:
         if review is not None:
             return PreparedTurn(
@@ -154,6 +160,7 @@ class TurnLauncher:
             sidecar=_sidecar_of(user),
             client_id=client_id,
             quote=quote,
+            origin_message_id=origin_message_id,
         )
 
     async def start(self, user: User, prepared: PreparedTurn) -> TurnRow:

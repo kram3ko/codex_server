@@ -6,7 +6,7 @@ point (it was replaced, or the turn never reached Codex), the chat is left
 without a thread and its next turn seeds a new one from the messages.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any
@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Chat, ChatSource, Message, MessageRole, Turn, TurnStatus, User, UserRole
+from app.models import Chat, Message, MessageRole, Turn, TurnStatus, User, UserRole
 from app.models.chat import TITLE_MAX_LENGTH
 from app.services.chats.gate import hold_chat
 from app.services.chats.service import ChatService
@@ -30,6 +30,8 @@ _FILE_META_KEYS = ("upload_ids", "file_upload_ids")
 _AUDIO_META_KEYS = ("audio_upload_ids",)
 
 type ClientOpener = Callable[[bool], AbstractAsyncContextManager[CodexClient]]
+# Makes the chat a branch goes into, given the session and the owner's id.
+type BranchOpener = Callable[[AsyncSession, int], Awaitable[Chat]]
 
 
 class BranchError(Exception):
@@ -72,11 +74,22 @@ class ChatBranching:
         self._turns = turns
         self._calls = calls
 
-    async def fork(self, user: User, chat_id: int, message_id: int) -> Chat:
-        """A new chat holding this chat's messages up to and including `message_id`."""
+    async def fork(
+        self,
+        user: User,
+        chat_id: int,
+        message_id: int | None,
+        *,
+        open_branch: BranchOpener | None = None,
+    ) -> Chat:
+        """A new chat holding this chat's messages up to and including `message_id`.
+
+        With no message the whole chat is copied. The branch is a new panel
+        chat unless `open_branch` makes another one.
+        """
         async with self._sessions() as db:
             source = await self._idle_chat(db, user, chat_id)
-            point = await self._message_in(db, chat_id, message_id)
+            point = await self._point(db, chat_id, message_id, MessageRole.ASSISTANT)
             turn = await self._turn_ending_at(db, chat_id, point)
             copied = await self._messages_through(db, chat_id, point.id)
 
@@ -93,7 +106,8 @@ class ChatBranching:
             thread_id = forked["thread"]["id"]
 
         async with self._sessions() as db:
-            branch = await self._chats.create_web_chat(db, user.id)
+            opener = open_branch or self._chats.create_web_chat
+            branch = await opener(db, user.id)
             base = (source.title or UNTITLED)[: TITLE_MAX_LENGTH - len(BRANCH_TITLE_SUFFIX)]
             branch.title = base + BRANCH_TITLE_SUFFIX
             branch.codex_thread_id = thread_id
@@ -112,8 +126,10 @@ class ChatBranching:
             await db.refresh(branch)
             return branch
 
-    async def revert(self, user: User, chat_id: int, message_id: int) -> Reverted:
+    async def revert(self, user: User, chat_id: int, message_id: int | None) -> Reverted:
         """Removes the user's message `message_id` and everything after it.
+
+        With no message the user's last one is taken back.
 
         The chat stays gated until the history is cut, so no reply or call
         starts on what is being removed.
@@ -121,7 +137,7 @@ class ChatBranching:
         async with self._sessions() as db:
             await hold_chat(db, chat_id)
             chat = await self._idle_chat(db, user, chat_id)
-            point = await self._message_in(db, chat_id, message_id)
+            point = await self._point(db, chat_id, message_id, MessageRole.USER)
             if point.role is not MessageRole.USER:
                 raise BranchPointInvalid("a chat goes back to one of the user's messages")
             turn = await db.scalar(
@@ -157,13 +173,28 @@ class ChatBranching:
 
     async def _idle_chat(self, db: AsyncSession, user: User, chat_id: int) -> Chat:
         chat = await self._chats.get(db, chat_id)
-        if chat is None or chat.user_id != user.id or chat.source is not ChatSource.WEB:
+        if chat is None or chat.user_id != user.id:
             raise BranchChatMissing("chat not found")
         if await self._turns.get_active_for_chat(db, chat_id) is not None:
             raise BranchBusy("a turn is running in this chat")
         if await self._calls.held(chat_id):
             raise BranchBusy("a voice call is on in this chat")
         return chat
+
+    @classmethod
+    async def _point(
+        cls, db: AsyncSession, chat_id: int, message_id: int | None, last_of: MessageRole
+    ) -> Message:
+        """The given message, or else the chat's last: the user's last when `last_of` is USER."""
+        if message_id is not None:
+            return await cls._message_in(db, chat_id, message_id)
+        query = select(Message).where(Message.chat_id == chat_id)
+        if last_of is MessageRole.USER:
+            query = query.where(Message.role == MessageRole.USER)
+        last = await db.scalar(query.order_by(Message.id.desc()).limit(1))
+        if last is None:
+            raise BranchPointInvalid("the chat has no messages yet")
+        return last
 
     @staticmethod
     async def _message_in(db: AsyncSession, chat_id: int, message_id: int) -> Message:

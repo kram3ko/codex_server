@@ -27,6 +27,7 @@ from app.models import TURN_TERMINAL_STATUSES, Chat, ChatSource, Message, TurnSt
 from app.services.cache.default import cache
 from app.services.codex.error_codes import CodexErrorCode
 from app.services.codex.events import NoticeKind
+from app.services.codex.review import REVIEW_META_KEY
 from app.services.codex.sidecar import SidecarName
 from app.services.codex_usage import poller as usage_poller
 from app.services.tts.default import spoken_replies
@@ -37,6 +38,7 @@ from app.tg.delivery.output import send_plain, send_text, send_upload, send_voic
 from app.tg.delivery.progress import TurnProgressReporter
 from app.tg.delivery.target import TgTarget
 from app.tg.questions import show_questions
+from app.tg.review import offer_fix
 
 _CLAIM_KEY = "tg:delivery:{turn_id}"
 _DELIVERED_KEY = "tg:delivered:{turn_id}"
@@ -87,10 +89,12 @@ class TurnFollower:
         except SQLAlchemyError, RedisError, OSError:
             log.exception("tg_delivery_start_failed", turn_id=turn_id)
             return
-        voice = bool(asked is not None and (asked.meta or {}).get(_AUDIO_KEY))
+        asked_meta = (asked.meta if asked is not None else None) or {}
+        voice = bool(asked_meta.get(_AUDIO_KEY))
+        review = REVIEW_META_KEY in asked_meta
         keeper = asyncio.create_task(self._keep_claim(turn_id), name=f"tg-claim:{turn_id}")
         try:
-            delivered = await self._show(turn, target, voice=voice)
+            delivered = await self._show(turn, target, voice=voice, review=review)
             if delivered:
                 await cache.current().set(
                     _DELIVERED_KEY.format(turn_id=turn_id), "1", ex=settings.TURN_STREAM_TTL_S
@@ -132,7 +136,7 @@ class TurnFollower:
             with contextlib.suppress(RedisError, OSError):
                 await cache.current().expire(_CLAIM_KEY.format(turn_id=turn_id), _CLAIM_SECONDS)
 
-    async def _show(self, turn: TurnRow, target: TgTarget, *, voice: bool) -> bool:
+    async def _show(self, turn: TurnRow, target: TgTarget, *, voice: bool, review: bool) -> bool:
         """True once the turn's outcome is in the chat; False if cut short by a restart."""
         progress = TurnProgressReporter(self._bot, target, draft_id=turn.id)
         await progress.start()
@@ -155,6 +159,8 @@ class TurnFollower:
                     await show_questions(self._bot, target, turn.id, event.question)
                 elif kind == "done":
                     await self._done(target, progress, event.done, buffer, voice=voice)
+                    if review:
+                        await offer_fix(self._bot, target)
                     return True
                 elif kind == "error":
                     await self._failed(target, turn, event.error.code, event.error.detail)
